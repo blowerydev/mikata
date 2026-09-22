@@ -41,6 +41,23 @@ pnpm bench:frameworks -- --name "update one row"
 pnpm bench:frameworks -- --list
 ```
 
+## Browser Benchmark
+
+`browser/` runs the js-framework-benchmark "keyed" operations (create, replace, update every 10th row, select, swap, remove, create 10k, append, clear) in real Chrome. Prefer it over the jsdom suite for DOM-heavy questions: jsdom's DOM costs differ from a browser's (removal and insertion are O(siblings), live `childNodes` lists slow every later mutation), which can manufacture or hide gaps.
+
+```sh
+pnpm build                       # the Mikata app uses packages/*/dist/prod
+pnpm bench:browser
+pnpm bench:browser -- --framework mikata,solid --op create,update --runs 20
+pnpm bench:browser -- --cpu-throttle 4 --json bench/frameworks/results/browser.json
+```
+
+- Each app (`browser/apps/*`) is compiled by its framework's own compiler (Mikata's JSX plugin, `babel-preset-solid`, the Svelte compiler, Vue's template compiler, React JSX) and bundled minified for production by esbuild.
+- A sample is a real button click through the framework's flush and a forced style/layout, timed in the page; paint is excluded. Pages are served cross-origin isolated for 5µs timer resolution, and GC runs before each sample.
+- Every timed operation is checked (row counts, selection, swapped ids, updated labels), so a broken app fails instead of reporting a fast number.
+- The report adds minified/gzipped bundle size and JS heap after load and with 1,000 rows.
+- It drives the installed Chrome (`channel: 'chrome'`). Single cells vary by up to ~15% between runs; compare the geometric mean or repeat runs before acting on one cell.
+
 ## Coverage
 
 The suite favors workloads that mirror real app pressure:

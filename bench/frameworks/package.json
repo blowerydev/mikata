@@ -5,10 +5,15 @@
   "scripts": {
     "bench": "tsx --conditions=production run.ts",
     "bench:quick": "tsx --conditions=production run.ts --quick",
+    "bench:browser": "tsx browser/run.ts",
     "bench:json": "tsx --conditions=production run.ts --json results/latest.json"
   },
   "devDependencies": {
+    "@babel/core": "7.29.0",
     "@vue/server-renderer": "3.5.33",
+    "babel-preset-solid": "1.9.12",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.63.0",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "solid-js": "1.9.12",

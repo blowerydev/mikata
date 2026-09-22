@@ -1,0 +1,14 @@
+/* Enough layout that style and layout work is part of each measurement. */
+body { font: 14px/1.4 system-ui, sans-serif; margin: 0; }
+.container { padding: 0 16px; }
+.jumbotron { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0; }
+.btn { padding: 6px 12px; }
+.table { width: 100%; border-collapse: collapse; }
+.table td { padding: 6px 8px; border-top: 1px solid #ddd; }
+.table-striped tbody tr:nth-child(odd) { background: #f9f9f9; }
+.danger { background: #f2dede !important; }
+.col-md-1 { width: 8%; }
+.col-md-4 { width: 34%; }
+.col-md-6 { width: 50%; }
+a { color: #337ab7; cursor: pointer; }
+.remove::before { content: "\00d7"; }

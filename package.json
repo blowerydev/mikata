@@ -10,6 +10,7 @@
     "build": "pnpm -r --filter \"./packages/*\" run build",
     "bench": "vitest bench --run --config bench/vitest.config.ts",
     "bench:ci": "vitest bench --run --config bench/vitest.config.ts --outputJson bench-current.json && node bench/check-regressions.mjs bench-baseline.json bench-current.json",
+    "bench:browser": "tsx bench/frameworks/browser/run.ts",
     "bench:compiler": "vitest bench --run --config bench/vitest.config.ts bench/compiler.bench.ts",
     "bench:compare": "vitest bench --run --config bench/vitest.config.ts --compare bench-baseline.json",
     "bench:form": "vitest bench --run --config bench/vitest.config.ts bench/form.bench.ts",
