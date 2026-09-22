@@ -16,7 +16,11 @@ pnpm install --ignore-workspace
 
 The runner skips any framework whose packages are not installed, so `pnpm bench:frameworks:quick` still works as a Mikata-only smoke test. The `--ignore-workspace` flag matters because this folder intentionally lives outside the root workspace package graph.
 
-The Mikata adapter imports the built package output from `packages/*/dist`, which keeps the comparison close to published-package behavior. Rebuild the packages first when you want to compare fresh local implementation changes.
+The Mikata adapter imports the built production output from `packages/*/dist/prod`, which keeps the comparison close to published-package behavior. Rebuild the packages first when you want to compare fresh local implementation changes.
+
+Every framework runs in production mode: the runner sets `NODE_ENV=production` (React and Vue pick their production builds from it), and the scripts start Node with `--conditions=production` so `@mikata/server` resolves the same `dist/prod` runtime as the adapter. Running `run.ts` without that flag fails fast rather than measuring a mixed build.
+
+If every comparison framework is reported as skipped after the repo moved, the optional install's symlinks point at the old path; reinstall with `pnpm install --ignore-workspace` in this folder.
 
 ## Run
 
@@ -33,6 +37,7 @@ Useful filters:
 pnpm bench:frameworks -- --framework mikata,solid
 pnpm bench:frameworks -- --category dom-update
 pnpm bench:frameworks -- --mode stress
+pnpm bench:frameworks -- --name "update one row"
 pnpm bench:frameworks -- --list
 ```
 

@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 
@@ -38,6 +39,8 @@ interface Options {
   frameworks?: Set<string>;
   categories?: Set<string>;
   modes?: Set<Mode>;
+  /** Case-insensitive substring of the scenario name. */
+  name?: string;
 }
 
 const options = parseOptions(process.argv.slice(2));
@@ -45,6 +48,9 @@ const missingFrameworks: string[] = [];
 const benchDir = dirname(fileURLToPath(import.meta.url));
 let sink = 0;
 
+// Every framework is measured in production mode: React and Vue pick their
+// production builds from NODE_ENV, and Mikata is loaded from `dist/prod`.
+process.env.NODE_ENV = 'production';
 Object.assign(globalThis, {
   __DEV__: false,
 });
@@ -56,6 +62,7 @@ const cases = allCases.filter((benchCase) => {
   if (options.frameworks && !options.frameworks.has(benchCase.framework)) return false;
   if (options.categories && !options.categories.has(benchCase.category)) return false;
   if (options.modes && !options.modes.has(benchCase.mode)) return false;
+  if (options.name && !benchCase.name.toLowerCase().includes(options.name)) return false;
   return true;
 });
 
@@ -133,6 +140,10 @@ function parseOptions(args: string[]): Options {
       parsed.modes = csvSet(args[++i]) as Set<Mode>;
     } else if (arg.startsWith('--mode=')) {
       parsed.modes = csvSet(arg.slice('--mode='.length)) as Set<Mode>;
+    } else if (arg === '--name') {
+      parsed.name = args[++i]?.toLowerCase();
+    } else if (arg.startsWith('--name=')) {
+      parsed.name = arg.slice('--name='.length).toLowerCase();
     } else {
       throw new Error(`Unknown option: ${arg}`);
     }
@@ -379,9 +390,20 @@ function fullPageHtml(rows: Array<{ id: number; label: string }>, escapeText: (v
 }
 
 async function mikataCases(): Promise<BenchCase[]> {
-  const reactivity = await import('../../packages/reactivity/dist/index.js');
-  const runtime = await import('../../packages/runtime/dist/index.js');
+  // `dist/prod` has dev-only code removed. The server build imports
+  // `@mikata/runtime` by name, which only resolves to the same prod build
+  // under `--conditions=production` (set by the bench scripts); a second
+  // runtime copy would silently break SSR and hydration cases.
+  const reactivity = await import('../../packages/reactivity/dist/prod/index.js');
+  const runtime = await import('../../packages/runtime/dist/prod/index.js');
   const server = await import('../../packages/server/dist/index.js');
+  const serverRuntime = createRequire(resolve(benchDir, '../../packages/server/package.json'))
+    .resolve('@mikata/runtime');
+  const runtimeReactivity = createRequire(resolve(benchDir, '../../packages/runtime/package.json'))
+    .resolve('@mikata/reactivity');
+  if (!/[\\/]dist[\\/]prod[\\/]/.test(serverRuntime) || !/[\\/]dist[\\/]prod[\\/]/.test(runtimeReactivity)) {
+    throw new Error('Run the framework benchmarks with --conditions=production (see bench/frameworks/README.md).');
+  }
   const rows = createRows(300);
   const reversed = [...rows].reverse();
 
@@ -478,12 +500,14 @@ async function mikataCases(): Promise<BenchCase[]> {
   const partialContainer = document.createElement('div');
   const disposePartial = runtime.render(() => {
     const root = runtime._template('<ul></ul>').cloneNode(true) as HTMLElement;
+    // Reference keys (the default): the edited row is a new object, so it
+    // re-renders. An `id` key would reuse the row with its stale value.
     runtime._insert(root, () => runtime.each(partialItems, (item: { id: number; label: string; value: number }) => {
       const li = runtime._template('<li><span> </span><b> </b></li>').cloneNode(true) as HTMLElement;
       li.firstChild!.textContent = item.label;
       li.lastChild!.textContent = String(item.value);
       return li;
-    }, undefined, { key: (item: { id: number }) => item.id }));
+    }));
     return root;
   }, partialContainer);
 
@@ -723,7 +747,7 @@ async function mikataCases(): Promise<BenchCase[]> {
       tr.childNodes[1]!.textContent = String(item.value);
       tr.childNodes[2]!.textContent = String(item.id);
       return tr;
-    }, undefined, { key: (item: { id: number }) => item.id }));
+    }));
     return table;
   }, tableContainer);
 
@@ -2518,13 +2542,61 @@ async function vueCases(): Promise<BenchCase[]> {
   return cases;
 }
 
+/**
+ * `solid-js/web` imports `solid-js` by name, and under Node's `node`
+ * condition that resolves Solid's non-reactive server build. The DOM
+ * helpers would then share no reactive graph with the browser build the
+ * cases use, so effects run once and never update. Load a copy whose
+ * import points at the browser build instead.
+ */
+async function importSolidWebForBrowser(): Promise<any | null> {
+  const webPath = resolve(benchDir, 'node_modules/solid-js/web/dist/web.js');
+  const solidUrl = pathToFileURL(resolve(benchDir, 'node_modules/solid-js/dist/solid.js')).href;
+  let source: string;
+  try {
+    source = await readFile(webPath, 'utf8');
+  } catch {
+    return null;
+  }
+  const patched = source.replace(/from ['"]solid-js['"]/g, `from '${solidUrl}'`);
+  if (patched === source) throw new Error('solid-js/web no longer imports solid-js by name; update the benchmark shim.');
+  const generatedDir = resolve(benchDir, '.generated');
+  await mkdir(generatedDir, { recursive: true });
+  const file = resolve(generatedDir, 'solid-web-browser.mjs');
+  await writeFile(file, patched);
+  const SolidWeb = await import(pathToFileURL(file).href);
+
+  // Smoke check: an update must reach the DOM, or every Solid DOM case
+  // would time a render that never re-runs.
+  const Solid = await import(solidUrl);
+  const host = document.createElement('div');
+  let setItems!: (value: number[]) => void;
+  const dispose = SolidWeb.render(() => {
+    const [items, update] = Solid.createSignal([1, 2]);
+    setItems = update;
+    const ul = document.createElement('ul');
+    SolidWeb.insert(ul, Solid.mapArray(items, (n: number) => {
+      const li = document.createElement('li');
+      li.textContent = String(n);
+      return li;
+    }));
+    return ul;
+  }, host);
+  setItems([1, 2, 3]);
+  const text = host.textContent;
+  dispose();
+  if (text !== '123') throw new Error(`Solid DOM smoke check failed: expected "123", got "${text}".`);
+  return SolidWeb;
+}
+
 async function solidCases(): Promise<BenchCase[]> {
-  const Solid = await tryImport<any>('solid', './node_modules/solid-js/dist/solid.js', false)
-    ?? await tryImport<any>('solid', 'solid-js');
-  const SolidWeb = await tryImport<any>('solid', './node_modules/solid-js/web/dist/web.js', false)
-    ?? await tryImport<any>('solid', 'solid-js/web');
+  const Solid = await tryImport<any>('solid', './node_modules/solid-js/dist/solid.js', false);
+  const SolidWeb = Solid ? await importSolidWebForBrowser() : null;
   const SolidServer = await tryImport<any>('solid', './node_modules/solid-js/web/dist/server.js', false);
-  if (!Solid || !SolidWeb) return [];
+  if (!Solid || !SolidWeb) {
+    if (!missingFrameworks.includes('solid')) missingFrameworks.push('solid');
+    return [];
+  }
   const rows = createRows(300);
   const reversed = [...rows].reverse();
 
@@ -2618,17 +2690,17 @@ async function solidCases(): Promise<BenchCase[]> {
     const [items, updateItems] = Solid.createSignal(partialBaseRows);
     setPartialItems = updateItems;
     const ul = document.createElement('ul');
-    Solid.createEffect(() => {
-      ul.replaceChildren(...items().map((item: { label: string; value: number }) => {
-        const li = document.createElement('li');
-        const span = document.createElement('span');
-        const b = document.createElement('b');
-        span.textContent = item.label;
-        b.textContent = String(item.value);
-        li.append(span, b);
-        return li;
-      }));
-    });
+    // insert + mapArray is what `<For each={items()}>` compiles to: rows
+    // are keyed by reference, so only the edited row is rebuilt.
+    SolidWeb.insert(ul, Solid.mapArray(items, (item: { label: string; value: number }) => {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      const b = document.createElement('b');
+      span.textContent = item.label;
+      b.textContent = String(item.value);
+      li.append(span, b);
+      return li;
+    }));
     return ul;
   }, partialContainer);
 
@@ -2833,25 +2905,24 @@ async function solidCases(): Promise<BenchCase[]> {
     setTableSelectedId = updateSelectedId;
     const table = document.createElement('table');
     const tbody = document.createElement('tbody');
-    Solid.createEffect(() => {
-      const visible = [...items()]
-        .filter((row) => row.label.includes(filter()))
-        .sort((a, b) => sortAsc() ? a.id - b.id : b.id - a.id)
-        .slice(page() * 25, page() * 25 + 25);
-      tbody.replaceChildren(...visible.map((item) => {
-        const tr = document.createElement('tr');
-        tr.toggleAttribute('aria-selected', selectedId() === item.id);
-        tr.addEventListener('click', () => updateSelectedId(item.id));
-        const label = document.createElement('td');
-        const value = document.createElement('td');
-        const id = document.createElement('td');
-        label.textContent = item.label;
-        value.textContent = String(item.value);
-        id.textContent = String(item.id);
-        tr.append(label, value, id);
-        return tr;
-      }));
-    });
+    const isSelected = Solid.createSelector(selectedId);
+    const visible = Solid.createMemo(() => [...items()]
+      .filter((row) => row.label.includes(filter()))
+      .sort((a, b) => sortAsc() ? a.id - b.id : b.id - a.id)
+      .slice(page() * 25, page() * 25 + 25));
+    SolidWeb.insert(tbody, Solid.mapArray(visible, (item: { id: number; label: string; value: number }) => {
+      const tr = document.createElement('tr');
+      Solid.createRenderEffect(() => tr.toggleAttribute('aria-selected', isSelected(item.id)));
+      tr.addEventListener('click', () => updateSelectedId(item.id));
+      const label = document.createElement('td');
+      const value = document.createElement('td');
+      const id = document.createElement('td');
+      label.textContent = item.label;
+      value.textContent = String(item.value);
+      id.textContent = String(item.id);
+      tr.append(label, value, id);
+      return tr;
+    }));
     table.appendChild(tbody);
     return table;
   }, tableContainer);

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "bench": "tsx run.ts",
-    "bench:quick": "tsx run.ts --quick",
-    "bench:json": "tsx run.ts --json results/latest.json"
+    "bench": "tsx --conditions=production run.ts",
+    "bench:quick": "tsx --conditions=production run.ts --quick",
+    "bench:json": "tsx --conditions=production run.ts --json results/latest.json"
   },
   "devDependencies": {
     "@vue/server-renderer": "3.5.33",
