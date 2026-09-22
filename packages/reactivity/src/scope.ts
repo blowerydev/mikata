@@ -11,6 +11,8 @@ declare const __DEV__: boolean;
 
 export interface Disposable {
   _dispose(): void;
+  /** Position in the owning scope's `children`, for O(1) detach. */
+  _index?: number;
 }
 
 let nextScopeId = 1;
@@ -64,7 +66,7 @@ export class Scope {
 
   addChild(node: ScopeChild): void {
     if (this.children === EMPTY_CHILDREN) this.children = [];
-    if (node instanceof Scope) node._index = this.children.length;
+    node._index = this.children.length;
     this.children.push(node);
   }
 
@@ -94,6 +96,34 @@ export class Scope {
     if (this.disposed) return;
     this.disposed = true;
 
+    let error: { value: unknown } | null = null;
+    try {
+      this._teardown();
+    } catch (err) {
+      error = { value: err };
+    }
+
+    if (this.parent && !this.parent.disposed) {
+      this.parent._detach(this);
+    }
+    this.parent = null;
+    this.errorHandler = null;
+
+    if (error) throw error.value;
+  }
+
+  /**
+   * Dispose children and run cleanups but keep the scope usable. Effects
+   * call this before each re-run so everything the previous run created
+   * (nested effects, child scopes, `onCleanup` callbacks) is torn down.
+   * Contexts and the error handler are kept.
+   */
+  reset(): void {
+    if (this.children.length === 0 && this.cleanups.length === 0) return;
+    this._teardown();
+  }
+
+  private _teardown(): void {
     let failed = false;
     let firstError: unknown;
 
@@ -103,6 +133,7 @@ export class Scope {
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
       if (!child) continue;
+      child._index = -1;
       try {
         if (child instanceof Scope) child.dispose();
         else child._dispose();
@@ -127,20 +158,14 @@ export class Scope {
       }
     }
 
-    if (this.parent && !this.parent.disposed) {
-      this.parent._detach(this);
-    }
-    this.parent = null;
-    this.errorHandler = null;
-
     if (failed) throw firstError;
   }
 
-  /** Remove a child scope that disposed on its own. */
-  _detach(child: Scope): void {
+  /** Remove a child (scope or effect) that disposed on its own. */
+  _detach(child: ScopeChild): void {
     const children = this.children;
     const index = child._index;
-    if (index < 0 || children[index] !== child) return;
+    if (index === undefined || index < 0 || children[index] !== child) return;
     children[index] = null;
     child._index = -1;
     this._holes++;
@@ -158,7 +183,7 @@ export class Scope {
     for (let read = 0; read < children.length; read++) {
       const child = children[read];
       if (!child) continue;
-      if (child instanceof Scope) child._index = write;
+      child._index = write;
       children[write++] = child;
     }
     children.length = write;
@@ -192,14 +217,81 @@ export function handleError(scope: Scope | null, error: unknown): void {
 
 let currentScope: Scope | null = null;
 
-export function getCurrentScope(): Scope | null {
+/**
+ * An effect whose run scope is allocated on demand. Most effect bodies
+ * (DOM bindings) never create effects, scopes or cleanups, so the scope
+ * that collects them is only materialized when one is registered.
+ */
+export interface RunScopeHost {
+  _owner: Scope | null;
+  _runScope: Scope | null;
+}
+
+/** Set while an effect body runs and its run scope is not yet needed. */
+let pendingRun: RunScopeHost | null = null;
+
+/** Saved current-scope state; see `enterRunScope`. */
+export type ScopeState = Scope | RunScopeHost | null;
+
+function resolveCurrentScope(): Scope | null {
+  const host = pendingRun;
+  if (host) {
+    pendingRun = null;
+    // Not attached to the owner: the effect owns and disposes it.
+    currentScope = host._runScope ??= new Scope(host._owner, false);
+  }
   return currentScope;
 }
 
+export function getCurrentScope(): Scope | null {
+  return resolveCurrentScope();
+}
+
 export function setCurrentScope(scope: Scope | null): Scope | null {
-  const prev = currentScope;
+  const prev = resolveCurrentScope();
   currentScope = scope;
   return prev;
+}
+
+/**
+ * Make `host`'s run scope current for an effect body. Returns the
+ * previous state for `restoreScopeState`.
+ */
+export function enterRunScope(host: RunScopeHost): ScopeState {
+  const prev: ScopeState = pendingRun ?? currentScope;
+  if (host._runScope) {
+    pendingRun = null;
+    currentScope = host._runScope;
+  } else {
+    pendingRun = host;
+  }
+  return prev;
+}
+
+export function restoreScopeState(prev: ScopeState): void {
+  if (prev === null || prev instanceof Scope) {
+    pendingRun = null;
+    currentScope = prev;
+  } else {
+    pendingRun = prev;
+  }
+}
+
+/**
+ * Run `fn` with `owner` as the current scope. Work that must outlive the
+ * current effect run (list rows, retained branches) is created under the
+ * scope that owns the effect this way, instead of under the run scope
+ * that the effect's next run resets.
+ */
+export function runWithOwner<T>(owner: Scope | null, fn: () => T): T {
+  const prev: ScopeState = pendingRun ?? currentScope;
+  pendingRun = null;
+  currentScope = owner;
+  try {
+    return fn();
+  } finally {
+    restoreScopeState(prev);
+  }
 }
 
 /**
@@ -207,8 +299,8 @@ export function setCurrentScope(scope: Scope | null): Scope | null {
  * inside `fn` will be owned by the new scope.
  */
 export function createScope(fn: () => void): Scope {
-  const scope = new Scope(currentScope);
-  const prev = currentScope;
+  const prev = resolveCurrentScope();
+  const scope = new Scope(prev);
   currentScope = scope;
   try {
     fn();
@@ -242,9 +334,9 @@ function disposeQuietly(scope: Scope): void {
  * empty scope into the owner tree and disposal becomes a no-op.
  */
 export function createLazyScope(fn: () => void): Scope | null {
-  const parent = currentScope;
+  const parent = resolveCurrentScope();
   const scope = new Scope(parent, false);
-  const prev = currentScope;
+  const prev = parent;
   currentScope = scope;
   try {
     fn();
@@ -272,11 +364,13 @@ export function createLazyScope(fn: () => void): Scope | null {
 
 /**
  * Register a cleanup function on the current scope.
- * Called when the scope is disposed (e.g., component unmounted).
+ * Called when the scope is disposed (e.g., component unmounted). Inside
+ * an effect body it runs before the effect's next run and on disposal.
  */
 export function onCleanup(fn: () => void): void {
-  if (currentScope) {
-    currentScope.addCleanup(fn);
+  const scope = resolveCurrentScope();
+  if (scope) {
+    scope.addCleanup(fn);
   } else if (typeof __DEV__ !== 'undefined' && __DEV__) {
     console.warn(
       '[mikata] onCleanup() was called outside a reactive scope. ' +

@@ -125,11 +125,21 @@ export function createSelector<T, U = T>(
     cleanupStaleSources(watcher, initialTrackEpoch);
   }
 
+  // Buckets whose subscribers were all disposed are swept whenever the map
+  // doubles, so rotating through keys (paged tables, virtual lists) keeps
+  // the map proportional to the live subscribers. Amortized O(1).
+  let sweepAt = 64;
+  const sweepEmptyBuckets = (): void => {
+    for (const [key, bucket] of buckets) pruneIfEmpty(key, bucket);
+    sweepAt = Math.max(64, buckets.size * 2);
+  };
+
   return (key: U): boolean => {
     const sub = getCurrentSubscriber();
     if (sub) {
       let bucket = buckets.get(key);
       if (!bucket) {
+        if (buckets.size >= sweepAt) sweepEmptyBuckets();
         bucket = {
           _sources: [],
           _sourceSlots: [],

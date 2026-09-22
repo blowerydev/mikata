@@ -99,6 +99,19 @@ dispose();    // stops the effect
 
 Effects are scheduled via microtask by default (auto-batched). Multiple synchronous writes coalesce into a single effect run.
 
+**Ownership:** everything an effect run creates — nested effects, child scopes, `onCleanup` callbacks, and the `use*` subscription hooks — belongs to that run. It is torn down before the effect's next run and when the effect is disposed:
+
+```tsx
+effect(() => {
+  const id = userId();
+  const socket = connect(id);
+  onCleanup(() => socket.close());   // closes the previous socket on every change
+  effect(() => socket.send(draft())); // replaced on every change, not accumulated
+});
+```
+
+Work that must outlive a single run (a cache of rendered rows, a retained branch) is created under a stable owner with `runWithOwner(owner, fn)`, where `owner` is `getCurrentScope()` captured outside the effect. `each()`, `show()` and the other control-flow helpers do this internally.
+
 ### renderEffect(fn) → dispose
 
 Same as `effect()` but runs at render priority (before user effects). Used internally by the compiler for DOM-updating effects. Prefer `effect()` in application code.
@@ -156,7 +169,7 @@ scope.dispose();  // disposes both effects
 
 ### onCleanup(fn)
 
-Register a cleanup function on the current scope. Called when the scope is disposed (component unmounted).
+Register a cleanup function on the current scope. Called when the scope is disposed (component unmounted). Inside an effect body it runs before the effect's next run and when the effect is disposed.
 
 ```tsx
 function MyComponent() {
@@ -164,6 +177,20 @@ function MyComponent() {
   onCleanup(() => clearInterval(timer));
   // ...
 }
+```
+
+### runWithOwner(owner, fn) → result
+
+Run `fn` with `owner` as the current scope. Use it inside an effect for work that must outlive the current run: pass a scope captured with `getCurrentScope()` outside the effect, and whatever `fn` creates is owned by that scope instead of being torn down on the effect's next run.
+
+```tsx
+const owner = getCurrentScope();
+const rows = new Map<number, Scope>();
+effect(() => {
+  for (const id of visibleIds()) {
+    if (!rows.has(id)) rows.set(id, runWithOwner(owner, () => createScope(() => mountRow(id))));
+  }
+});
 ```
 
 ### flushSync()
@@ -535,7 +562,7 @@ Signals and effects do not unsubscribe automatically — if something outside th
 
 **Event listeners, `.on()` handlers, timers — inside an effect**
 
-Return a cleanup function. It runs before the next effect execution AND when the owning scope disposes.
+Return a cleanup function (or call `onCleanup()` in the body). It runs before the next effect execution AND when the owning scope disposes.
 
 ```tsx
 effect(() => {
@@ -1112,6 +1139,8 @@ File-based routing + Vite plugin + dev-mode SSR middleware on top of `@mikata/ro
 - `@mikata/kit/adapter-node` — `createRequestHandler()` for production Node deploys
 - `@mikata/kit/adapter-edge` — `createFetchHandler()` for Cloudflare Workers, Deno Deploy, Vercel Edge, Bun.serve, etc.
 - `@mikata/kit/prerender` — `prerender()` for static-site generation (SSG)
+
+**Production builds.** Packages with dev-only checks ship three builds, picked by export condition: `production` (dev code removed; Vite and webpack resolve it in production builds), `node` (reads `NODE_ENV` once at load, fast when Node runs the packages unbundled) and the default (inline `process.env.NODE_ENV` checks any bundler folds). For a production SSR server, set `NODE_ENV=production`, or start Node with `--conditions=production` to load the stripped build.
 
 ### Routing conventions
 

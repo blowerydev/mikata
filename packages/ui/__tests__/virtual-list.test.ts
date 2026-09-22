@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import * as reactivity from '@mikata/reactivity';
 import { createScope, flushSync } from '@mikata/reactivity';
 import { VirtualList, createVirtualizer } from '../src/components/VirtualList';
 
@@ -85,5 +86,98 @@ describe('VirtualList', () => {
       expect(rendered.length).toBeGreaterThan(0);
       expect(rendered.length).toBeLessThan(1000);
     });
+  });
+});
+
+describe('VirtualList performance invariants', () => {
+  function makeHost(size: number): HTMLElement {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'clientHeight', { value: size, configurable: true });
+    Object.defineProperty(el, 'clientWidth', { value: size, configurable: true });
+    Object.defineProperty(el, 'scrollTop', { value: 0, writable: true, configurable: true });
+    document.body.appendChild(el);
+    return el;
+  }
+
+  it('matches the variable-size path for fixed-size items', () => {
+    createScope(() => {
+      const fixedHost = makeHost(300);
+      const variableHost = makeHost(300);
+      const fixed = createVirtualizer({ count: 500, itemSize: 37, overscan: 4, scrollElement: fixedHost });
+      const variable = createVirtualizer({ count: 500, itemSize: () => 37, overscan: 4, scrollElement: variableHost });
+      for (const scroll of [0, 1, 36, 37, 38, 500, 9999, 18000, 18500, 50000]) {
+        fixedHost.scrollTop = scroll;
+        variableHost.scrollTop = scroll;
+        fixed.measure();
+        variable.measure();
+        flushSync();
+        expect(fixed.virtualItems(), `scroll ${scroll}`).toEqual(variable.virtualItems());
+        expect(fixed.totalSize()).toBe(variable.totalSize());
+      }
+    });
+  });
+
+  it('does not republish the range when scrolling within it', () => {
+    createScope(() => {
+      const host = makeHost(200);
+      const v = createVirtualizer({ count: 1000, itemSize: 40, scrollElement: host });
+      host.scrollTop = 10;
+      v.measure();
+      flushSync();
+      const before = v.virtualItems();
+      // 10px -> 20px keeps the same first and last index.
+      host.scrollTop = 20;
+      v.measure();
+      flushSync();
+      expect(v.virtualItems()).toBe(before);
+    });
+  });
+
+  it('disposes a row\'s reactive state when it scrolls out', () => {
+    const { signal } = reactivity;
+    const [label, setLabel] = signal('a');
+    let liveRows = 0;
+    let rowRuns = 0;
+    let el!: HTMLElement;
+    const scope = createScope(() => {
+      el = VirtualList({
+        data: Array.from({ length: 1000 }, (_, i) => i),
+        itemSize: 30,
+        size: 150,
+        overscan: 0,
+        renderItem: (item) => {
+          const div = document.createElement('div');
+          liveRows++;
+          // A reactive read during setup must not subscribe the list.
+          label();
+          const { renderEffect, onCleanup } = reactivity;
+          renderEffect(() => {
+            rowRuns++;
+            div.textContent = `${label()} ${item}`;
+          });
+          onCleanup(() => liveRows--);
+          return div;
+        },
+      });
+    });
+    Object.defineProperty(el, 'clientHeight', { value: 150, configurable: true });
+    document.body.appendChild(el);
+
+    for (let i = 1; i <= 50; i++) {
+      el.scrollTop = i * 300;
+      el.dispatchEvent(new Event('scroll'));
+      flushSync();
+    }
+    const rendered = el.querySelectorAll('.mkt-virtual-list__item').length;
+    expect(liveRows).toBe(rendered);
+
+    rowRuns = 0;
+    setLabel('b');
+    flushSync();
+    // Only the mounted rows' bindings re-run; the list itself does not.
+    expect(rowRuns).toBe(rendered);
+
+    scope.dispose();
+    expect(liveRows).toBe(0);
   });
 });

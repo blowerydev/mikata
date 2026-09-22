@@ -9,6 +9,8 @@ import {
   renderEffect,
   createScope,
   createLazyScope,
+  getCurrentScope,
+  runWithOwner,
   signal,
   untrack,
   type Scope,
@@ -19,7 +21,7 @@ import {
   adoptNext,
   pushFrame,
   popFrame,
-  peekRemaining,
+  peekNext,
   currentFrameParent,
 } from './adopt';
 import { isMktSlot } from './dom';
@@ -58,13 +60,8 @@ function toSingleRoot(node: Node): Node {
  * advancing the cursor.
  */
 function claimSlotIfNext(): HTMLElement | null {
-  for (const node of peekRemaining()) {
-    const t = node.nodeType;
-    if (t === 1 || t === 3 || t === 8) {
-      return isMktSlot(node) ? (adoptNext() as HTMLElement) : null;
-    }
-  }
-  return null;
+  const node = peekNext();
+  return node && isMktSlot(node) ? (adoptNext() as HTMLElement) : null;
 }
 
 /**
@@ -145,8 +142,12 @@ export function show<T>(
   let currentBranch: 'render' | 'fallback' | 'none' = 'none';
   let currentValue: unknown = undefined;
   const scoped = !options?.static;
+  // Branches outlive the effect run that mounts them (the effect re-runs
+  // without swapping when the value is unchanged), so they belong to the
+  // owner rather than the effect's per-run scope.
+  const owner = getCurrentScope();
 
-  renderEffect(() => {
+  renderEffect(() => runWithOwner(owner, () => {
     const value = when();
     const newBranch = value ? 'render' : fallback ? 'fallback' : 'none';
 
@@ -189,7 +190,7 @@ export function show<T>(
     currentNode = newNode!;
     currentBranch = newBranch;
     currentValue = value;
-  });
+  }));
 
   return currentNode;
 }
@@ -226,8 +227,10 @@ function showKeepAlive<T>(
   let renderedWrapper: HTMLDivElement | null = null;
   let fallbackWrapper: HTMLDivElement | null = null;
   let hydrated = false;
+  // Both branches are retained across runs, so they belong to the owner.
+  const owner = getCurrentScope();
 
-  renderEffect(() => {
+  renderEffect(() => runWithOwner(owner, () => {
     const value = when();
 
     // One-shot hydration path: adopt the SSR-rendered wrapper that matches
@@ -288,7 +291,7 @@ function showKeepAlive<T>(
       if (renderedWrapper) renderedWrapper.style.display = 'none';
       if (fallbackWrapper) fallbackWrapper.style.display = 'contents';
     }
-  });
+  }));
 
   return container;
 }
@@ -443,11 +446,15 @@ export function each<T>(
 
   // Remove every row. When the rows (plus our marker) are the parent's
   // only children, one `textContent = ''` replaces N `removeChild` calls.
+  // Rows are kept contiguous before the marker, so the ends suffice to
+  // check that; reading `childNodes` would make the DOM maintain a live
+  // child list for every later mutation of the parent.
   const clearEntries = (parent: Node): void => {
     if (
       entries.length > 1 &&
       parent.lastChild === marker &&
-      parent.childNodes.length === entries.length + 1
+      parent.firstChild === entries[0].node &&
+      entries[entries.length - 1].node.nextSibling === marker
     ) {
       parent.textContent = '';
       parent.appendChild(marker);
@@ -458,7 +465,11 @@ export function each<T>(
     entries = [];
   };
 
-  renderEffect(() => {
+  // Rows are reused across runs, so they belong to the owner rather than
+  // the effect's per-run scope.
+  const owner = getCurrentScope();
+
+  renderEffect(() => runWithOwner(owner, () => {
     const items = list();
 
     // One-shot hydration path. Must run on the first effect invocation
@@ -545,76 +556,122 @@ export function each<T>(
       return;
     }
 
-    // Build old-key -> oldIndex map so we can track which new positions
-    // correspond to which old positions (needed for LIS-based move minimization).
-    const oldKeyToIndex = new Map<unknown, number>();
-    for (let i = 0; i < entries.length; i++) {
-      oldKeyToIndex.set(keyFn(entries[i].item), i);
-    }
-
-    // Build new entries. `sources[i]` is the oldIndex for newEntries[i],
-    // or -1 if newEntries[i] is freshly created.
-    const newEntries: ItemEntry[] = new Array(items.length);
-    const sources: number[] = new Array(items.length);
-    const newKeys = new Set<unknown>();
-    const reused = new Uint8Array(entries.length);
-
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      const key = keyFn(item);
-
-      if (__DEV__ && newKeys.has(key)) {
-        console.warn(
-          `[mikata] Duplicate key "${String(key)}" in each(). ` +
-          `Duplicate keys will cause rendering issues. ` +
-          `Provide a unique key function via the options argument.`
-        );
-      }
-      newKeys.add(key);
-
-      const oldIndex = oldKeyToIndex.get(key);
-      if (oldIndex !== undefined && !reused[oldIndex]) {
-        reused[oldIndex] = 1;
-        newEntries[i] = entries[oldIndex];
-        newEntries[i].setIndex(i);
-        sources[i] = oldIndex;
-      } else {
-        newEntries[i] = createEntry(item, i);
-        sources[i] = -1;
+    if (__DEV__) {
+      const newKeys = new Set<unknown>();
+      for (let i = 0; i < items.length; i++) {
+        const key = keyFn(items[i]);
+        if (newKeys.has(key)) {
+          console.warn(
+            `[mikata] Duplicate key "${String(key)}" in each(). ` +
+            `Duplicate keys will cause rendering issues. ` +
+            `Provide a unique key function via the options argument.`
+          );
+        }
+        newKeys.add(key);
       }
     }
 
-    // Dispose removed entries (any old entry not reused).
-    for (let i = 0; i < entries.length; i++) {
-      if (reused[i]) continue;
-      disposeEntry(entries[i]);
+    // Skip the common prefix and suffix. An append, a removal or an edit
+    // in place leaves most rows where they are, and those need no map
+    // lookups, moves or index updates; only the middle is reconciled.
+    const oldLength = entries.length;
+    const newLength = items.length;
+    let start = 0;
+    let oldEnd = oldLength - 1;
+    let newEnd = newLength - 1;
+    while (
+      start <= oldEnd && start <= newEnd &&
+      keyFn(entries[start].item) === keyFn(items[start])
+    ) start++;
+    while (
+      oldEnd >= start && newEnd >= start &&
+      keyFn(entries[oldEnd].item) === keyFn(items[newEnd])
+    ) {
+      oldEnd--;
+      newEnd--;
     }
 
-    // Compute LIS of `sources` (ignoring -1 entries). Any reused entry whose
-    // index sits in the LIS is already in the correct relative DOM position
-    // and doesn't need to move — only non-LIS entries and freshly-created
-    // entries are inserted. This turns a two-element swap in a 1000-item list
-    // from ~1000 moves into 1.
-    const lisIndices = longestIncreasingSubsequence(sources);
-    let lisPtr = lisIndices.length - 1;
-    let nextRef: Node = marker;
-    for (let i = newEntries.length - 1; i >= 0; i--) {
-      const node = newEntries[i].node;
-      if (sources[i] !== -1 && lisPtr >= 0 && lisIndices[lisPtr] === i) {
-        // In the LIS: leave in place, but it still anchors nextRef for items
-        // to its left. DOM order of LIS nodes is already correct relative to
-        // each other because LIS is increasing in oldIndex.
-        lisPtr--;
-      } else {
-        if (node.nextSibling !== nextRef) {
-          parent.insertBefore(node, nextRef);
+    const newEntries: ItemEntry[] = new Array(newLength);
+    for (let i = 0; i < start; i++) newEntries[i] = entries[i];
+    const shift = newLength - oldLength;
+    for (let i = newEnd + 1; i < newLength; i++) {
+      const entry = entries[i - shift];
+      if (shift !== 0) entry.setIndex(i);
+      newEntries[i] = entry;
+    }
+    const anchor: Node = newEnd + 1 < newLength ? newEntries[newEnd + 1].node : marker;
+
+    if (start > oldEnd) {
+      // Pure insertion between prefix and suffix, as one DOM insert.
+      const frag = document.createDocumentFragment();
+      for (let i = start; i <= newEnd; i++) {
+        const entry = createEntry(items[i], i);
+        newEntries[i] = entry;
+        frag.appendChild(entry.node);
+      }
+      parent.insertBefore(frag, anchor);
+    } else if (start > newEnd) {
+      // Pure removal.
+      for (let i = start; i <= oldEnd; i++) disposeEntry(entries[i]);
+    } else {
+      // Build old-key -> oldIndex map for the middle so we can track which
+      // new positions correspond to which old positions (needed for
+      // LIS-based move minimization).
+      const oldKeyToIndex = new Map<unknown, number>();
+      for (let i = start; i <= oldEnd; i++) {
+        oldKeyToIndex.set(keyFn(entries[i].item), i);
+      }
+
+      // `sources[j]` is the oldIndex for newEntries[start + j], or -1 if
+      // that entry is freshly created.
+      const middleLength = newEnd - start + 1;
+      const sources: number[] = new Array(middleLength);
+      const reused = new Uint8Array(oldEnd - start + 1);
+
+      for (let i = start; i <= newEnd; i++) {
+        const item = items[i];
+        const oldIndex = oldKeyToIndex.get(keyFn(item));
+        if (oldIndex !== undefined && !reused[oldIndex - start]) {
+          reused[oldIndex - start] = 1;
+          const entry = entries[oldIndex];
+          entry.setIndex(i);
+          newEntries[i] = entry;
+          sources[i - start] = oldIndex;
+        } else {
+          newEntries[i] = createEntry(item, i);
+          sources[i - start] = -1;
         }
       }
-      nextRef = node;
+
+      // Dispose removed entries (any old middle entry not reused).
+      for (let i = start; i <= oldEnd; i++) {
+        if (!reused[i - start]) disposeEntry(entries[i]);
+      }
+
+      // Compute LIS of `sources` (ignoring -1 entries). Any reused entry
+      // whose index sits in the LIS is already in the correct relative DOM
+      // position and doesn't need to move — only non-LIS entries and
+      // freshly-created entries are inserted. This turns a two-element
+      // swap in a 1000-item list from ~1000 moves into 1.
+      const lisIndices = longestIncreasingSubsequence(sources);
+      let lisPtr = lisIndices.length - 1;
+      let nextRef: Node = anchor;
+      for (let j = middleLength - 1; j >= 0; j--) {
+        const node = newEntries[start + j].node;
+        if (sources[j] !== -1 && lisPtr >= 0 && lisIndices[lisPtr] === j) {
+          // In the LIS: leave in place, but it still anchors nextRef for
+          // items to its left. DOM order of LIS nodes is already correct
+          // relative to each other because LIS is increasing in oldIndex.
+          lisPtr--;
+        } else if (node.nextSibling !== nextRef) {
+          parent.insertBefore(node, nextRef);
+        }
+        nextRef = node;
+      }
     }
 
     entries = newEntries;
-  });
+  }));
 
   return container;
 }
@@ -686,8 +743,9 @@ export function switchMatch<T extends string | number>(
   let currentNode: Node = document.createComment('switch');
   let currentScope: Scope | null = null;
   let currentCase: T | 'default' | null = null;
+  const owner = getCurrentScope();
 
-  renderEffect(() => {
+  renderEffect(() => runWithOwner(owner, () => {
     const val = value();
 
     if (val === currentCase) return;
@@ -721,7 +779,7 @@ export function switchMatch<T extends string | number>(
     }
     currentNode = newNode!;
     currentCase = val;
-  });
+  }));
 
   return currentNode;
 }
@@ -761,8 +819,9 @@ export function Dynamic(props: DynamicProps): Node {
   let currentNode: Node = document.createComment('dynamic');
   let currentComp: AnyComponent | null | undefined = undefined;
   let currentScope: Scope | null = null;
+  const owner = getCurrentScope();
 
-  renderEffect(() => {
+  renderEffect(() => runWithOwner(owner, () => {
     const Comp = props.component;
     if (Comp === currentComp) return;
 
@@ -790,7 +849,7 @@ export function Dynamic(props: DynamicProps): Node {
     }
     currentNode = newNode;
     currentComp = Comp;
-  });
+  }));
 
   return currentNode;
 }

@@ -21,7 +21,12 @@ import {
   popSubscriber,
 } from './tracking';
 import { scheduleDirty, flushSync } from './scheduler';
-import { getCurrentScope, setCurrentScope, type Scope } from './scope';
+import {
+  getCurrentScope,
+  enterRunScope,
+  restoreScopeState,
+  type Scope,
+} from './scope';
 import { registerNode, recordEffectRun, unregisterNode } from './debug';
 import { beginLeakFrame, endLeakFrame } from './leak-detector';
 
@@ -51,6 +56,13 @@ interface EffectNode extends ReactiveNode {
    * dynamic subtrees (routeOutlet, show, each, etc.).
    */
   _owner: Scope | null;
+  /**
+   * Owns what one run creates: nested effects, child scopes and
+   * `onCleanup` callbacks. Reset before every re-run and disposed with
+   * the effect. Allocated the first time a run registers something, so
+   * plain DOM bindings never pay for it.
+   */
+  _runScope: Scope | null;
 }
 
 function createEffectNode(
@@ -71,6 +83,7 @@ function createEffectNode(
     _isRender: isRender,
     _priority: isRender ? 'render' : 'user',
     _owner: owner,
+    _runScope: null,
 
     _run() {
       const runStart = __DEV__ ? performance.now() : 0;
@@ -104,11 +117,13 @@ function createEffectNode(
         }
       }
 
-      // Run cleanup from previous execution
+      // Run cleanup from previous execution, then tear down what that run
+      // created (nested effects, child scopes, onCleanup callbacks).
       if (node._cleanup) {
         node._cleanup();
         node._cleanup = undefined;
       }
+      node._runScope?.reset();
 
       // Mark dependencies read during this run, then sweep only stale links.
       // Stable DOM bindings keep their indexed edges instead of unlinking
@@ -117,19 +132,19 @@ function createEffectNode(
       cleanupPropertySources(node);
       node._hasPropertyDeps = false;
 
-      // Execute and track new dependencies. Restore the owner scope so
-      // createScope()/onCleanup()/provide() inside the effect body see
-      // the same ambient scope on scheduler-driven re-runs as they did
-      // on the first (synchronous) run.
+      // Execute and track new dependencies inside the run scope, whose
+      // parent is the owner scope, so inject() and error handlers
+      // resolve the same on scheduler-driven re-runs as on the first
+      // (synchronous) run.
       pushSubscriber(node, trackEpoch);
-      const prevScope = setCurrentScope(node._owner);
+      const prevScope = enterRunScope(node);
       const leakFrame = __DEV__
         ? beginLeakFrame(isRender ? 'renderEffect' : 'effect', label)
         : null;
       try {
         node._cleanup = node._fn();
       } finally {
-        setCurrentScope(prevScope);
+        restoreScopeState(prevScope);
         popSubscriber();
         cleanupStaleSources(node, trackEpoch);
         if (__DEV__) {
@@ -165,13 +180,22 @@ function createEffectNode(
       unregisterNode(node);
       node._run = undefined;
       node._dirty = false;
-      if (node._cleanup) {
-        node._cleanup();
-        node._cleanup = undefined;
+      try {
+        if (node._cleanup) {
+          node._cleanup();
+          node._cleanup = undefined;
+        }
+        node._runScope?.dispose();
+      } finally {
+        node._runScope = null;
+        cleanupSources(node);
+        cleanupPropertySources(node);
+        clearSubscribers(node);
+        // Manual dispose: drop the owner's reference so a long-lived
+        // scope doesn't accumulate dead effects.
+        const owner = node._owner;
+        if (owner && !owner.disposed) owner._detach(node);
       }
-      cleanupSources(node);
-      cleanupPropertySources(node);
-      clearSubscribers(node);
     },
   };
 
@@ -196,6 +220,8 @@ function createEffectNode(
   // in practice. A ReactiveNode that never re-fires is pure overhead;
   // reclaim it immediately. The cleanup guard preserves semantics for the
   // rare case where an effect registers teardown without tracking a source.
+  // A static effect never re-runs, so what its one run created is handed
+  // straight to the owner.
   if (
     isRender &&
     node._sources.length === 0 &&
@@ -203,11 +229,16 @@ function createEffectNode(
     !node._cleanup
   ) {
     if (__DEV__) unregisterNode(node);
+    const runScope = node._runScope as Scope | null;
+    if (runScope) {
+      node._runScope = null;
+      if (owner && !owner.disposed) owner.addChild(runScope);
+    }
     return NO_OP_DISPOSE;
   }
 
-  // Register with current scope for automatic disposal.
-  getCurrentScope()?.addChild(node);
+  // Register with the owner scope for automatic disposal.
+  owner?.addChild(node);
 
   // Return dispose function
   return () => node._dispose();

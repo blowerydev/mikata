@@ -24,62 +24,76 @@ import { SIGNAL_BRAND } from './brand';
 
 declare const __DEV__: boolean;
 
+/**
+ * State and behavior of one computed. Methods live on the prototype rather
+ * than as per-instance closures: a chain of computeds revalidates through
+ * `_revalidate`/`update` recursively, and shared methods keep those call
+ * sites monomorphic (and each computed cheaper to create).
+ */
+class ComputedNode<T> implements ReactiveNode {
+  _sources: ReactiveNode[] = [];
+  _sourceSlots: number[] = [];
+  _sourceMarks: number[] = [];
+  _subscribers: ReactiveNode[] = [];
+  _version = 0;
+  _dirty = true;
+  _hasPropertyDeps?: boolean;
 
-export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
-  let value: T;
-  let initialized = false;
-  let computing = false;
+  _value: T | undefined = undefined;
+  _initialized = false;
+  _computing = false;
   // If fn() throws, cache the error and re-throw on every read until sources
   // change - otherwise subsequent reads would silently return the stale value.
-  let error: unknown = undefined;
-  let hasError = false;
+  _error: unknown = undefined;
+  _hasError = false;
   // Source versions observed by the last evaluation, parallel to
-  // `node._sources`. Lets a dirty computed skip re-running `fn` when every
+  // `_sources`. Lets a dirty computed skip re-running `fn` when every
   // source revalidated to the version it already saw (e.g. an upstream
   // computed recomputed to the same value).
-  let sourceVersions: number[] = [];
+  _sourceVersions: number[] = [];
 
-  function recompute(): boolean {
-    if (__DEV__ && computing) {
+  constructor(readonly _fn: () => T) {}
+
+  _recompute(): boolean {
+    if (__DEV__ && this._computing) {
       throw new Error(
         `[mikata] Circular dependency detected in computed. ` +
         `A computed value is reading itself during its own evaluation.`
       );
     }
-    computing = true;
+    this._computing = true;
     const trackEpoch = beginDependencyTracking();
-    cleanupPropertySources(node);
-    node._hasPropertyDeps = false;
-    pushSubscriber(node, trackEpoch);
+    cleanupPropertySources(this);
+    this._hasPropertyDeps = false;
+    pushSubscriber(this, trackEpoch);
     if (__DEV__) setInsideComputed(true);
     try {
-      const newValue = fn();
-      hasError = false;
-      error = undefined;
-      if (!initialized || !Object.is(value, newValue)) {
-        value = newValue;
-        node._version++;
-        initialized = true;
+      const newValue = this._fn();
+      this._hasError = false;
+      this._error = undefined;
+      if (!this._initialized || !Object.is(this._value, newValue)) {
+        this._value = newValue;
+        this._version++;
+        this._initialized = true;
         return true;
       }
-      initialized = true;
+      this._initialized = true;
       return false;
     } catch (e) {
-      hasError = true;
-      error = e;
-      // Treat error as initialized so we stop re-running fn on every read.
-      // A source change will mark us dirty again and we'll retry naturally.
-      initialized = true;
+      this._hasError = true;
+      this._error = e;
+      this._initialized = true;
       throw e;
     } finally {
       if (__DEV__) setInsideComputed(false);
       popSubscriber();
-      cleanupStaleSources(node, trackEpoch);
-      computing = false;
-      const sources = node._sources!;
-      sourceVersions.length = sources.length;
+      cleanupStaleSources(this, trackEpoch);
+      this._computing = false;
+      const sources = this._sources;
+      const versions = this._sourceVersions;
+      versions.length = sources.length;
       for (let i = 0; i < sources.length; i++) {
-        sourceVersions[i] = sources[i]!._version;
+        versions[i] = sources[i]!._version;
       }
     }
   }
@@ -89,79 +103,74 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
    * re-runs `fn` only if one of them actually changed. Reactive-proxy
    * property deps aren't versioned, so their presence forces a re-run.
    */
-  function update(): boolean {
-    if (!initialized || node._hasPropertyDeps) return recompute();
-    const sources = node._sources!;
+  _update(): boolean {
+    if (!this._initialized || this._hasPropertyDeps) return this._recompute();
+    const sources = this._sources;
+    const versions = this._sourceVersions;
     for (let i = 0; i < sources.length; i++) {
       sources[i]!._revalidate?.();
     }
-    if (sources.length !== sourceVersions.length) return recompute();
+    if (sources.length !== versions.length) return this._recompute();
     for (let i = 0; i < sources.length; i++) {
-      if (sources[i]!._version !== sourceVersions[i]) return recompute();
+      if (sources[i]!._version !== versions[i]) return this._recompute();
     }
     return false;
   }
 
-  const node: ReactiveNode = {
-    _sources: [],
-    _sourceSlots: [],
-    _sourceMarks: [],
-    _subscribers: [],
-    _version: 0,
-    _dirty: true,
-
-    _markDirty() {
-      if (!node._dirty) {
-        node._dirty = true;
-        for (let i = 0; i < node._subscribers.length; i++) {
-          const sub = node._subscribers[i]!;
-          if (sub._markDirty) {
-            sub._markDirty();
-          } else {
-            scheduleDirty(sub);
-          }
-        }
-      }
-    },
-
-    _revalidate(): boolean {
-      if (node._dirty || !initialized) {
-        try {
-          return update();
-        } finally {
-          node._dirty = false;
-        }
-      }
-      return false;
-    },
-
-    _dispose() {
-      unregisterNode(this);
-      cleanupSources(this);
-      cleanupPropertySources(this);
-      clearSubscribers(this);
-    },
-  };
-
-  if (__DEV__) {
-    registerNode(node, 'computed', label, () => value);
-  }
-
-  const get = (() => {
-    track(node);
-
-    if (node._dirty || !initialized) {
-      try {
-        update();
-      } finally {
-        node._dirty = false;
+  _markDirty(): void {
+    if (this._dirty) return;
+    this._dirty = true;
+    const subscribers = this._subscribers;
+    for (let i = 0; i < subscribers.length; i++) {
+      const sub = subscribers[i]!;
+      if (sub._markDirty) {
+        sub._markDirty();
+      } else {
+        scheduleDirty(sub);
       }
     }
+  }
 
-    if (hasError) throw error;
-    return value;
-  }) as ReadSignal<T>;
+  _revalidate(): boolean {
+    if (this._dirty || !this._initialized) {
+      try {
+        return this._update();
+      } finally {
+        this._dirty = false;
+      }
+    }
+    return false;
+  }
 
+  _read(): T {
+    track(this);
+    if (this._dirty || !this._initialized) {
+      try {
+        this._update();
+      } finally {
+        this._dirty = false;
+      }
+    }
+    if (this._hasError) throw this._error;
+    return this._value as T;
+  }
+
+  _dispose(): void {
+    unregisterNode(this);
+    cleanupSources(this);
+    cleanupPropertySources(this);
+    clearSubscribers(this);
+  }
+}
+
+export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
+  const node = new ComputedNode(fn);
+
+  if (__DEV__) {
+    registerNode(node, 'computed', label, () => node._value);
+  }
+
+  const get = (() => node._read()) as ReadSignal<T>;
   (get as any)[SIGNAL_BRAND] = true;
 
   return get;

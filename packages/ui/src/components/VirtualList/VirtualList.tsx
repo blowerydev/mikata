@@ -1,4 +1,12 @@
-import { effect, renderEffect } from '@mikata/reactivity';
+import {
+  createScope,
+  effect,
+  getCurrentScope,
+  renderEffect,
+  runWithOwner,
+  untrack,
+  type Scope,
+} from '@mikata/reactivity';
 import { _mergeProps, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useComponentDefaults } from '../../theme/component-defaults';
@@ -57,7 +65,10 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
       // Virtualized <div> item nodes are dynamic client-only content —
       // they depend on scroll position. Any SSR-rendered children get
       // overwritten by the effect below as it populates/removes nodes.
-      const nodeCache = new Map<number, HTMLElement>();
+      // Each row owns a scope so whatever `renderItem` creates is disposed
+      // when the row scrolls out, not kept until the list unmounts.
+      const nodeCache = new Map<number, { el: HTMLElement; scope: Scope }>();
+      const owner = getCurrentScope();
 
       effect(() => {
         const total = virtualizer.totalSize();
@@ -65,31 +76,44 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
         else { inner.style.height = `${total}px`; inner.style.width = '100%'; }
       });
 
+      const createRow = (index: number): { el: HTMLElement; scope: Scope } => {
+        const el = document.createElement('div');
+        const scope = createScope(() => {
+          renderEffect(() => {
+            el.className = mergeClasses('mkt-virtual-list__item', props.classNames?.item);
+          });
+          el.dataset.index = String(index);
+          el.appendChild(renderItem(data[index], index));
+        });
+        inner.appendChild(el);
+        return { el, scope };
+      };
+
       effect(() => {
         const items = virtualizer.virtualItems();
+        // Rows outlive this run and must not subscribe it: build them
+        // untracked, under the list's owner.
+        untrack(() => runWithOwner(owner, () => updateRows(items)));
+      });
+
+      function updateRows(items: ReturnType<typeof virtualizer.virtualItems>): void {
         const visibleIndexes = new Set(items.map((i) => i.index));
 
-        for (const [idx, el] of nodeCache) {
+        for (const [idx, row] of nodeCache) {
           if (!visibleIndexes.has(idx)) {
-            el.remove();
+            row.el.remove();
+            row.scope.dispose();
             nodeCache.delete(idx);
           }
         }
 
         for (const item of items) {
-          let el = nodeCache.get(item.index);
-          if (!el) {
-            el = document.createElement('div');
-            const created = el;
-            renderEffect(() => {
-              created.className = mergeClasses('mkt-virtual-list__item', props.classNames?.item);
-            });
-            el.dataset.index = String(item.index);
-            const node = renderItem(data[item.index], item.index);
-            el.appendChild(node);
-            inner.appendChild(el);
-            nodeCache.set(item.index, el);
+          let row = nodeCache.get(item.index);
+          if (!row) {
+            row = createRow(item.index);
+            nodeCache.set(item.index, row);
           }
+          const el = row.el;
           if (horizontal) {
             el.style.transform = `translateX(${item.start}px)`;
             el.style.width = `${item.size}px`;
@@ -99,7 +123,7 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
             el.style.width = '100%';
           }
         }
-      });
+      }
     });
 
     const ref = props.ref;

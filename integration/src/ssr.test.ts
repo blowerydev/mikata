@@ -14,6 +14,7 @@ import {
   _insert,
   _delegate,
   _createComponent,
+  _createFragment,
   show,
   each,
   hydrate,
@@ -323,6 +324,45 @@ describe('SSR: renderToString → hydrate round-trip', () => {
       flushSync();
       const afterRemove = Array.from(host.querySelectorAll('li')).map((li) => li.textContent);
       expect(afterRemove).toEqual(['banana', 'cherry', 'date']);
+    } finally {
+      dispose();
+      host.remove();
+    }
+  });
+
+  it('adopts every row of a long list, including multi-root rows, before a static sibling', async () => {
+    const rows = Array.from({ length: 500 }, (_, i) => ({ id: i, label: `row ${i}` }));
+    function List() {
+      const root = _template('<section><ul></ul><footer>end</footer></section>').cloneNode(true) as any;
+      _insert(root.firstChild, () =>
+        each(() => rows, (item) => {
+          // Multi-root row, built the way compiled JSX fragments are.
+          const label = _template('<b> </b>').cloneNode(true) as any;
+          const id = _template('<i> </i>').cloneNode(true) as any;
+          label.firstChild.data = item.label;
+          id.firstChild.data = String(item.id);
+          return _createFragment([label, id]);
+        }, { key: (item) => item.id }),
+      );
+      return root;
+    }
+
+    const { html } = await renderToString(() => _createComponent(List, {}));
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    document.body.appendChild(host);
+    const serverBolds = Array.from(host.querySelectorAll('b'));
+    const serverFooter = host.querySelector('footer');
+    expect(serverBolds).toHaveLength(500);
+
+    const dispose = hydrate(() => _createComponent(List, {}), host);
+    try {
+      const bolds = Array.from(host.querySelectorAll('b'));
+      expect(bolds).toHaveLength(500);
+      bolds.forEach((el, i) => expect(el).toBe(serverBolds[i]));
+      expect(host.querySelector('footer')).toBe(serverFooter);
+      expect(bolds[499]!.textContent).toBe('row 499');
+      expect(host.querySelectorAll('mkt-slot')).toHaveLength(500);
     } finally {
       dispose();
       host.remove();

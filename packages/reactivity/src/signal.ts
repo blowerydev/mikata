@@ -21,7 +21,10 @@ import { SIGNAL_BRAND } from './brand';
 
 declare const __DEV__: boolean;
 
-const SIGNAL_NODES = new WeakMap<ReadSignal<unknown>, SignalNode<unknown>>();
+// The getter carries its node under a module-private symbol so subscribe()
+// can find it. A WeakMap keyed by getter did the same job but cost ~4x more
+// per signal to create, plus ephemeron work on every GC.
+const SIGNAL_NODE = Symbol('mikata.signalNode');
 
 export type ReadSignal<T> = (() => T) & { [SIGNAL_BRAND]: true };
 export type WriteSignal<T> = {
@@ -60,7 +63,7 @@ export function signal<T>(initialValue: T, label?: string): Signal<T> {
 
   // Brand for isSignal() checks
   (get as any)[SIGNAL_BRAND] = true;
-  SIGNAL_NODES.set(get as ReadSignal<unknown>, node as SignalNode<unknown>);
+  (get as any)[SIGNAL_NODE] = node;
 
   const set = ((valueOrUpdater: T | ((prev: T) => T)) => {
     if (__DEV__ && isInsideComputed()) {
@@ -110,7 +113,7 @@ export function subscribe<T>(
   source: ReadSignal<T>,
   fn: (value: T) => void,
 ): () => void {
-  const sourceNode = SIGNAL_NODES.get(source as ReadSignal<unknown>) as SignalNode<T> | undefined;
+  const sourceNode = (source as any)?.[SIGNAL_NODE] as SignalNode<T> | undefined;
   if (!sourceNode) {
     throw new TypeError('[mikata] subscribe() expects a signal getter.');
   }

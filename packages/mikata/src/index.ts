@@ -17,6 +17,7 @@ export {
   createScope,
   onCleanup,
   getCurrentScope,
+  runWithOwner,
   flushSync,
 } from '@mikata/reactivity';
 

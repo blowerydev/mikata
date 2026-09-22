@@ -226,7 +226,14 @@ export function _template(html: string): Node {
   // next unclaimed node from the adoption cursor instead of creating a
   // fresh deep clone. Non-hydrating callers go through the native path and
   // pay nothing for the check.
-  const nativeClone = root.cloneNode.bind(root);
+  // `root` lives in the template's inert content document, so a plain
+  // clone would have to be adopted into the page's document on every
+  // insert. `importNode` creates the copy in the right document directly.
+  // The SSR DOM shim has no inert document or `importNode`; clone there.
+  const doc = document;
+  const nativeClone: (deep?: boolean) => Node = typeof doc.importNode === 'function'
+    ? (deep) => doc.importNode(root, deep !== false)
+    : root.cloneNode.bind(root);
   (root as unknown as { cloneNode: (deep?: boolean) => Node }).cloneNode = (deep?: boolean) => {
     if (isHydrating()) {
       const adopted = adoptNext();
@@ -420,7 +427,7 @@ export function _insert(
           // Scope the adoption cursor to `parent` starting at the
           // marker's index so any `cloneNode()` calls inside the
           // accessor adopt the correct sibling.
-          pushFrame(parent, markerIndex(parent, marker));
+          pushFrame(parent, marker ?? null);
         }
       }
 
@@ -521,7 +528,7 @@ export function _insert(
     // Static insert. During hydration, the server already emitted these
     // nodes — skip the DOM op and just advance the cursor.
     if (isHydrating()) {
-      pushFrame(parent, markerIndex(parent, marker));
+      pushFrame(parent, marker ?? null);
       try {
         resolveNodes(accessor);
       } finally {
@@ -541,28 +548,6 @@ export function _insert(
 }
 
 /**
- * Resolve a value into DOM nodes.
- *
- * Uses a duck-type check (`nodeType` is present) instead of `instanceof Node`
- * so the `@mikata/server` DOM shim — which installs its own node classes on
- * `globalThis.document` — flows through unchanged. In the browser every real
- * Node has `nodeType`, so the check is equivalent.
- */
-/**
- * Index of `marker` among `parent.childNodes`, or 0 if marker is absent
- * or not a direct child. Used by `_insert` to position the hydration
- * cursor at the right slot within `parent`.
- */
-function markerIndex(parent: Node, marker?: Node): number {
-  if (!marker || marker.parentNode !== parent) return 0;
-  const children = parent.childNodes;
-  for (let i = 0; i < children.length; i++) {
-    if (children[i] === marker) return i;
-  }
-  return 0;
-}
-
-/**
  * Identify the `<mkt-slot>` wrapper emitted around multi-node dynamic
  * content at mid-tree positions. Works across the shim too — we check
  * `nodeType === 1` before reaching for `tagName`, and uppercase the
@@ -576,6 +561,14 @@ export function isMktSlot(node: unknown): boolean {
   return typeof tag === 'string' && tag.toUpperCase() === 'MKT-SLOT';
 }
 
+/**
+ * Resolve a value into DOM nodes.
+ *
+ * Uses a duck-type check (`nodeType` is present) instead of `instanceof Node`
+ * so the `@mikata/server` DOM shim — which installs its own node classes on
+ * `globalThis.document` — flows through unchanged. In the browser every real
+ * Node has `nodeType`, so the check is equivalent.
+ */
 function resolveNodes(value: unknown): Node[] {
   if (value == null || typeof value === 'boolean') return [];
   if (isNodeLike(value)) return [value as Node];

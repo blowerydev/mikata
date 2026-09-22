@@ -11,6 +11,9 @@ import {
   createScope,
   computed,
   onCleanup,
+  getCurrentScope,
+  runWithOwner,
+  untrack,
   type Scope,
 } from '@mikata/reactivity';
 import {
@@ -118,6 +121,10 @@ export function routeOutlet(options?: {
     provide(OutletContext, { depth: nextDepth });
   }
 
+  // The mounted route outlives the effect run that created it, so it
+  // belongs to the owner rather than the effect's per-run scope.
+  const owner = getCurrentScope();
+
   renderEffect(() => {
     const match = matchAtDepth();
     const routeDef = match?.route;
@@ -128,6 +135,12 @@ export function routeOutlet(options?: {
     hasRendered = true;
     currentKey = key;
 
+    // Route setup runs untracked: a signal read while building the route
+    // must not re-run this effect.
+    untrack(() => runWithOwner(owner, () => swap(routeDef)));
+  });
+
+  function swap(routeDef: NormalizedRoute | undefined): void {
     // Dispose previous scope
     if (currentScope) {
       currentScope.dispose();
@@ -174,7 +187,7 @@ export function routeOutlet(options?: {
       currentNode.parentNode.replaceChild(newNode!, currentNode);
     }
     currentNode = newNode!;
-  });
+  }
 
   return currentNode;
 }

@@ -19,6 +19,8 @@
 import {
   renderEffect,
   createScope,
+  getCurrentScope,
+  runWithOwner,
   suppressLeakTracking,
   type Scope,
 } from '@mikata/reactivity';
@@ -267,8 +269,11 @@ export function transition<T>(
   let currentBranch: 'render' | 'fallback' | 'none' = 'none';
   let isFirstRender = true;
   let transitioning = false;
+  // Branches outlive the effect run that mounts them, so they belong to
+  // the owner rather than the effect's per-run scope.
+  const owner = getCurrentScope();
 
-  renderEffect(() => {
+  renderEffect(() => runWithOwner(owner, () => {
     const value = when();
     const newBranch: 'render' | 'fallback' | 'none' = value
       ? 'render'
@@ -351,7 +356,7 @@ export function transition<T>(
         transitioning = false;
       });
     }
-  });
+  }));
 
   return currentNode;
 }
@@ -431,8 +436,10 @@ export function transitionGroup<T>(
   let fallbackEntry: { node: Node; scope: Scope } | null = null;
   let isFirstRender = true;
   const keyFn = listOptions?.key ?? ((item: T) => item);
+  // Entries are reused across runs, so they belong to the owner.
+  const owner = getCurrentScope();
 
-  renderEffect(() => {
+  renderEffect(() => runWithOwner(owner, () => {
     const items = list();
     const parent = marker.parentNode;
     if (!parent) return;
@@ -543,7 +550,7 @@ export function transitionGroup<T>(
 
     entries = newEntries;
     isFirstRender = false;
-  });
+  }));
 
   return container;
 }

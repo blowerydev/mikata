@@ -49,10 +49,11 @@ declare const __DEV__: boolean;
 let currentSubscriber: ReactiveNode | null = null;
 let currentTrackEpoch = 0;
 let nextTrackEpoch = 1;
-const subscriberStack: Array<{
-  subscriber: ReactiveNode | null;
-  trackEpoch: number;
-}> = [];
+// Saved (subscriber, epoch) pairs as parallel arrays: every effect run and
+// computed evaluation pushes one, and an object per push was measurable
+// allocation on hot paths.
+const subscriberStack: Array<ReactiveNode | null> = [];
+const epochStack: number[] = [];
 
 /**
  * Whether we're currently inside a computed evaluation.
@@ -73,18 +74,20 @@ export function getCurrentSubscriber(): ReactiveNode | null {
 }
 
 export function pushSubscriber(sub: ReactiveNode | null, trackEpoch = 0): void {
-  subscriberStack.push({
-    subscriber: currentSubscriber,
-    trackEpoch: currentTrackEpoch,
-  });
+  subscriberStack.push(currentSubscriber);
+  epochStack.push(currentTrackEpoch);
   currentSubscriber = sub;
   currentTrackEpoch = trackEpoch;
 }
 
 export function popSubscriber(): void {
-  const prev = subscriberStack.pop();
-  currentSubscriber = prev?.subscriber ?? null;
-  currentTrackEpoch = prev?.trackEpoch ?? 0;
+  if (subscriberStack.length === 0) {
+    currentSubscriber = null;
+    currentTrackEpoch = 0;
+    return;
+  }
+  currentSubscriber = subscriberStack.pop()!;
+  currentTrackEpoch = epochStack.pop()!;
 }
 
 /**
@@ -258,6 +261,9 @@ export function trackProperty(target: object, key: PropertyKey): void {
  * Called before re-running an effect so stale property deps are dropped.
  */
 export function cleanupPropertySources(node: ReactiveNode): void {
+  // Set by trackProperty whenever a dep is recorded, so a node that never
+  // read a reactive proxy skips the WeakMap lookup on every run.
+  if (!node._hasPropertyDeps) return;
   const propDeps = nodePropertyDeps.get(node);
   if (!propDeps) return;
 

@@ -543,3 +543,144 @@ describe('Suspense', () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('effect ownership in control flow', () => {
+  it('keeps reused each() rows live across list updates', () => {
+    const [items, setItems] = signal(['a', 'b']);
+    const [suffix, setSuffix] = signal('!');
+    const cleanups: string[] = [];
+    const host = document.createElement('div');
+    const dispose = render(() => {
+      const ul = document.createElement('ul');
+      _insert(ul, () => each(items, (item) => {
+        const li = document.createElement('li');
+        onCleanup(() => cleanups.push(item));
+        effect(() => { li.textContent = item + suffix(); });
+        return li;
+      }));
+      return ul;
+    }, host);
+
+    setItems(['a', 'b', 'c']);
+    flushSync();
+    expect(cleanups).toEqual([]);
+    setSuffix('?');
+    flushSync();
+    expect(host.textContent).toBe('a?b?c?');
+
+    setItems(['c']);
+    flushSync();
+    expect(cleanups.sort()).toEqual(['a', 'b']);
+    dispose();
+    expect(cleanups.sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps a show() branch live when the effect re-runs without swapping', () => {
+    const [list, setList] = signal([1]);
+    const [label, setLabel] = signal('x');
+    let cleanups = 0;
+    const host = document.createElement('div');
+    const dispose = render(() => {
+      const div = document.createElement('div');
+      _insert(div, () => show(() => list().length > 0, () => {
+        const el = span('');
+        onCleanup(() => cleanups++);
+        effect(() => { el.textContent = label(); });
+        return el;
+      }));
+      return div;
+    }, host);
+
+    setList([1, 2]);
+    flushSync();
+    setLabel('y');
+    flushSync();
+    expect(cleanups).toBe(0);
+    expect(host.textContent).toBe('y');
+    dispose();
+    expect(cleanups).toBe(1);
+  });
+
+  it('disposes what a re-running _insert replaced', () => {
+    const [n, setN] = signal(0);
+    const live = new Set<number>();
+    const host = document.createElement('div');
+    const dispose = render(() => {
+      const div = document.createElement('div');
+      _insert(div, () => {
+        const value = n();
+        return _createComponent(() => {
+          live.add(value);
+          onCleanup(() => live.delete(value));
+          return span(String(value));
+        }, {});
+      });
+      return div;
+    }, host);
+
+    for (let i = 1; i <= 5; i++) {
+      setN(i);
+      flushSync();
+    }
+    expect([...live]).toEqual([5]);
+    dispose();
+    expect(live.size).toBe(0);
+  });
+});
+
+describe('each() reconciliation', () => {
+  it('matches the list after random edits, reusing rows by key', () => {
+    let seed = 42;
+    const random = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    let nextId = 0;
+    const make = (): { id: number } => ({ id: nextId++ });
+    const [items, setItems] = signal(Array.from({ length: 20 }, make));
+    const live = new Set<number>();
+    const nodes = new Map<number, Node>();
+    const indexes = new Map<number, () => number>();
+    const host = document.createElement('div');
+    const dispose = render(() => {
+      const ul = document.createElement('ul');
+      ul.appendChild(document.createElement('header'));
+      _insert(ul, () => each(items, (item, index) => {
+        const li = span(String(item.id));
+        live.add(item.id);
+        nodes.set(item.id, li);
+        indexes.set(item.id, index);
+        onCleanup(() => live.delete(item.id));
+        return li;
+      }, { key: (item) => item.id }));
+      ul.appendChild(document.createElement('footer'));
+      return ul;
+    }, host);
+
+    for (let step = 0; step < 500; step++) {
+      const next = [...items()];
+      const op = random(6);
+      if (op === 0) next.push(make());
+      else if (op === 1) next.unshift(make());
+      else if (op === 2 && next.length) next.splice(random(next.length), 1);
+      else if (op === 3 && next.length > 1) {
+        const a = random(next.length), b = random(next.length);
+        [next[a], next[b]] = [next[b]!, next[a]!];
+      } else if (op === 4) next.splice(random(next.length + 1), 0, make(), make());
+      else if (op === 5 && next.length) next.reverse();
+      const before = new Map(nodes);
+      setItems(next);
+      flushSync();
+
+      const rendered = [...host.querySelectorAll('span')].map((el) => Number(el.textContent));
+      expect(rendered).toEqual(next.map((item) => item.id));
+      expect([...live].sort((a, b) => a - b)).toEqual(next.map((item) => item.id).sort((a, b) => a - b));
+      next.forEach((item, i) => {
+        if (before.has(item.id)) expect(nodes.get(item.id)).toBe(before.get(item.id));
+        expect(indexes.get(item.id)!()).toBe(i);
+      });
+    }
+    dispose();
+    expect(live.size).toBe(0);
+  });
+});
