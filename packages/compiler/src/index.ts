@@ -12,14 +12,16 @@ import type * as BabelTypes from '@babel/types';
 import { mikataJSXPlugin } from './transform';
 
 export interface MikataPluginOptions {
-  /** Enable development mode warnings and diagnostics */
+  /**
+   * Enable development mode warnings and diagnostics. Defaults to Vite's
+   * mode: on unless the build runs in `production` mode.
+   */
   dev?: boolean;
   /** Enable Hot Module Replacement (default: true in dev) */
   hmr?: boolean;
 }
 
 export default function mikata(options: MikataPluginOptions = {}): Plugin {
-  const isDev = options.dev ?? true;
   let enableHMR = options.hmr ?? true;
 
   return {
@@ -31,6 +33,7 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
       if (env.command !== 'serve') {
         enableHMR = false;
       }
+      const isDev = options.dev ?? env.mode !== 'production';
 
       return {
         esbuild: {

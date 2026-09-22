@@ -24,27 +24,57 @@ export abstract class SNode {
   abstract nodeType: NodeType;
   parentNode: SNode | null = null;
   childNodes: SNode[] = [];
+  /**
+   * Last known position in `parentNode.childNodes`. Only a hint: it is
+   * verified before use and refreshed on a miss, so sibling walks (the
+   * compiler's `.firstChild.nextSibling...` navigation) are O(1) per step
+   * instead of an `indexOf` scan.
+   */
+  _idx = -1;
 
   get firstChild(): SNode | null {
-    return this.childNodes[0] ?? null;
+    const first = this.childNodes[0];
+    if (!first) return null;
+    first._idx = 0;
+    return first;
   }
 
   get lastChild(): SNode | null {
-    return this.childNodes[this.childNodes.length - 1] ?? null;
+    const i = this.childNodes.length - 1;
+    const last = this.childNodes[i];
+    if (!last) return null;
+    last._idx = i;
+    return last;
   }
 
   get nextSibling(): SNode | null {
     const parent = this.parentNode;
     if (!parent) return null;
-    const i = parent.childNodes.indexOf(this);
-    return parent.childNodes[i + 1] ?? null;
+    const i = this._indexIn(parent);
+    const next = parent.childNodes[i + 1];
+    if (!next) return null;
+    next._idx = i + 1;
+    return next;
   }
 
   get previousSibling(): SNode | null {
     const parent = this.parentNode;
     if (!parent) return null;
-    const i = parent.childNodes.indexOf(this);
-    return i <= 0 ? null : parent.childNodes[i - 1];
+    const i = this._indexIn(parent);
+    if (i <= 0) return null;
+    const prev = parent.childNodes[i - 1]!;
+    prev._idx = i - 1;
+    return prev;
+  }
+
+  /** Index of this node in `parent.childNodes`, using the cached hint. */
+  _indexIn(parent: SNode): number {
+    const kids = parent.childNodes;
+    const hint = this._idx;
+    if (hint >= 0 && hint < kids.length && kids[hint] === this) return hint;
+    const i = kids.indexOf(this);
+    this._idx = i;
+    return i;
   }
 
   appendChild<T extends SNode>(child: T): T {
@@ -61,13 +91,18 @@ export abstract class SNode {
     }
     if (child.parentNode) child.parentNode.removeChild(child);
     child.parentNode = this;
+    child._idx = this.childNodes.length;
     this.childNodes.push(child);
     return child;
   }
 
   insertBefore<T extends SNode>(child: T, ref: SNode | null): T {
     if (!ref) return this.appendChild(child);
-    const idx = this.childNodes.indexOf(ref);
+    if (child.nodeType !== DOCUMENT_FRAGMENT_NODE && child.parentNode) {
+      // Detach first so the ref index below is computed on the final list.
+      child.parentNode.removeChild(child);
+    }
+    const idx = ref.parentNode === this ? ref._indexIn(this) : -1;
     if (idx < 0) return this.appendChild(child);
     if (child.nodeType === DOCUMENT_FRAGMENT_NODE) {
       const frag = child as unknown as SDocumentFragment;
@@ -87,7 +122,7 @@ export abstract class SNode {
   }
 
   removeChild<T extends SNode>(child: T): T {
-    const i = this.childNodes.indexOf(child);
+    const i = child.parentNode === this ? child._indexIn(this) : -1;
     if (i >= 0) {
       this.childNodes.splice(i, 1);
       child.parentNode = null;
@@ -96,10 +131,12 @@ export abstract class SNode {
   }
 
   replaceChild(newChild: SNode, oldChild: SNode): SNode {
-    const i = this.childNodes.indexOf(oldChild);
-    if (i < 0) return oldChild;
+    if (oldChild.parentNode !== this) return oldChild;
     if (newChild.parentNode) newChild.parentNode.removeChild(newChild);
+    const i = oldChild._indexIn(this);
+    if (i < 0) return oldChild;
     this.childNodes[i] = newChild;
+    newChild._idx = i;
     newChild.parentNode = this;
     oldChild.parentNode = null;
     return oldChild;
@@ -534,10 +571,39 @@ export interface ShimHandle {
   restore(): void;
 }
 
-let active: ShimHandle | null = null;
+interface ActiveShim {
+  document: SDocument;
+  refs: number;
+  teardown(): void;
+}
 
+let active: ActiveShim | null = null;
+
+/**
+ * Install the server DOM shim on `globalThis`. Reference-counted: calls
+ * that overlap (concurrent requests, a prerender wrapping many renders)
+ * share one shim, and the globals are only restored when the last
+ * handle's `restore()` runs. Each handle's `restore()` is idempotent.
+ */
 export function installShim(): ShimHandle {
-  if (active) return active;
+  const state = (active ??= createShim());
+  state.refs++;
+  let released = false;
+  return {
+    document: state.document,
+    restore() {
+      if (released) return;
+      released = true;
+      state.refs--;
+      if (state.refs === 0 && active === state) {
+        active = null;
+        state.teardown();
+      }
+    },
+  };
+}
+
+function createShim(): ActiveShim {
   const globals = globalThis as unknown as Record<string, unknown>;
   const previousDocument = globals.document;
   const hadDocument = 'document' in globals;
@@ -597,20 +663,18 @@ export function installShim(): ShimHandle {
     globals[name] = ctor;
   }
 
-  const handle: ShimHandle = {
+  return {
     document: doc,
-    restore() {
+    refs: 0,
+    teardown() {
       if (hadDocument) globals.document = previousDocument;
       else delete globals.document;
       for (const entry of previousGlobals) {
         if (entry.had) globals[entry.name] = entry.prev;
         else delete globals[entry.name];
       }
-      if (active === handle) active = null;
     },
   };
-  active = handle;
-  return handle;
 }
 
 // ---------------------------------------------------------------------------

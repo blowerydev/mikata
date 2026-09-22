@@ -5,7 +5,7 @@
  * Each component gets its own reactive scope for automatic cleanup.
  */
 
-import { createScope, onCleanup, type Scope } from '@mikata/reactivity';
+import { createScope, getCurrentScope, onCleanup, untrack, type Scope } from '@mikata/reactivity';
 import { trackComponent, untrackComponent } from './devtools';
 import { isSSR } from './env';
 
@@ -31,8 +31,12 @@ export function _createComponent<P extends Record<string, unknown>>(
     Object.freeze(props);
   }
   let result: Node | null = null;
+  // Setup runs untracked: components are often created inside a parent's
+  // render effect (`_insert`, control-flow branches), and a signal read in
+  // the component body must not subscribe that effect - otherwise every
+  // change would dispose and re-create the component.
   const scope = createScope(() => {
-    result = Comp(props);
+    result = untrack(() => Comp(props));
   });
   if (__DEV__) {
     scope.label = Comp.name || 'Anonymous';
@@ -81,8 +85,14 @@ export function onMount(fn: () => void): void {
   // Skip entirely during SSR so user code that touches `window`, refs, or
   // DOM APIs doesn't throw inside a string-building render.
   if (isSSR()) return;
-  // Schedule after the current synchronous setup completes
-  queueMicrotask(fn);
+  // Schedule after the current synchronous setup completes. Skip the
+  // callback if the owning scope was disposed in the meantime (e.g. a
+  // branch that mounted and unmounted within the same tick).
+  const scope = getCurrentScope();
+  queueMicrotask(() => {
+    if (scope?.disposed) return;
+    fn();
+  });
 }
 
 // onCleanup is re-exported from @mikata/reactivity

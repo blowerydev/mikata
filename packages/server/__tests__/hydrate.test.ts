@@ -700,3 +700,66 @@ describe('renderToString({ verifyHydration: true })', () => {
     ).rejects.toThrow(/hydration verify failed|Cannot read|of null/);
   });
 });
+
+describe('hydrate: show() with a multi-root fragment branch', () => {
+  it('wraps the branch in <mkt-slot> on the server, adopts it, and toggles after hydration', async () => {
+    const { show, _createFragment } = await import('@mikata/runtime');
+    let setOn!: (v: boolean) => void;
+
+    const build = () => {
+      const [on, set] = signal(true);
+      setOn = set;
+      const root = _template(
+        '<section><h1>T</h1><!><p>after</p></section>',
+      ).cloneNode(true) as HTMLElement;
+      const marker = root.childNodes[1] as Node;
+      _insert(
+        root,
+        () =>
+          show(
+            () => on(),
+            () => {
+              const a = _template('<span>a</span>').cloneNode(true) as HTMLElement;
+              const b = _template('<span>b</span>').cloneNode(true) as HTMLElement;
+              return _createFragment([a, b]);
+            },
+            () => _template('<em>off</em>').cloneNode(true) as HTMLElement,
+          ),
+        marker,
+      );
+      return root;
+    };
+
+    const { html } = await renderToString(build);
+    // The multi-root branch serializes as one structural node.
+    expect(html).toContain('<mkt-slot');
+    expect(html).toContain('<span>a</span><span>b</span>');
+    expect(html).toContain('<p>after</p>');
+
+    const container = mountSsr(html);
+    const section = container.firstChild as HTMLElement;
+    const originalA = section.querySelectorAll('span')[0];
+    const h1 = section.firstChild;
+
+    const dispose = hydrate(build, container);
+    try {
+      // Adopted, not rebuilt.
+      expect(section.querySelectorAll('span')[0]).toBe(originalA);
+      expect(section.firstChild).toBe(h1);
+      expect(section.textContent).toBe('Tabafter');
+
+      // Post-hydration toggles swap the whole branch both ways.
+      setOn(false);
+      flushSync();
+      expect(section.textContent).toBe('Toffafter');
+      expect(section.querySelectorAll('span')).toHaveLength(0);
+
+      setOn(true);
+      flushSync();
+      expect(section.textContent).toBe('Tabafter');
+      expect(section.querySelectorAll('span')).toHaveLength(2);
+    } finally {
+      dispose();
+    }
+  });
+});

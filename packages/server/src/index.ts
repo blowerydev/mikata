@@ -128,6 +128,11 @@ async function renderToStringUnlocked(
   if (!options.skipQueryCollection) beginCollect();
 
   let root: SNode | null = null;
+  // Host the rendered root in a shim element before any reactive flush,
+  // so a root-level control-flow node (show, Suspense, ErrorBoundary)
+  // that swaps itself via `parentNode.replaceChild` has a parent to swap
+  // in, and the swapped-in node is what gets serialized.
+  let host: SElement | null = null;
   let html: string | null = null;
   let scopeDispose: (() => void) | null = null;
   try {
@@ -137,6 +142,10 @@ async function renderToStringUnlocked(
         html = escapeText(result);
       } else {
         root = coerceToNode(result);
+        if (root) {
+          host = shim.document.createElement('div') as unknown as SElement;
+          host.appendChild(root);
+        }
       }
     });
     scopeDispose = () => scope.dispose();
@@ -153,7 +162,7 @@ async function renderToStringUnlocked(
       flushSync();
     }
 
-    html ??= root ? serializeNode(root) : '';
+    html ??= host ? serializeChildren(host) : '';
     const stateScript = Object.keys(state).length > 0
       ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
       : '';
@@ -216,6 +225,12 @@ function verifyHydrate(html: string, component: () => unknown): void {
     (wrapped as { cause?: unknown }).cause = cause;
     throw wrapped;
   }
+}
+
+function serializeChildren(parent: SNode): string {
+  let out = '';
+  for (const child of parent.childNodes) out += serializeNode(child);
+  return out;
 }
 
 function coerceToNode(value: unknown): SNode | null {

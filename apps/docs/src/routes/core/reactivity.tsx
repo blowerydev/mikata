@@ -165,7 +165,9 @@ export default function Reactivity() {
       <h2>Batching</h2>
       <p>
         Multiple writes inside <code>batch()</code> collapse into a single
-        notification, so effects run once with the final state.
+        notification, so effects run once with the final state. The effects
+        run synchronously when the outermost batch ends, so code on the next
+        line sees the updated DOM.
       </p>
       <CodeBlock html={batchExample} />
 

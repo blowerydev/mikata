@@ -42,7 +42,11 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "dependencies": {
+  "peerDependencies": {
+    "@mikata/reactivity": "workspace:^",
+    "@mikata/runtime": "workspace:^"
+  },
+  "devDependencies": {
     "@mikata/reactivity": "workspace:*",
     "@mikata/runtime": "workspace:*"
   }

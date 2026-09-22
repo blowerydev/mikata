@@ -1,0 +1,82 @@
+// @vitest-environment node
+/**
+ * Checks on the published shape of the packages (run against `dist`, so
+ * `pnpm build` must have run first, as for every cross-package test).
+ *
+ *   - Sibling @mikata/* packages are peer dependencies, so an app never
+ *     ends up with two copies of the reactive runtime.
+ *   - `__DEV__` is a `process.env.NODE_ENV` check that bundlers fold, so a
+ *     production bundle drops every dev-only branch.
+ */
+import { describe, it, expect } from 'vitest';
+import { createRequire } from 'node:module';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const packagesDir = path.join(root, 'packages');
+
+type Manifest = {
+  name: string;
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+};
+
+function manifests(): Manifest[] {
+  return readdirSync(packagesDir)
+    .map((dir) => path.join(packagesDir, dir, 'package.json'))
+    .filter((file) => existsSync(file))
+    .map((file) => JSON.parse(readFileSync(file, 'utf8')) as Manifest);
+}
+
+describe('package manifests', () => {
+  it('declares sibling @mikata packages as peers, never as dependencies', () => {
+    for (const pkg of manifests()) {
+      // The umbrella package is the one place that owns the core install.
+      if (pkg.name === 'mikata') continue;
+      const internal = Object.keys(pkg.dependencies ?? {}).filter((d) => d.startsWith('@mikata/'));
+      expect({ pkg: pkg.name, internal }).toEqual({ pkg: pkg.name, internal: [] });
+      for (const peer of Object.keys(pkg.peerDependencies ?? {})) {
+        if (!peer.startsWith('@mikata/')) continue;
+        // Workspace builds still need the sibling linked locally.
+        expect(pkg.devDependencies?.[peer], `${pkg.name} devDependencies.${peer}`).toBeDefined();
+      }
+    }
+  });
+});
+
+describe('__DEV__ in package builds', () => {
+  const requireFromTsup = createRequire(createRequire(import.meta.url).resolve('tsup'));
+  const esbuild = requireFromTsup('esbuild') as typeof import('esbuild');
+
+  async function bundle(entry: string, nodeEnv: string): Promise<string> {
+    const result = await esbuild.build({
+      entryPoints: [entry],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'browser',
+      minify: true,
+      define: { 'process.env.NODE_ENV': JSON.stringify(nodeEnv) },
+      external: ['@mikata/*'],
+      logLevel: 'silent',
+    });
+    return result.outputFiles[0]!.text;
+  }
+
+  const reactivityDist = path.join(packagesDir, 'reactivity/dist/index.js');
+  const devOnlyMessage = 'Circular dependency detected in computed';
+
+  it('drops dev-only code from production bundles', async () => {
+    const prod = await bundle(reactivityDist, 'production');
+    expect(prod).not.toContain(devOnlyMessage);
+    expect(prod).not.toContain('process.env');
+  });
+
+  it('keeps dev-only code in development bundles', async () => {
+    const dev = await bundle(reactivityDist, 'development');
+    expect(dev).toContain(devOnlyMessage);
+  });
+});

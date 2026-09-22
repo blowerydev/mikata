@@ -6,6 +6,7 @@
  */
 
 import type { ReactiveNode } from './tracking';
+import { handleError, type Scope } from './scope';
 
 declare const __DEV__: boolean;
 
@@ -22,10 +23,10 @@ let microtaskQueued = false;
  * If not currently batching or flushing, queues a microtask to flush.
  *
  * The node's own `_priority` (set when the effect was created) wins over
- * any passed priority - that's how renderEffect's `before-paint`
- * guarantee survives propagation through computeds and selectors, where
- * the intermediate caller doesn't know whether the leaf is a render or
- * user effect.
+ * any passed priority - that's how renderEffect's render-before-user
+ * ordering guarantee survives propagation through computeds and
+ * selectors, where the intermediate caller doesn't know whether the
+ * leaf is a render or user effect.
  */
 export function scheduleDirty(
   node: ReactiveNode,
@@ -49,6 +50,12 @@ export function scheduleDirty(
 /**
  * Flush all pending effects in priority order.
  * Render-priority effects run first (DOM updates), then user effects.
+ *
+ * An effect that throws does not stop the flush: the error is routed to
+ * the nearest error handler above the effect's owner scope (see
+ * `handleError`), and every other queued effect still runs. The first
+ * error nobody handled is rethrown once the flush completes; any further
+ * ones are rethrown from their own microtasks so none are swallowed.
  */
 function flush(): void {
   if (isFlushing) return;
@@ -56,6 +63,7 @@ function flush(): void {
   microtaskQueued = false;
   let renderIndex = 0;
   let userIndex = 0;
+  let unhandled: { error: unknown } | null = null;
 
   try {
     // Process all pending effects
@@ -66,8 +74,6 @@ function flush(): void {
     let guard = 0;
     while (renderIndex < renderEffects.length || userIndex < userEffects.length) {
       if (++guard > 100000) {
-        renderEffects.length = 0;
-        userEffects.length = 0;
         throw new Error(
           '[mikata] Circular reactive dependency detected. ' +
             'An effect is triggering itself during its own execution. ' +
@@ -84,8 +90,6 @@ function flush(): void {
           const count = (runCounts.get(node) ?? 0) + 1;
           runCounts.set(node, count);
           if (count > 1000) {
-            renderEffects.length = 0;
-            userEffects.length = 0;
             throw new Error(
               '[mikata] Circular reactive dependency detected. ' +
                 'The same effect re-ran more than 1000 times in one flush. ' +
@@ -100,23 +104,40 @@ function flush(): void {
             );
           }
         }
-        node._run?.();
+        try {
+          node._run?.();
+        } catch (err) {
+          try {
+            handleError((node as { _owner?: Scope | null })._owner ?? null, err);
+          } catch (rethrown) {
+            if (!unhandled) unhandled = { error: rethrown };
+            else queueMicrotask(() => { throw rethrown; });
+          }
+        }
       }
     }
   } finally {
+    // Anything still queued (only possible when a circular-dependency
+    // guard aborted the flush) must drop its dirty flag, or scheduleDirty
+    // would treat it as already queued and never run it again.
+    for (let i = renderIndex; i < renderEffects.length; i++) renderEffects[i]!._dirty = false;
+    for (let i = userIndex; i < userEffects.length; i++) userEffects[i]!._dirty = false;
     renderEffects.length = 0;
     userEffects.length = 0;
     isFlushing = false;
   }
+
+  if (unhandled) throw unhandled.error;
 }
 
 /**
- * Batch multiple mutations together. Effects are deferred until
- * the outermost batch completes.
+ * Batch multiple mutations together. Effects are deferred until the
+ * outermost batch completes, then flushed synchronously before `batch()`
+ * returns, so the DOM is up to date on the next line.
  *
  * Note: mutations in the same synchronous block are already auto-batched
- * via microtask scheduling. Use batch() when you need explicit control
- * or are mixing sync and async mutations.
+ * via microtask scheduling. Use batch() when code after the writes needs
+ * to observe their effects immediately.
  */
 export function batch(fn: () => void): void {
   batchDepth++;
@@ -127,18 +148,17 @@ export function batch(fn: () => void): void {
     if (
       batchDepth === 0 &&
       !isFlushing &&
-      !microtaskQueued &&
       (renderEffects.length > 0 || userEffects.length > 0)
     ) {
-      microtaskQueued = true;
-      queueMicrotask(flush);
+      flush();
     }
   }
 }
 
 /**
- * Synchronously flush all pending effects. Used internally by
- * renderEffect to ensure DOM updates happen before paint.
+ * Synchronously flush all pending effects instead of waiting for the
+ * next microtask. Useful in tests and in imperative code that needs
+ * scheduled updates applied immediately.
  */
 export function flushSync(): void {
   flush();

@@ -42,7 +42,10 @@
     "build": "tsup",
     "dev": "tsup --watch"
   },
-  "dependencies": {
+  "peerDependencies": {
+    "@mikata/reactivity": "workspace:^"
+  },
+  "devDependencies": {
     "@mikata/reactivity": "workspace:*"
   }
 }

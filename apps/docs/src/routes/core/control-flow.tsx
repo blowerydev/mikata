@@ -48,8 +48,7 @@ const staticEachExample = await highlight(
   {each(
     () => menuItems,
     (item) => <li>{item.label}</li>,
-    undefined,
-    { key: (item) => item.id, static: true }
+    { static: true }
   )}
 </ul>`,
   'tsx',
@@ -93,7 +92,20 @@ export default function ControlFlow() {
         and an optional fallback otherwise. The truthy value is passed to the
         render callback for type narrowing.
       </p>
+      <p>
+        A branch stays mounted while the condition keeps selecting it: a
+        boolean condition going from <code>true</code> to <code>true</code>
+        does not rebuild anything. The main branch remounts only when the
+        truthy value itself changes (by <code>Object.is</code>), since that
+        value is what the render callback received. Signals read while a
+        branch is being built are not tracked by <code>show()</code>.
+      </p>
       <CodeBlock html={showExample} />
+      <p>
+        Branches may return fragments: a multi-root branch is wrapped in a
+        layout-invisible <code>&lt;mkt-slot&gt;</code> element (
+        <code>display: contents</code>) so it can be swapped as one node.
+      </p>
       <p>
         Pass <code>{'{ keepAlive: true }'}</code> when you want visited branches
         to stay mounted and toggle visibility instead of remounting.
@@ -110,11 +122,26 @@ export default function ControlFlow() {
 
       <h2>Lists</h2>
       <p>
-        <code>each()</code> reconciles a reactive list. Rows are keyed by item
-        identity by default; pass <code>options.key</code> for stable ids when
-        items are recreated from API responses.
+        <code>each()</code> reconciles a reactive list. Options can be the
+        third argument when there is no fallback.
       </p>
       <CodeBlock html={eachExample} />
+      <p>
+        <strong>Choosing a key.</strong> By default rows are keyed by item
+        reference: a row is recreated exactly when its item reference changes.
+        With selective immutable updates (only the changed item gets a new
+        object) this is minimal, and content changes propagate by recreating
+        the changed row. But if every update rebuilds every item (a fresh API
+        response, a deep clone), every row is recreated - pass{' '}
+        <code>options.key</code> so rows survive.
+      </p>
+      <p>
+        <strong>Keyed rows keep their first item.</strong> When a key matches,
+        the existing row is reused and its render closure still holds the item
+        it first rendered with - content read off the item does not update on
+        reuse. Keyed rows should read changing data from reactive state (a
+        store, or a signal read inside the row) rather than item fields.
+      </p>
       <p>
         The second argument receives an index signal. Call <code>index()</code>
         inside JSX when the visible row number should update after moves.

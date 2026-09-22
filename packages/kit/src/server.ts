@@ -23,7 +23,6 @@ import {
   renderStateScript,
   type RenderToStringResult,
 } from '@mikata/server';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   createRouter,
   provideRouter,
@@ -152,26 +151,6 @@ export interface RenderRouteResult extends RenderToStringResult {
   setCookies: readonly string[];
 }
 
-let routeRenderQueue: Promise<void> = Promise.resolve();
-const routeRenderLockContext = new AsyncLocalStorage<boolean>();
-
-async function runWithRouteRenderLock<T>(fn: () => T | Promise<T>): Promise<T> {
-  if (routeRenderLockContext.getStore()) {
-    return await fn();
-  }
-  const prior = routeRenderQueue;
-  let release!: () => void;
-  routeRenderQueue = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await prior;
-  try {
-    return await routeRenderLockContext.run(true, fn);
-  } finally {
-    release();
-  }
-}
-
 /**
  * Render the route matching `url` to HTML. Lazy routes on the match
  * chain are awaited before rendering, so the returned HTML contains
@@ -193,13 +172,11 @@ export async function renderRoute(
   manifest: readonly RouteDefinition[] | RouteManifestModule,
   options: RenderRouteOptions,
 ): Promise<RenderRouteResult> {
-  return await runWithRouteRenderLock(() => renderRouteUnlocked(manifest, options));
-}
+  // No process-wide lock here: actions, loaders and lazy route imports for
+  // different requests overlap freely. Only the synchronous render pass
+  // inside `renderToString` is serialized, because it still runs against
+  // process-global runtime state (SSR flag, query registry, scope stack).
 
-async function renderRouteUnlocked(
-  manifest: readonly RouteDefinition[] | RouteManifestModule,
-  options: RenderRouteOptions,
-): Promise<RenderRouteResult> {
   // Accept either the legacy `routes`-array first argument or the
   // manifest-namespace form (recommended). In manifest form, `notFound`
   // and `base` default from the namespace so the call site stays

@@ -727,3 +727,189 @@ describe('show() keepAlive', () => {
     expect(calls).toEqual([1]);
   });
 });
+
+describe('multi-root (fragment) branches', () => {
+  it('show() swaps a multi-root fragment branch both ways', () => {
+    const [on, setOn] = signal(true);
+    const container = _createElement('div');
+
+    const node = show(
+      () => on(),
+      () => {
+        const a = _createElement('span');
+        a.textContent = 'a';
+        const b = _createElement('span');
+        b.textContent = 'b';
+        return _createFragment([a, b]);
+      },
+      () => {
+        const el = _createElement('em');
+        el.textContent = 'off';
+        return el;
+      },
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(container.textContent).toBe('ab');
+
+    setOn(false);
+    flushSync();
+    expect(container.textContent).toBe('off');
+
+    setOn(true);
+    flushSync();
+    expect(container.textContent).toBe('ab');
+  });
+
+  it('show() unwraps single-child fragments and tolerates empty fragments', () => {
+    const [state, setState] = signal<'one' | 'empty'>('one');
+    const container = _createElement('div');
+
+    const node = show(
+      () => state() === 'one',
+      () => {
+        const el = _createElement('span');
+        el.textContent = 'one';
+        return _createFragment([el]);
+      },
+      () => _createFragment([]),
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(container.textContent).toBe('one');
+    // Single-child fragment unwraps — no wrapper element in the DOM.
+    expect(container.querySelector('mkt-slot')).toBeNull();
+
+    setState('empty');
+    flushSync();
+    expect(container.textContent).toBe('');
+
+    setState('one');
+    flushSync();
+    expect(container.textContent).toBe('one');
+  });
+
+  it('switchMatch() swaps multi-root fragment cases', () => {
+    const [status, setStatus] = signal<'a' | 'b'>('a');
+    const container = _createElement('div');
+
+    const node = switchMatch(
+      () => status(),
+      {
+        a: () => {
+          const x = _createElement('i');
+          x.textContent = '1';
+          const y = _createElement('i');
+          y.textContent = '2';
+          return _createFragment([x, y]);
+        },
+        b: () => {
+          const el = _createElement('b');
+          el.textContent = 'solo';
+          return el;
+        },
+      },
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(container.textContent).toBe('12');
+
+    setStatus('b');
+    flushSync();
+    expect(container.textContent).toBe('solo');
+
+    setStatus('a');
+    flushSync();
+    expect(container.textContent).toBe('12');
+  });
+
+  it('each() reconciles rows whose render returns a fragment', () => {
+    const [list, setList] = signal(['a', 'b', 'c']);
+    const container = _createElement('div');
+
+    const node = each(
+      () => list(),
+      (item) => {
+        const dt = _createElement('span');
+        dt.textContent = item;
+        const dd = _createElement('span');
+        dd.textContent = item.toUpperCase();
+        return _createFragment([dt, dd]);
+      },
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(container.textContent).toBe('aAbBcC');
+
+    setList(['c', 'a']);
+    flushSync();
+    expect(container.textContent).toBe('cCaA');
+
+    setList([]);
+    flushSync();
+    expect(container.textContent).toBe('');
+  });
+});
+
+describe('each() options as third argument', () => {
+  it('accepts options without a fallback', () => {
+    type Row = { id: number; label: string };
+    const [rows, setRows] = signal<Row[]>([
+      { id: 1, label: 'one' },
+      { id: 2, label: 'two' },
+    ]);
+    const created: number[] = [];
+    const container = _createElement('div');
+
+    const node = each(
+      () => rows(),
+      (row) => {
+        created.push(row.id);
+        const el = _createElement('span');
+        el.textContent = row.label;
+        return el;
+      },
+      { key: (row) => row.id },
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(container.textContent).toBe('onetwo');
+    expect(created).toEqual([1, 2]);
+
+    // Fresh objects, same ids — keyed rows are reused, not recreated.
+    setRows([
+      { id: 2, label: 'two' },
+      { id: 1, label: 'one' },
+    ]);
+    flushSync();
+    expect(container.textContent).toBe('twoone');
+    expect(created).toEqual([1, 2]);
+  });
+
+  it('still accepts a fallback plus options as the fourth argument', () => {
+    const [list, setList] = signal<{ id: number }[]>([]);
+    const container = _createElement('div');
+
+    const node = each(
+      () => list(),
+      (item) => {
+        const el = _createElement('span');
+        el.textContent = String(item.id);
+        return el;
+      },
+      () => {
+        const el = _createElement('em');
+        el.textContent = 'empty';
+        return el;
+      },
+      { key: (item) => item.id },
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(container.textContent).toBe('empty');
+
+    setList([{ id: 7 }]);
+    flushSync();
+    expect(container.textContent).toBe('7');
+  });
+});

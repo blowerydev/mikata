@@ -10,18 +10,118 @@ import {
   createScope,
   createLazyScope,
   signal,
+  untrack,
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent, disposeComponent } from './component';
-import { isHydrating, adoptNext, pushFrame, popFrame } from './adopt';
+import {
+  isHydrating,
+  adoptNext,
+  pushFrame,
+  popFrame,
+  peekRemaining,
+  currentFrameParent,
+} from './adopt';
+import { isMktSlot } from './dom';
 
 declare const __DEV__: boolean;
+
+const DOCUMENT_FRAGMENT = 11;
+
+/**
+ * Resolve a branch render result to a single swappable root node.
+ *
+ * Control-flow helpers swap branches with a single `replaceChild`, so a
+ * branch needs exactly one root. JSX fragments (and components that return
+ * them) produce DocumentFragments, which empty themselves on insertion and
+ * would leave the helper with no anchor for the next swap. Single-child
+ * fragments unwrap; empty fragments become a placeholder comment;
+ * multi-root fragments are wrapped in a layout-invisible `<mkt-slot>`
+ * (display: contents) — the same wrapper `_insert` uses for multi-node
+ * dynamic slots, so SSR keeps one structural node per branch.
+ */
+function toSingleRoot(node: Node): Node {
+  if (node.nodeType !== DOCUMENT_FRAGMENT) return node;
+  const count = node.childNodes.length;
+  if (count === 1) return node.firstChild!;
+  if (count === 0) return document.createComment('empty');
+  const slot = document.createElement('mkt-slot');
+  slot.setAttribute('style', 'display:contents');
+  slot.appendChild(node);
+  return slot;
+}
+
+/**
+ * If the next adoptable node at the current hydration cursor is a
+ * server-emitted `<mkt-slot>` (a multi-root branch wrapped by
+ * `toSingleRoot` during SSR), claim it. Otherwise return null without
+ * advancing the cursor.
+ */
+function claimSlotIfNext(): HTMLElement | null {
+  for (const node of peekRemaining()) {
+    const t = node.nodeType;
+    if (t === 1 || t === 3 || t === 8) {
+      return isMktSlot(node) ? (adoptNext() as HTMLElement) : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Run a branch render and return its single root.
+ *
+ * Outside hydration the result is normalized via `toSingleRoot`. During
+ * hydration the branch's nodes are adopted in place, so no normalization
+ * happens; if the server wrapped a multi-root branch in `<mkt-slot>`, the
+ * render runs inside the slot's adoption frame (the return value is
+ * discarded — the adopted nodes are already the slot's children) and the
+ * slot itself becomes the branch root.
+ */
+export function renderBranch(fn: () => Node): Node {
+  // Branch/row setup runs untracked: the caller is always inside its own
+  // render effect, and a signal read while building the branch must not
+  // subscribe that effect (it would tear down and rebuild the branch on
+  // every change). Reactive bindings inside the branch create their own
+  // effects and stay live.
+  return untrack(() => renderBranchTracked(fn));
+}
+
+function renderBranchTracked(fn: () => Node): Node {
+  if (isHydrating()) {
+    const slot = claimSlotIfNext();
+    if (slot) {
+      pushFrame(slot, 0);
+      try {
+        fn();
+      } finally {
+        popFrame();
+      }
+      return slot;
+    }
+    const result = fn();
+    if (result.nodeType === DOCUMENT_FRAGMENT) {
+      // The branch's nodes were adopted in place (the fragment itself is
+      // empty). If the active adoption frame is a `<mkt-slot>` — the
+      // caller's `_insert` navigated to a server-wrapped multi-root slot
+      // and framed it before running us — that slot is the branch's
+      // swappable root.
+      const parent = currentFrameParent();
+      if (isMktSlot(parent)) return parent as HTMLElement;
+    }
+    return result;
+  }
+  return toSingleRoot(fn());
+}
 
 /**
  * Conditional rendering. Renders `render` when `when` is truthy,
  * otherwise renders `fallback`.
  *
  * The truthy value is passed to the render function for type narrowing.
+ *
+ * Branches may return a fragment: single-child fragments unwrap, and
+ * multi-root fragments are wrapped in a layout-invisible `<mkt-slot>`
+ * (display: contents) so the branch can be swapped as one node.
  *
  * Usage:
  *   show(
@@ -43,14 +143,22 @@ export function show<T>(
   let currentNode: Node = document.createComment('show');
   let currentScope: Scope | null = null;
   let currentBranch: 'render' | 'fallback' | 'none' = 'none';
+  let currentValue: unknown = undefined;
   const scoped = !options?.static;
 
   renderEffect(() => {
     const value = when();
     const newBranch = value ? 'render' : fallback ? 'fallback' : 'none';
 
-    // Only swap if branch actually changed
-    if (newBranch === currentBranch && newBranch === 'none') return;
+    // Keep the mounted branch unless it changed, or the truthy value
+    // handed to `render` changed. `show(() => list().length > 0, ...)`
+    // must not remount its subtree every time `list` changes.
+    if (
+      newBranch === currentBranch &&
+      (newBranch !== 'render' || Object.is(value, currentValue))
+    ) {
+      return;
+    }
 
     // Dispose previous scope
     if (currentScope) {
@@ -62,14 +170,14 @@ export function show<T>(
 
     if (value) {
       if (scoped) currentScope = createLazyScope(() => {
-        newNode = render(value as NonNullable<T>);
+        newNode = renderBranch(() => render(value as NonNullable<T>));
       });
-      else newNode = render(value as NonNullable<T>);
+      else newNode = renderBranch(() => render(value as NonNullable<T>));
     } else if (fallback) {
       if (scoped) currentScope = createLazyScope(() => {
-        newNode = fallback();
+        newNode = renderBranch(fallback);
       });
-      else newNode = fallback();
+      else newNode = renderBranch(fallback);
     } else {
       newNode = document.createComment('show:empty');
     }
@@ -80,6 +188,7 @@ export function show<T>(
     }
     currentNode = newNode!;
     currentBranch = newBranch;
+    currentValue = value;
   });
 
   return currentNode;
@@ -139,10 +248,10 @@ function showKeepAlive<T>(
             renderedWrapper = wrapper;
             // Return value discarded: the adopted node is already wrapper's
             // child. The call exists only to let render's JSX wire events.
-            render(value as NonNullable<T>);
+            untrack(() => render(value as NonNullable<T>));
           } else if (fallback) {
             fallbackWrapper = wrapper;
-            fallback();
+            untrack(fallback);
           }
         } finally {
           popFrame();
@@ -164,7 +273,7 @@ function showKeepAlive<T>(
       if (!renderedWrapper) {
         renderedWrapper = document.createElement('div');
         renderedWrapper.style.display = 'contents';
-        renderedWrapper.appendChild(render(value as NonNullable<T>));
+        renderedWrapper.appendChild(untrack(() => render(value as NonNullable<T>)));
         parent.insertBefore(renderedWrapper, marker);
       }
       renderedWrapper.style.display = 'contents';
@@ -173,7 +282,7 @@ function showKeepAlive<T>(
       if (fallback && !fallbackWrapper) {
         fallbackWrapper = document.createElement('div');
         fallbackWrapper.style.display = 'contents';
-        fallbackWrapper.appendChild(fallback());
+        fallbackWrapper.appendChild(untrack(fallback));
         parent.insertBefore(fallbackWrapper, marker);
       }
       if (renderedWrapper) renderedWrapper.style.display = 'none';
@@ -184,25 +293,70 @@ function showKeepAlive<T>(
   return container;
 }
 
+export interface EachOptions<T> {
+  /**
+   * Stable identity for reconciliation. Defaults to the item itself
+   * (reference identity): a row is created/destroyed exactly when its
+   * item reference enters/leaves the list, so content changes propagate
+   * by giving the changed item a new reference. Rebuilding every item
+   * (fresh API response, deep clone) therefore recreates every row.
+   *
+   * Pass a key when references churn but row identity should survive
+   * (reorder, refetch). Note that a reused row keeps the item it first
+   * rendered with — content read directly off the item does NOT update
+   * on reuse, so keyed rows should read changing data from reactive
+   * state (a store, a signal read inside the row) rather than item
+   * fields captured at render time.
+   */
+  key?: (item: T) => unknown;
+  /** Mount once and never reconcile; the list source is not subscribed. */
+  static?: boolean;
+}
+
 /**
  * List rendering with keyed reconciliation.
  *
  * Renders each item in the list using the render function.
- * Items are keyed by reference identity by default.
+ * Items are keyed by reference identity by default — see
+ * `EachOptions.key` for when you must override this.
+ *
+ * Options may be passed as the third argument when no fallback is needed.
  *
  * Usage:
  *   each(
  *     () => items,
  *     (item, index) => <Card item={item} />,
- *     () => <EmptyState />
+ *     () => <EmptyState />,
+ *     { key: (item) => item.id }
  *   )
+ *
+ *   each(() => items, (item) => <Card item={item} />, { key: (item) => item.id })
  */
 export function each<T>(
   list: () => readonly T[],
   render: (item: T, index: () => number) => Node,
+  options?: EachOptions<T>,
+): Node;
+export function each<T>(
+  list: () => readonly T[],
+  render: (item: T, index: () => number) => Node,
   fallback?: () => Node,
-  options?: { key?: (item: T) => unknown; static?: boolean }
+  options?: EachOptions<T>,
+): Node;
+export function each<T>(
+  list: () => readonly T[],
+  render: (item: T, index: () => number) => Node,
+  fallbackOrOptions?: (() => Node) | EachOptions<T>,
+  maybeOptions?: EachOptions<T>,
 ): Node {
+  let fallback: (() => Node) | undefined;
+  let options: EachOptions<T> | undefined;
+  if (typeof fallbackOrOptions === 'function') {
+    fallback = fallbackOrOptions;
+    options = maybeOptions;
+  } else {
+    options = fallbackOrOptions ?? maybeOptions;
+  }
   // During hydration the caller's `_insert` has already pushed a frame
   // for the real parent, so rendering each item inline lets its JSX
   // `cloneNode()` calls pop the SSR-rendered children via `adoptNext()`.
@@ -250,7 +404,7 @@ export function each<T>(
       setIndexImpl?.(next);
     };
     const scope = createLazyScope(() => {
-      node = render(item, index);
+      node = renderBranch(() => render(item, index));
     });
     return { node: node!, scope, item, setIndex };
   };
@@ -260,16 +414,16 @@ export function each<T>(
       let node: Node;
       const index = () => i;
       createLazyScope(() => {
-        node = render(item, index);
+        node = untrack(() => render(item, index));
       });
       return node!;
     };
-    const items = list();
+    const items = untrack(list);
     const frag = document.createDocumentFragment();
     if (items.length === 0 && fallback) {
       let fallbackNode: Node;
       createLazyScope(() => {
-        fallbackNode = fallback();
+        fallbackNode = untrack(fallback!);
       });
       frag.appendChild(fallbackNode!);
       return frag;
@@ -285,6 +439,23 @@ export function each<T>(
       entry.node.parentNode.removeChild(entry.node);
     }
     entry.scope?.dispose();
+  };
+
+  // Remove every row. When the rows (plus our marker) are the parent's
+  // only children, one `textContent = ''` replaces N `removeChild` calls.
+  const clearEntries = (parent: Node): void => {
+    if (
+      entries.length > 1 &&
+      parent.lastChild === marker &&
+      parent.childNodes.length === entries.length + 1
+    ) {
+      parent.textContent = '';
+      parent.appendChild(marker);
+      for (const entry of entries) entry.scope?.dispose();
+    } else {
+      for (const entry of entries) disposeEntry(entry);
+    }
+    entries = [];
   };
 
   renderEffect(() => {
@@ -333,16 +504,13 @@ export function each<T>(
       fallbackEntry = null;
     }
 
-    if (items.length === 0 && fallback) {
-      // Show fallback
-      for (const entry of entries) {
-        disposeEntry(entry);
-      }
-      entries = [];
+    if (items.length === 0) {
+      clearEntries(parent);
+      if (!fallback) return;
 
       let fallbackNode: Node;
       const scope = createLazyScope(() => {
-        fallbackNode = fallback!();
+        fallbackNode = renderBranch(fallback!);
       });
       parent.insertBefore(fallbackNode!, marker);
       fallbackEntry = { node: fallbackNode!, scope };
@@ -535,7 +703,7 @@ export function switchMatch<T extends string | number>(
 
     if (renderFn) {
       const scope = createScope(() => {
-        newNode = renderFn();
+        newNode = renderBranch(renderFn);
       });
       currentScope = scope;
     } else {
@@ -611,7 +779,7 @@ export function Dynamic(props: DynamicProps): Node {
     } else {
       let instance: Node | null = null;
       const scope = createScope(() => {
-        instance = _createComponent(Comp, forwarded);
+        instance = renderBranch(() => _createComponent(Comp, forwarded));
       });
       currentScope = scope;
       newNode = instance!;

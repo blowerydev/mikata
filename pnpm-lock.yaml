@@ -182,9 +182,6 @@ importers:
 
   packages/form:
     dependencies:
-      '@mikata/reactivity':
-        specifier: workspace:*
-        version: link:../reactivity
       joi:
         specifier: '*'
         version: 18.1.2
@@ -200,9 +197,13 @@ importers:
       zod:
         specifier: '*'
         version: 4.3.6
+    devDependencies:
+      '@mikata/reactivity':
+        specifier: workspace:*
+        version: link:../reactivity
 
   packages/i18n:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
@@ -221,6 +222,10 @@ importers:
 
   packages/kit:
     dependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.2(@types/node@22.19.17)(tsx@4.21.0)
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
@@ -233,10 +238,6 @@ importers:
       '@mikata/server':
         specifier: workspace:*
         version: link:../server
-      vite:
-        specifier: ^6.0.0
-        version: 6.4.2(@types/node@22.19.17)(tsx@4.21.0)
-    devDependencies:
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.17
@@ -266,7 +267,7 @@ importers:
         version: link:../store
 
   packages/persist:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
@@ -274,7 +275,7 @@ importers:
   packages/reactivity: {}
 
   packages/router:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
@@ -283,13 +284,13 @@ importers:
         version: link:../runtime
 
   packages/runtime:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
 
   packages/server:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
@@ -301,13 +302,13 @@ importers:
         version: link:../store
 
   packages/store:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
 
   packages/testing:
-    dependencies:
+    devDependencies:
       '@mikata/reactivity':
         specifier: workspace:*
         version: link:../reactivity
@@ -316,7 +317,7 @@ importers:
         version: link:../runtime
 
   packages/ui:
-    dependencies:
+    devDependencies:
       '@mikata/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -326,7 +327,6 @@ importers:
       '@mikata/runtime':
         specifier: workspace:*
         version: link:../runtime
-    devDependencies:
       '@mikata/server':
         specifier: workspace:*
         version: link:../server

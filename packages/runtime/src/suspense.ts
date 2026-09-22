@@ -12,13 +12,16 @@
 import {
   signal,
   effect,
+  renderEffect,
   untrack,
   createScope,
   getCurrentScope,
   type ReadSignal,
   type Scope,
 } from '@mikata/reactivity';
-import { isNodeLike } from './dom';
+import { renderBranch } from './control-flow';
+import { resolveChildren } from './error-boundary';
+import { withoutHydration } from './adopt';
 
 /**
  * Wire protocol between `Suspense` (runtime) and `createQuery` (store):
@@ -49,11 +52,13 @@ export interface SuspenseProps {
  * `suspend: true`) has resolved once, then swap in `children`. Never
  * reverts back - refetches after the initial load do not re-trigger the
  * fallback.
+ *
+ * Children are built first (so their queries can register), then either
+ * they or the fallback occupy the boundary's slot; there is no wrapper
+ * element. During hydration the children adopt the server's nodes; if
+ * their data is not ready yet, a fresh fallback replaces them until it is.
  */
 export function Suspense(props: SuspenseProps): Node {
-  const container = document.createElement('div');
-  container.style.display = 'contents';
-
   // Each registered query contributes its isLoading signal. loadingCount
   // is recomputed whenever any of them fires.
   const [loadings, setLoadings] = signal<ReadSignal<boolean>[]>([]);
@@ -66,20 +71,14 @@ export function Suspense(props: SuspenseProps): Node {
     },
   };
 
-  // Render children eagerly inside a scope that exposes the boundary.
-  // This lets queries synchronously set their isLoading to true during
-  // setup before we decide whether to show the fallback.
-  const childFragment = document.createDocumentFragment();
-  let childScope: Scope | null = null;
-  childScope = createScope(() => {
-    const s = getCurrentScope();
-    if (s) s.setContext(SUSPENSE_CONTEXT_KEY, boundary);
-    const raw = props.children();
-    const children = Array.isArray(raw) ? raw : [raw];
-    for (const c of children) {
-      if (isNodeLike(c)) childFragment.appendChild(c as Node);
-      else if (c != null) childFragment.appendChild(document.createTextNode(String(c)));
-    }
+  // Build children eagerly inside a scope that exposes the boundary, so
+  // queries synchronously report their loading state during setup before
+  // we decide whether to show the fallback. The scope is owned by this
+  // component's scope and disposes with it.
+  let childNode!: Node;
+  createScope(() => {
+    getCurrentScope()!.setContext(SUSPENSE_CONTEXT_KEY, boundary);
+    childNode = renderBranch(() => resolveChildren(props.children()));
   });
 
   // Flip to ready the first time every registered query has cleared.
@@ -97,27 +96,35 @@ export function Suspense(props: SuspenseProps): Node {
     }
   });
 
-  // Swap the visible subtree based on `ready`. We never revert children →
-  // fallback once shown.
-  const fallbackNode =
-    typeof props.fallback === 'function' ? (props.fallback as () => Node)() : props.fallback;
-  let mountedChildren = false;
-  effect(() => {
-    const r = ready();
-    if (r && !mountedChildren) {
-      container.textContent = '';
-      container.appendChild(childFragment);
-      mountedChildren = true;
-    } else if (!r && !mountedChildren && !container.firstChild) {
-      container.appendChild(fallbackNode);
-    }
+  if (untrack(ready)) return childNode;
+
+  let fallbackScope: Scope | null = null;
+  let fallbackNode!: Node;
+  fallbackScope = createScope(() => {
+    fallbackNode = withoutHydration(() =>
+      renderBranch(() =>
+        typeof props.fallback === 'function'
+          ? (props.fallback as () => Node)()
+          : props.fallback,
+      ),
+    );
+  });
+  // Hydration: the children adopted the server's nodes in place. Swap the
+  // fallback in over them until the data arrives.
+  if (childNode.parentNode) {
+    childNode.parentNode.replaceChild(fallbackNode, childNode);
+  }
+
+  let currentNode: Node = fallbackNode;
+  renderEffect(() => {
+    if (!ready() || currentNode === childNode) return;
+    const parent = currentNode.parentNode;
+    if (!parent) return;
+    parent.replaceChild(childNode, currentNode);
+    currentNode = childNode;
+    fallbackScope?.dispose();
+    fallbackScope = null;
   });
 
-  // Clean up the child scope when the boundary itself disposes.
-  const parent = getCurrentScope();
-  parent?.addCleanup(() => {
-    childScope?.dispose();
-  });
-
-  return container;
+  return fallbackNode;
 }

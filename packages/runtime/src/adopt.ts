@@ -88,6 +88,17 @@ export function popFrame(): void {
 }
 
 /**
+ * Parent node of the active cursor frame, or null outside hydration.
+ * Lets control-flow helpers detect that their branch is being adopted
+ * inside a wrapper the caller already framed (e.g. `_insert` navigating
+ * to a server-emitted `<mkt-slot>`).
+ */
+export function currentFrameParent(): Node | null {
+  if (!hydrating || stack.length === 0) return null;
+  return stack[stack.length - 1]!.parent;
+}
+
+/**
  * Return the current cursor frame's remaining unclaimed children as an
  * array. Used by `_insert` to skip appending when the server already
  * emitted the equivalent nodes — the accessor will drive itself against
@@ -102,4 +113,20 @@ export function peekRemaining(): Node[] {
     out.push(children[i]!);
   }
   return out;
+}
+
+/**
+ * Run `fn` with adoption switched off, so any nodes it builds are fresh
+ * instead of claimed from the server DOM. Used for content the server
+ * did not render (e.g. a Suspense fallback shown on the client while the
+ * server already emitted the resolved children).
+ */
+export function withoutHydration<T>(fn: () => T): T {
+  const prev = hydrating;
+  hydrating = false;
+  try {
+    return fn();
+  } finally {
+    hydrating = prev;
+  }
 }

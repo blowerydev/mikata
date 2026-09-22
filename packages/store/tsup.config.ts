@@ -1,4 +1,5 @@
 import { defineConfig } from 'tsup';
+import { devFlagPlugin } from '../../scripts/tsup-dev';
 
 export default defineConfig({
   entry: ['src/index.ts'],
@@ -6,7 +7,5 @@ export default defineConfig({
   dts: true,
   clean: true,
   treeshake: true,
-  esbuildOptions(options) {
-    options.inject = [...(options.inject ?? []), '../../scripts/tsup-dev.ts'];
-  },
+  esbuildPlugins: [devFlagPlugin],
 });

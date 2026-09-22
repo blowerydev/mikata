@@ -10,15 +10,17 @@ import {
   type ReactiveNode,
   track,
   clearSubscribers,
+  cleanupSources,
+  subscribe as linkSource,
   getCurrentSubscriber,
   isInsideComputed,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
+import { SIGNAL_BRAND } from './brand';
 
 declare const __DEV__: boolean;
 
-const SIGNAL_BRAND = Symbol('mikata:signal');
 const SIGNAL_NODES = new WeakMap<ReadSignal<unknown>, SignalNode<unknown>>();
 
 export type ReadSignal<T> = (() => T) & { [SIGNAL_BRAND]: true };
@@ -78,10 +80,12 @@ export function signal<T>(initialValue: T, label?: string): Signal<T> {
       node._version++;
       // Snapshot before notifying so subscribers can unsubscribe during
       // callbacks without shifting later subscribers out of this update.
+      // A subscriber disposed mid-loop is still visited, but that is a
+      // no-op: disposed effects have no `_run` (scheduleDirty ignores
+      // them) and `subscribe()` listeners check their own `disposed` flag.
       const subscribers = node._subscribers.slice();
       for (let i = 0; i < subscribers.length; i++) {
         const sub = subscribers[i]!;
-        if (!node._subscribers.includes(sub)) continue;
         if (sub._markDirty) {
           sub._markDirty();
         } else {
@@ -111,20 +115,28 @@ export function subscribe<T>(
     throw new TypeError('[mikata] subscribe() expects a signal getter.');
   }
 
+  let disposed = false;
+  // Linked through the same indexed edge helpers as effects so the
+  // source's parallel `_subscriberSlots` stay aligned when tracked
+  // subscribers and plain listeners share one signal.
   const subscriber: ReactiveNode = {
+    _sources: [],
+    _sourceSlots: [],
+    _sourceMarks: [],
     _subscribers: [],
     _version: 0,
     _dirty: false,
     _markDirty() {
-      fn(sourceNode._value);
+      if (!disposed) fn(sourceNode._value);
     },
     _dispose() {
-      const index = sourceNode._subscribers.indexOf(subscriber);
-      if (index >= 0) sourceNode._subscribers.splice(index, 1);
+      if (disposed) return;
+      disposed = true;
+      cleanupSources(subscriber);
     },
   };
 
-  sourceNode._subscribers.push(subscriber);
+  linkSource(sourceNode, subscriber);
   fn(sourceNode._value);
   return () => subscriber._dispose();
 }

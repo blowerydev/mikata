@@ -30,10 +30,12 @@ export function untrack<T>(fn: () => T): T {
 
 /**
  * Batch multiple reactive writes together.
- * Effects are deferred until the batch completes.
+ * Effects are deferred until the outermost batch completes, then flushed
+ * synchronously before `batch()` returns.
  *
  * Note: writes in the same synchronous block are already auto-batched
- * via microtask scheduling. Use batch() for explicit control.
+ * via microtask scheduling. Use batch() when the next line needs to see
+ * the effects of the writes (e.g. read the updated DOM).
  *
  * Usage:
  *   batch(() => {

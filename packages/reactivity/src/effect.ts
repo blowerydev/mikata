@@ -4,7 +4,10 @@
  * One effect API to rule them all. The optional return value is a cleanup
  * function that runs before each re-execution and on disposal.
  *
- * renderEffect is the same but scheduled at higher priority (before paint).
+ * renderEffect is the same but scheduled in the render lane: within a
+ * flush, all render effects run before any user effects. This is an
+ * ordering guarantee relative to other effects, not a browser paint
+ * deadline — flushes happen at microtask timing.
  */
 
 import {
@@ -176,8 +179,16 @@ function createEffectNode(
     registerNode(node, isRender ? 'renderEffect' : 'effect', label);
   }
 
-  // Run immediately on creation.
-  node._run!();
+  // Run immediately on creation. A throwing first run surfaces to the
+  // caller (component setup, where an error boundary can catch it), so the
+  // node is never handed out: dispose it rather than leave it subscribed
+  // to whatever it read before the throw.
+  try {
+    node._run!();
+  } catch (err) {
+    node._dispose();
+    throw err;
+  }
 
   // Auto-dispose renderEffects whose first run tracked no reactive sources
   // AND returned no cleanup function. Compiled output wraps every dynamic
@@ -218,7 +229,10 @@ export function effect(fn: () => void | (() => void), label?: string): () => voi
 }
 
 /**
- * Like effect(), but scheduled at render priority (runs before user effects).
+ * Like effect(), but scheduled at render priority: within a flush, render
+ * effects run before user effects, so effect() callbacks observe the DOM
+ * already updated. Flushes happen at microtask timing — this is an ordering
+ * guarantee within the flush, not a "before browser paint" guarantee.
  * Used internally by the compiler for DOM-updating effects.
  */
 export function renderEffect(fn: () => void | (() => void), label?: string): () => void {

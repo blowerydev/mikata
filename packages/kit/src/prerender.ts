@@ -205,11 +205,10 @@ export async function prerender(
   // `flattenRoutes` calls `leaf.lazy()` for every parametric route so it
   // can read `getStaticPaths`, and the compiler hoists `_template(...)`
   // calls to each route module's top level - importing any route module
-  // without an active shim crashes on `document is not defined`. Each
-  // downstream `renderRoute` (per URL) installs + restores its own shim
-  // pair; by the time this `finally` runs, those pairs have returned the
-  // globals to their pre-shim state, so this outer `restore()` is an
-  // idempotent tail call that also handles the zero-URL case.
+  // without an active shim crashes on `document is not defined`. The
+  // shim is reference-counted: each downstream `renderRoute` (per URL)
+  // takes and releases its own reference, and this outer handle keeps the
+  // shared shim alive across all of them until the `finally` below.
   const shim = installShim();
   try {
     return await runPrerender(options, log, baseUrl, outDir);

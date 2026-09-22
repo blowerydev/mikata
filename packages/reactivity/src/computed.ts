@@ -20,10 +20,10 @@ import {
 import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
 import type { ReadSignal } from './signal';
+import { SIGNAL_BRAND } from './brand';
 
 declare const __DEV__: boolean;
 
-const SIGNAL_BRAND = Symbol('mikata:signal');
 
 export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
   let value: T;
@@ -33,6 +33,11 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
   // change - otherwise subsequent reads would silently return the stale value.
   let error: unknown = undefined;
   let hasError = false;
+  // Source versions observed by the last evaluation, parallel to
+  // `node._sources`. Lets a dirty computed skip re-running `fn` when every
+  // source revalidated to the version it already saw (e.g. an upstream
+  // computed recomputed to the same value).
+  let sourceVersions: number[] = [];
 
   function recompute(): boolean {
     if (__DEV__ && computing) {
@@ -44,6 +49,7 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
     computing = true;
     const trackEpoch = beginDependencyTracking();
     cleanupPropertySources(node);
+    node._hasPropertyDeps = false;
     pushSubscriber(node, trackEpoch);
     if (__DEV__) setInsideComputed(true);
     try {
@@ -70,7 +76,30 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
       popSubscriber();
       cleanupStaleSources(node, trackEpoch);
       computing = false;
+      const sources = node._sources!;
+      sourceVersions.length = sources.length;
+      for (let i = 0; i < sources.length; i++) {
+        sourceVersions[i] = sources[i]!._version;
+      }
     }
+  }
+
+  /**
+   * Bring the value up to date. Revalidates computed sources first, then
+   * re-runs `fn` only if one of them actually changed. Reactive-proxy
+   * property deps aren't versioned, so their presence forces a re-run.
+   */
+  function update(): boolean {
+    if (!initialized || node._hasPropertyDeps) return recompute();
+    const sources = node._sources!;
+    for (let i = 0; i < sources.length; i++) {
+      sources[i]!._revalidate?.();
+    }
+    if (sources.length !== sourceVersions.length) return recompute();
+    for (let i = 0; i < sources.length; i++) {
+      if (sources[i]!._version !== sourceVersions[i]) return recompute();
+    }
+    return false;
   }
 
   const node: ReactiveNode = {
@@ -97,15 +126,11 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
 
     _revalidate(): boolean {
       if (node._dirty || !initialized) {
-        // First, revalidate our own computed sources
-        for (const source of node._sources!) {
-          if (source._revalidate) {
-            source._revalidate();
-          }
+        try {
+          return update();
+        } finally {
+          node._dirty = false;
         }
-        const changed = recompute();
-        node._dirty = false;
-        return changed;
       }
       return false;
     },
@@ -127,7 +152,7 @@ export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
 
     if (node._dirty || !initialized) {
       try {
-        recompute();
+        update();
       } finally {
         node._dirty = false;
       }

@@ -62,6 +62,8 @@ function TodoList() {
       <button onClick={add}>Add</button>
 
       <ul>
+        {/* Rows are keyed by item reference: `toggle` gives only the
+            changed todo a new object, so only that row re-renders. */}
         {each(todos, (todo) => (
           <li
             style={{ textDecoration: todo.done ? 'line-through' : 'none' }}

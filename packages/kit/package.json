@@ -115,16 +115,18 @@
     "build": "tsup",
     "dev": "tsup --watch"
   },
-  "dependencies": {
-    "@mikata/reactivity": "workspace:*",
-    "@mikata/runtime": "workspace:*",
-    "@mikata/router": "workspace:*",
-    "@mikata/server": "workspace:*"
-  },
   "peerDependencies": {
+    "@mikata/reactivity": "workspace:^",
+    "@mikata/router": "workspace:^",
+    "@mikata/runtime": "workspace:^",
+    "@mikata/server": "workspace:^",
     "vite": "^6.0.0"
   },
   "devDependencies": {
+    "@mikata/reactivity": "workspace:*",
+    "@mikata/router": "workspace:*",
+    "@mikata/runtime": "workspace:*",
+    "@mikata/server": "workspace:*",
     "@types/node": "^22.0.0"
   }
 }

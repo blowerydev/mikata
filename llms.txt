@@ -105,7 +105,7 @@ Same as `effect()` but runs at render priority (before user effects). Used inter
 
 ### batch(fn)
 
-Explicitly group multiple mutations. Effects are deferred until the batch completes. Note: synchronous writes are already auto-batched via microtask scheduling. Use `batch()` only when you need explicit control.
+Explicitly group multiple mutations. Effects are deferred until the outermost batch completes, then flushed synchronously before `batch()` returns, so the next line sees updated DOM. Note: synchronous writes are already auto-batched via microtask scheduling. Use `batch()` when code right after the writes needs their effects applied.
 
 ```tsx
 batch(() => {
@@ -184,7 +184,6 @@ const isSelected = createSelector(() => selectedId());
 each(
   () => rows(),
   (row) => <tr class={isSelected(row.id) ? 'active' : ''}>{row.label}</tr>,
-  undefined,
   { key: (r) => r.id },
 );
 ```
@@ -286,7 +285,8 @@ show(() => activeTab() === 'preview', Preview, Code, { keepAlive: true })
 
 ### each(list, render, fallback?, options?) → Node
 
-Keyed list rendering with reconciliation.
+Keyed list rendering with reconciliation. Options may be passed as the
+third argument when no fallback is needed.
 
 ```tsx
 each(
@@ -295,12 +295,27 @@ each(
   () => <EmptyState />,
   { key: (item) => item.id }
 )
+
+each(() => items(), (item) => <Card item={item} />, { key: (item) => item.id })
 ```
 
 - `list` is a reactive getter returning an array
 - `render` receives each item and a reactive index getter
 - `fallback` renders when the list is empty
 - `options.key` provides a key function (defaults to reference identity)
+
+Keying semantics — read this before choosing:
+
+- Default (reference identity): a row is recreated exactly when its item
+  reference changes. With selective immutable updates (only the changed
+  item gets a new object; unchanged items keep their reference) this is
+  minimal and content changes propagate by recreation. But rebuilding
+  every item (fresh API response, deep clone, unconditional `.map()` +
+  spread) recreates every row.
+- With `options.key`: rows survive item recreation (reorder, refetch),
+  but a reused row keeps the item it FIRST rendered with — content read
+  off the item does not update on reuse. Keyed rows should read changing
+  data from reactive state (store, signal) rather than item fields.
 
 This is NOT `<For>` or `Array.map()`. It's a function that manages DOM nodes with proper keyed reconciliation.
 
@@ -677,7 +692,7 @@ portal(
 
 ### ErrorBoundary
 
-Catches errors thrown during the initial synchronous render of its children and displays a fallback UI with a reset function.
+Catches errors thrown while its children are set up, and errors thrown later by effects its children own, and displays a fallback UI with a reset function. It adds no wrapper element: the fallback replaces the children's root in place.
 
 ```tsx
 <ErrorBoundary
@@ -699,35 +714,23 @@ Catches errors thrown during the initial synchronous render of its children and 
 | Throw in a component setup body (`function Foo() { throw … }`) | ✅ |
 | Throw in a `renderEffect` during its first run at mount | ✅ |
 | Throw in a synchronous child expression during initial render | ✅ |
-| Throw in a `renderEffect` on a later signal update | ❌ |
-| Throw in `effect(() => { throw })` (user effect) | ❌ |
-| Throw in `computed(() => { throw })` when read later | ❌ (propagates to the reader) |
+| Throw in a `renderEffect` on a later signal update | ✅ |
+| Throw in `effect(() => { throw })` (user effect) | ✅ |
+| Throw in `computed(() => { throw })` when read later | ✅ when the reader is an effect inside the boundary; otherwise it propagates to the reader |
+| Throw in the boundary's own `fallback` | Passed to the next boundary up |
 | Throw in `onMount` / `onCleanup` callbacks | ❌ |
 | Throw inside an event handler (`onClick`, etc.) | ❌ |
 | Promise rejection from `createQuery`/`createMutation` | ✅ when query opts in (`suspend: true` pairs with `<Suspense>`; otherwise read `query.error()` yourself) |
 
-Fine-grained reactivity decouples updates from renders, so "later" reactive errors do not unwind back to the boundary — `effect()` and non-initial `renderEffect()` runs are their own independent stacks.
+Errors from later effect runs are routed by the scheduler to the nearest boundary above the effect's owner scope. An effect error with no boundary above it is rethrown once the flush completes; one failing effect never stops other effects from running.
 
 **How to handle the uncaught cases:**
 
 ```tsx
-// User effects — wrap with try/catch and report explicitly.
-effect(() => {
-  try {
-    doRiskyThing();
-  } catch (err) {
-    reportOverlayError(err);   // or your own error signal
-  }
-});
-
 // Event handlers — standard try/catch, they don't propagate to ErrorBoundary.
 <button onClick={(e) => {
   try { save(); } catch (err) { setErrorSignal(err); }
 }} />
-
-// Reactive errors that should unmount the subtree — thread them through a
-// signal the ErrorBoundary's children read synchronously on next render, and
-// call the `reset` callback when ready to retry.
 ```
 
 Reset behavior: calling `reset()` disposes the previous child scope and re-renders children from scratch. State inside those children is NOT preserved.

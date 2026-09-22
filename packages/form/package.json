@@ -67,15 +67,16 @@
     "build": "tsup",
     "dev": "tsup --watch"
   },
-  "dependencies": {
-    "@mikata/reactivity": "workspace:*"
-  },
   "peerDependencies": {
-    "zod": "*",
-    "yup": "*",
-    "valibot": "*",
+    "@mikata/reactivity": "workspace:^",
+    "joi": "*",
     "superstruct": "*",
-    "joi": "*"
+    "valibot": "*",
+    "yup": "*",
+    "zod": "*"
+  },
+  "devDependencies": {
+    "@mikata/reactivity": "workspace:*"
   },
   "peerDependenciesMeta": {
     "zod": {

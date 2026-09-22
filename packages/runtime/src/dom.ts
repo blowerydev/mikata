@@ -569,7 +569,7 @@ function markerIndex(parent: Node, marker?: Node): number {
  * result so jsdom (always uppercase) and the server shim (as-provided)
  * both match.
  */
-function isMktSlot(node: unknown): boolean {
+export function isMktSlot(node: unknown): boolean {
   if (!node || typeof node !== 'object') return false;
   if ((node as Node).nodeType !== 1) return false;
   const tag = (node as Element).tagName;
@@ -597,9 +597,16 @@ export function isNodeLike(v: unknown): boolean {
  */
 export function _createFragment(children: unknown[]): DocumentFragment {
   const frag = document.createDocumentFragment();
+  const hydrating = isHydrating();
   for (const child of children) {
     const nodes = resolveNodes(child);
     for (const node of nodes) {
+      // During hydration the children were adopted in place — they are
+      // already parented in the real DOM. Appending them here would detach
+      // them, so leave them where they are; callers on the hydration path
+      // (renderBranch in control-flow, _insert's hydrate branch) never
+      // insert the returned fragment.
+      if (hydrating && node.parentNode) continue;
       frag.appendChild(node);
     }
   }
