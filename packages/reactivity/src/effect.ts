@@ -19,6 +19,8 @@ import {
   beginDependencyTracking,
   pushSubscriber,
   popSubscriber,
+  NO_NODES,
+  NO_NUMBERS,
 } from './tracking';
 import { scheduleDirty, flushSync } from './scheduler';
 import {
@@ -32,38 +34,167 @@ import { beginLeakFrame, endLeakFrame } from './leak-detector';
 
 declare const __DEV__: boolean;
 
-interface EffectNode extends ReactiveNode {
-  _cleanup: (() => void) | void;
-  _fn: () => void | (() => void);
-  _isRender: boolean;
+/**
+ * One effect or render effect. Methods live on the prototype rather than
+ * as per-instance closures: compiled templates create an effect per
+ * dynamic binding, so per-effect allocation adds up on every list row.
+ */
+class EffectNode implements ReactiveNode {
+  // Edge lists start shared and empty; the first link allocates them.
+  // Effects are never sources, so `_subscribers` stays empty.
+  _sources: ReactiveNode[] = NO_NODES;
+  _sourceSlots: number[] = NO_NUMBERS;
+  _sourceMarks: number[] = NO_NUMBERS;
+  _subscribers: ReactiveNode[] = NO_NODES;
+  _version = 0;
+  _dirty = false;
+  _hasPropertyDeps = false;
+  _priority: 'render' | 'user';
+  _cleanup: (() => void) | void = undefined;
   /**
    * Version snapshot used to skip effect re-runs when computed sources
    * revalidate to the same value. The one-source case is kept in scalar
    * fields because it is the hot path for DOM bindings and fanout effects;
    * multi-source effects lazily allocate the Map.
    */
-  _singleSource?: ReactiveNode;
-  _singleSourceVersion?: number;
-  _sourceVersions?: Map<ReactiveNode, number>;
-  _sources: NonNullable<ReactiveNode['_sources']>;
-  /**
-   * The scope that owned this effect at creation time. Restored for
-   * every re-run so that `createScope()` / `onCleanup()` calls inside
-   * the effect body see the same parent on re-runs as on the first
-   * run. Without this, scheduler-triggered re-runs happen with a null
-   * current scope (the scheduler has no ambient owner), which would
-   * make child scopes orphans and break provide/inject across
-   * dynamic subtrees (routeOutlet, show, each, etc.).
-   */
-  _owner: Scope | null;
+  _singleSource: ReactiveNode | undefined = undefined;
+  _singleSourceVersion: number | undefined = undefined;
+  _sourceVersions: Map<ReactiveNode, number> | undefined = undefined;
   /**
    * Owns what one run creates: nested effects, child scopes and
    * `onCleanup` callbacks. Reset before every re-run and disposed with
    * the effect. Allocated the first time a run registers something, so
    * plain DOM bindings never pay for it.
    */
-  _runScope: Scope | null;
+  _runScope: Scope | null = null;
+  /** Cleared on dispose; the scheduler skips nodes without a `_run`. */
+  declare _run: (() => void) | undefined;
+
+  constructor(
+    readonly _fn: () => void | (() => void),
+    readonly _isRender: boolean,
+    /**
+     * The scope that owned this effect at creation time: the parent of
+     * its run scope, so `inject()` and error handlers resolve the same on
+     * scheduler-driven re-runs as on the first (synchronous) run.
+     */
+    readonly _owner: Scope | null,
+    readonly _label: string | undefined,
+  ) {
+    this._priority = _isRender ? 'render' : 'user';
+  }
+
+  _dispose(): void {
+    unregisterNode(this);
+    this._run = undefined;
+    this._dirty = false;
+    try {
+      if (this._cleanup) {
+        this._cleanup();
+        this._cleanup = undefined;
+      }
+      this._runScope?.dispose();
+    } finally {
+      this._runScope = null;
+      cleanupSources(this);
+      cleanupPropertySources(this);
+      clearSubscribers(this);
+      // Manual dispose: drop the owner's reference so a long-lived
+      // scope doesn't accumulate dead effects.
+      const owner = this._owner;
+      if (owner && !owner.disposed) owner._detach(this);
+    }
+  }
 }
+
+EffectNode.prototype._run = function run(this: EffectNode): void {
+  const runStart = __DEV__ ? performance.now() : 0;
+  // Before re-running, force-revalidate computed sources and check
+  // if any source actually changed value. This prevents re-running
+  // effects when a computed recomputes to the same value.
+  // Skip this optimization when the effect has reactive proxy property
+  // deps, since those aren't tracked in _sources/_sourceVersions.
+  if (!this._hasPropertyDeps) {
+    const singleSource = this._singleSource;
+    const versions = this._sourceVersions;
+    if (singleSource) {
+      singleSource._revalidate?.();
+      if (singleSource._version === this._singleSourceVersion) return;
+    } else if (versions && versions.size > 0) {
+      // Force computeds to recompute
+      for (const source of this._sources) {
+        if (source._revalidate) {
+          source._revalidate();
+        }
+      }
+      // Check if any version actually changed
+      let changed = false;
+      for (const [source, version] of versions) {
+        if (source._version !== version) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return;
+    }
+  }
+
+  // Run cleanup from previous execution, then tear down what that run
+  // created (nested effects, child scopes, onCleanup callbacks).
+  if (this._cleanup) {
+    this._cleanup();
+    this._cleanup = undefined;
+  }
+  this._runScope?.reset();
+
+  // Mark dependencies read during this run, then sweep only stale links.
+  // Stable DOM bindings keep their indexed edges instead of unlinking
+  // and re-linking on every flush.
+  const trackEpoch = beginDependencyTracking();
+  cleanupPropertySources(this);
+  this._hasPropertyDeps = false;
+
+  // Execute and track new dependencies inside the run scope.
+  pushSubscriber(this, trackEpoch);
+  const prevScope = enterRunScope(this);
+  const leakFrame = __DEV__
+    ? beginLeakFrame(this._isRender ? 'renderEffect' : 'effect', this._label)
+    : null;
+  try {
+    this._cleanup = this._fn();
+  } finally {
+    restoreScopeState(prevScope);
+    popSubscriber();
+    cleanupStaleSources(this, trackEpoch);
+    if (__DEV__) {
+      endLeakFrame(leakFrame, this, typeof this._cleanup === 'function');
+    }
+  }
+
+  // Snapshot source versions for next dirty check.
+  const sources = this._sources;
+  if (sources.length === 1) {
+    const source = sources[0]!;
+    this._singleSource = source;
+    this._singleSourceVersion = source._version;
+  } else {
+    this._singleSource = undefined;
+    this._singleSourceVersion = undefined;
+  }
+  if (sources.length > 1) {
+    const map = this._sourceVersions ?? (this._sourceVersions = new Map());
+    if (map.size > 0) map.clear();
+    for (const source of sources) {
+      map.set(source, source._version);
+    }
+  } else if (this._sourceVersions && this._sourceVersions.size > 0) {
+    this._sourceVersions.clear();
+  }
+
+  if (__DEV__) {
+    recordEffectRun(this, performance.now() - runStart);
+  }
+};
 
 function createEffectNode(
   fn: () => void | (() => void),
@@ -71,133 +202,7 @@ function createEffectNode(
   label?: string
 ): () => void {
   const owner = getCurrentScope();
-  const node: EffectNode = {
-    _sources: [],
-    _sourceSlots: [],
-    _sourceMarks: [],
-    _subscribers: [],
-    _version: 0,
-    _dirty: false,
-    _cleanup: undefined,
-    _fn: fn,
-    _isRender: isRender,
-    _priority: isRender ? 'render' : 'user',
-    _owner: owner,
-    _runScope: null,
-
-    _run() {
-      const runStart = __DEV__ ? performance.now() : 0;
-      // Before re-running, force-revalidate computed sources and check
-      // if any source actually changed value. This prevents re-running
-      // effects when a computed recomputes to the same value.
-      // Skip this optimization when the effect has reactive proxy property
-      // deps, since those aren't tracked in _sources/_sourceVersions.
-      if (!node._hasPropertyDeps) {
-        const singleSource = node._singleSource;
-        const versions = node._sourceVersions;
-        if (singleSource) {
-          singleSource._revalidate?.();
-          if (singleSource._version === node._singleSourceVersion) return;
-        } else if (versions && versions.size > 0) {
-          // Force computeds to recompute
-          for (const source of node._sources) {
-            if (source._revalidate) {
-              source._revalidate();
-            }
-          }
-          // Check if any version actually changed
-          let changed = false;
-          for (const [source, version] of versions) {
-            if (source._version !== version) {
-              changed = true;
-              break;
-            }
-          }
-          if (!changed) return;
-        }
-      }
-
-      // Run cleanup from previous execution, then tear down what that run
-      // created (nested effects, child scopes, onCleanup callbacks).
-      if (node._cleanup) {
-        node._cleanup();
-        node._cleanup = undefined;
-      }
-      node._runScope?.reset();
-
-      // Mark dependencies read during this run, then sweep only stale links.
-      // Stable DOM bindings keep their indexed edges instead of unlinking
-      // and re-linking on every flush.
-      const trackEpoch = beginDependencyTracking();
-      cleanupPropertySources(node);
-      node._hasPropertyDeps = false;
-
-      // Execute and track new dependencies inside the run scope, whose
-      // parent is the owner scope, so inject() and error handlers
-      // resolve the same on scheduler-driven re-runs as on the first
-      // (synchronous) run.
-      pushSubscriber(node, trackEpoch);
-      const prevScope = enterRunScope(node);
-      const leakFrame = __DEV__
-        ? beginLeakFrame(isRender ? 'renderEffect' : 'effect', label)
-        : null;
-      try {
-        node._cleanup = node._fn();
-      } finally {
-        restoreScopeState(prevScope);
-        popSubscriber();
-        cleanupStaleSources(node, trackEpoch);
-        if (__DEV__) {
-          endLeakFrame(leakFrame, node, typeof node._cleanup === 'function');
-        }
-      }
-
-      // Snapshot source versions for next dirty check.
-      if (node._sources.length === 1) {
-        const source = node._sources[0]!;
-        node._singleSource = source;
-        node._singleSourceVersion = source._version;
-      } else {
-        node._singleSource = undefined;
-        node._singleSourceVersion = undefined;
-      }
-      if (node._sources.length > 1) {
-        const map = node._sourceVersions ?? (node._sourceVersions = new Map());
-        if (map.size > 0) map.clear();
-        for (const source of node._sources) {
-          map.set(source, source._version);
-        }
-      } else if (node._sourceVersions && node._sourceVersions.size > 0) {
-        node._sourceVersions.clear();
-      }
-
-      if (__DEV__) {
-        recordEffectRun(node, performance.now() - runStart);
-      }
-    },
-
-    _dispose() {
-      unregisterNode(node);
-      node._run = undefined;
-      node._dirty = false;
-      try {
-        if (node._cleanup) {
-          node._cleanup();
-          node._cleanup = undefined;
-        }
-        node._runScope?.dispose();
-      } finally {
-        node._runScope = null;
-        cleanupSources(node);
-        cleanupPropertySources(node);
-        clearSubscribers(node);
-        // Manual dispose: drop the owner's reference so a long-lived
-        // scope doesn't accumulate dead effects.
-        const owner = node._owner;
-        if (owner && !owner.disposed) owner._detach(node);
-      }
-    },
-  };
+  const node = new EffectNode(fn, isRender, owner, label);
 
   if (__DEV__) {
     registerNode(node, isRender ? 'renderEffect' : 'effect', label);

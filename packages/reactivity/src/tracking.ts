@@ -100,26 +100,49 @@ export function track(source: ReactiveNode): void {
   }
 }
 
+/**
+ * Shared empty edge lists for nodes with no links yet. Safe to share
+ * because `subscribe` replaces an empty list instead of pushing into it,
+ * and removal only touches non-empty lists.
+ */
+export const NO_NODES: ReactiveNode[] = [];
+export const NO_NUMBERS: number[] = [];
+
 export function subscribe(source: ReactiveNode, subscriber: ReactiveNode): void {
-  const sources = subscriber._sources!;
-  const sourceMarks = subscriber._sourceMarks ?? (subscriber._sourceMarks = []);
-  for (let i = 0; i < sources.length; i++) {
-    if (sources[i] === source) {
-      sourceMarks[i] = currentTrackEpoch;
-      return;
+  const sources = subscriber._sources;
+  const subscriberIndex = sources ? sources.length : 0;
+  if (subscriberIndex > 0) {
+    const sourceMarks = subscriber._sourceMarks!;
+    for (let i = 0; i < subscriberIndex; i++) {
+      if (sources![i] === source) {
+        sourceMarks[i] = currentTrackEpoch;
+        return;
+      }
     }
   }
 
-  const sourceSlots = subscriber._sourceSlots ?? (subscriber._sourceSlots = []);
-  const subscriberSlots = source._subscriberSlots ?? (source._subscriberSlots = []);
+  // The first edge on either side allocates exact-size arrays. Most
+  // bindings read one source and most signals feed one binding, and an
+  // array grown from [] by push reserves ~17 slots, in each of five
+  // parallel arrays per edge. Edges are only ever added here, so an empty
+  // list is replaced rather than pushed into.
   const sourceIndex = source._subscribers.length;
-  const subscriberIndex = sources.length;
-
-  source._subscribers.push(subscriber);
-  subscriberSlots.push(subscriberIndex);
-  sources.push(source);
-  sourceSlots.push(sourceIndex);
-  sourceMarks.push(currentTrackEpoch);
+  if (sourceIndex === 0) {
+    source._subscribers = [subscriber];
+    source._subscriberSlots = [subscriberIndex];
+  } else {
+    source._subscribers.push(subscriber);
+    source._subscriberSlots!.push(subscriberIndex);
+  }
+  if (subscriberIndex === 0) {
+    subscriber._sources = [source];
+    subscriber._sourceSlots = [sourceIndex];
+    subscriber._sourceMarks = [currentTrackEpoch];
+  } else {
+    sources!.push(source);
+    subscriber._sourceSlots!.push(sourceIndex);
+    subscriber._sourceMarks!.push(currentTrackEpoch);
+  }
 }
 
 export function beginDependencyTracking(): number {

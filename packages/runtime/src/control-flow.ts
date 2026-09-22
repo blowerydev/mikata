@@ -381,7 +381,8 @@ export function each<T>(
     node: Node;
     scope: Scope | null;
     item: T;
-    setIndex: (index: number) => void;
+    /** Null when the row function takes no index argument. */
+    setIndex: ((index: number) => void) | null;
   };
 
   let entries: ItemEntry[] = [];
@@ -389,8 +390,18 @@ export function each<T>(
   const keyFn = options?.key ?? ((item: T) => item);
   let hydrated = false;
 
+  // A row function that declares only the item never sees the index, so
+  // its rows skip the index signal and its two closures entirely.
+  const usesIndex = render.length !== 1;
+
   const createEntry = (item: T, i: number): ItemEntry => {
     let node: Node;
+    if (!usesIndex) {
+      const scope = createLazyScope(() => {
+        node = renderBranch(() => (render as (item: T) => Node)(item));
+      });
+      return { node: node!, scope, item, setIndex: null };
+    }
     let indexValue = i;
     let getIndex: (() => number) | null = null;
     let setIndexImpl: ((index: number) => void) | null = null;
@@ -596,7 +607,7 @@ export function each<T>(
     const shift = newLength - oldLength;
     for (let i = newEnd + 1; i < newLength; i++) {
       const entry = entries[i - shift];
-      if (shift !== 0) entry.setIndex(i);
+      if (shift !== 0) entry.setIndex?.(i);
       newEntries[i] = entry;
     }
     const anchor: Node = newEnd + 1 < newLength ? newEntries[newEnd + 1].node : marker;
@@ -634,7 +645,7 @@ export function each<T>(
         if (oldIndex !== undefined && !reused[oldIndex - start]) {
           reused[oldIndex - start] = 1;
           const entry = entries[oldIndex];
-          entry.setIndex(i);
+          entry.setIndex?.(i);
           newEntries[i] = entry;
           sources[i - start] = oldIndex;
         } else {

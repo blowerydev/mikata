@@ -16,6 +16,8 @@ import {
   pushSubscriber,
   popSubscriber,
   setInsideComputed,
+  NO_NODES,
+  NO_NUMBERS,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
@@ -31,10 +33,11 @@ declare const __DEV__: boolean;
  * sites monomorphic (and each computed cheaper to create).
  */
 class ComputedNode<T> implements ReactiveNode {
-  _sources: ReactiveNode[] = [];
-  _sourceSlots: number[] = [];
-  _sourceMarks: number[] = [];
-  _subscribers: ReactiveNode[] = [];
+  // Edge lists start shared and empty; the first link allocates them.
+  _sources: ReactiveNode[] = NO_NODES;
+  _sourceSlots: number[] = NO_NUMBERS;
+  _sourceMarks: number[] = NO_NUMBERS;
+  _subscribers: ReactiveNode[] = NO_NODES;
   _version = 0;
   _dirty = true;
   _hasPropertyDeps?: boolean;

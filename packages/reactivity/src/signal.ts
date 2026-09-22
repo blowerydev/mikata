@@ -14,6 +14,7 @@ import {
   subscribe as linkSource,
   getCurrentSubscriber,
   isInsideComputed,
+  NO_NODES,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
@@ -40,10 +41,9 @@ interface SignalNode<T> extends ReactiveNode {
 export function signal<T>(initialValue: T, label?: string): Signal<T> {
   const node: SignalNode<T> = {
     _value: initialValue,
-    // `_sources` omitted — signals are sources only, never subscribers, so
-    // the Set would never be populated. Saves one allocation per signal,
-    // ~10k on a 10k-row list.
-    _subscribers: [],
+    // `_sources` omitted — signals are sources only, never subscribers.
+    // `_subscribers` is shared until the first subscriber links.
+    _subscribers: NO_NODES,
     _version: 0,
     _dirty: false,
     _dispose() {

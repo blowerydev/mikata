@@ -31,8 +31,11 @@ import {
   subscribe,
   pushSubscriber,
   popSubscriber,
+  NO_NODES,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
+
+const noop = (): void => {};
 
 const DEFAULT_EQUALS = <U, T>(a: U, b: T): boolean =>
   (a as unknown) === (b as unknown);
@@ -140,14 +143,13 @@ export function createSelector<T, U = T>(
       let bucket = buckets.get(key);
       if (!bucket) {
         if (buckets.size >= sweepAt) sweepEmptyBuckets();
+        // One bucket per queried key (a row, in list selection), so keep it
+        // minimal: buckets are sources only and have nothing to dispose.
         bucket = {
-          _sources: [],
-          _sourceSlots: [],
-          _sourceMarks: [],
-          _subscribers: [],
+          _subscribers: NO_NODES,
           _version: 0,
           _dirty: false,
-          _dispose() {},
+          _dispose: noop,
         };
         buckets.set(key, bucket);
       }
