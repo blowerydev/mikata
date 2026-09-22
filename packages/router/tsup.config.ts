@@ -1,11 +1,5 @@
-import { defineConfig } from 'tsup';
-import { devFlagPlugin } from '../../scripts/tsup-dev';
+import { devFlagConfig } from '../../scripts/tsup-dev';
 
-export default defineConfig({
+export default devFlagConfig({
   entry: ['src/index.ts'],
-  format: ['esm', 'cjs'],
-  dts: true,
-  clean: true,
-  treeshake: true,
-  esbuildPlugins: [devFlagPlugin],
 });

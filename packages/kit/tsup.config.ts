@@ -1,7 +1,6 @@
-import { defineConfig } from 'tsup';
-import { devFlagPlugin } from '../../scripts/tsup-dev';
+import { devFlagConfig } from '../../scripts/tsup-dev';
 
-export default defineConfig({
+export default devFlagConfig({
   entry: [
     'src/index.ts',
     'src/plugin.ts',
@@ -21,10 +20,5 @@ export default defineConfig({
     'src/adapter-edge.ts',
     'src/prerender.ts',
   ],
-  format: ['esm', 'cjs'],
-  dts: true,
-  clean: true,
-  treeshake: true,
-  esbuildPlugins: [devFlagPlugin],
   external: ['vite'],
 });

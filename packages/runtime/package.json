@@ -28,16 +28,40 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "production": {
+        "import": "./dist/prod/index.js",
+        "require": "./dist/prod/index.cjs"
+      },
+      "node": {
+        "import": "./dist/node/index.js",
+        "require": "./dist/node/index.cjs"
+      },
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
     "./jsx-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
+      "production": {
+        "import": "./dist/prod/jsx-runtime.js",
+        "require": "./dist/prod/jsx-runtime.cjs"
+      },
+      "node": {
+        "import": "./dist/node/jsx-runtime.js",
+        "require": "./dist/node/jsx-runtime.cjs"
+      },
       "import": "./dist/jsx-runtime.js",
       "require": "./dist/jsx-runtime.cjs"
     },
     "./jsx-dev-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
+      "production": {
+        "import": "./dist/prod/jsx-runtime.js",
+        "require": "./dist/prod/jsx-runtime.cjs"
+      },
+      "node": {
+        "import": "./dist/node/jsx-runtime.js",
+        "require": "./dist/node/jsx-runtime.cjs"
+      },
       "import": "./dist/jsx-runtime.js",
       "require": "./dist/jsx-runtime.cjs"
     }

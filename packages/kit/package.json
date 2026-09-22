@@ -27,82 +27,210 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "production": {
+        "import": "./dist/prod/index.js",
+        "require": "./dist/prod/index.cjs"
+      },
+      "node": {
+        "import": "./dist/node/index.js",
+        "require": "./dist/node/index.cjs"
+      },
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
     "./plugin": {
       "types": "./dist/plugin.d.ts",
+      "production": {
+        "import": "./dist/prod/plugin.js",
+        "require": "./dist/prod/plugin.cjs"
+      },
+      "node": {
+        "import": "./dist/node/plugin.js",
+        "require": "./dist/node/plugin.cjs"
+      },
       "import": "./dist/plugin.js",
       "require": "./dist/plugin.cjs"
     },
     "./client": {
       "types": "./dist/client.d.ts",
+      "production": {
+        "import": "./dist/prod/client.js",
+        "require": "./dist/prod/client.cjs"
+      },
+      "node": {
+        "import": "./dist/node/client.js",
+        "require": "./dist/node/client.cjs"
+      },
       "import": "./dist/client.js",
       "require": "./dist/client.cjs"
     },
     "./server": {
       "types": "./dist/server.d.ts",
+      "production": {
+        "import": "./dist/prod/server.js",
+        "require": "./dist/prod/server.cjs"
+      },
+      "node": {
+        "import": "./dist/node/server.js",
+        "require": "./dist/node/server.cjs"
+      },
       "import": "./dist/server.js",
       "require": "./dist/server.cjs"
     },
     "./loader": {
       "types": "./dist/loader.d.ts",
+      "production": {
+        "import": "./dist/prod/loader.js",
+        "require": "./dist/prod/loader.cjs"
+      },
+      "node": {
+        "import": "./dist/node/loader.js",
+        "require": "./dist/node/loader.cjs"
+      },
       "import": "./dist/loader.js",
       "require": "./dist/loader.cjs"
     },
     "./action": {
       "types": "./dist/action.d.ts",
+      "production": {
+        "import": "./dist/prod/action.js",
+        "require": "./dist/prod/action.cjs"
+      },
+      "node": {
+        "import": "./dist/node/action.js",
+        "require": "./dist/node/action.cjs"
+      },
       "import": "./dist/action.js",
       "require": "./dist/action.cjs"
     },
     "./form": {
       "types": "./dist/form.d.ts",
+      "production": {
+        "import": "./dist/prod/form.js",
+        "require": "./dist/prod/form.cjs"
+      },
+      "node": {
+        "import": "./dist/node/form.js",
+        "require": "./dist/node/form.cjs"
+      },
       "import": "./dist/form.js",
       "require": "./dist/form.cjs"
     },
     "./head": {
       "types": "./dist/head.d.ts",
+      "production": {
+        "import": "./dist/prod/head.js",
+        "require": "./dist/prod/head.cjs"
+      },
+      "node": {
+        "import": "./dist/node/head.js",
+        "require": "./dist/node/head.cjs"
+      },
       "import": "./dist/head.js",
       "require": "./dist/head.cjs"
     },
     "./api": {
       "types": "./dist/api.d.ts",
+      "production": {
+        "import": "./dist/prod/api.js",
+        "require": "./dist/prod/api.cjs"
+      },
+      "node": {
+        "import": "./dist/node/api.js",
+        "require": "./dist/node/api.cjs"
+      },
       "import": "./dist/api.js",
       "require": "./dist/api.cjs"
     },
     "./cookies": {
       "types": "./dist/cookies.d.ts",
+      "production": {
+        "import": "./dist/prod/cookies.js",
+        "require": "./dist/prod/cookies.cjs"
+      },
+      "node": {
+        "import": "./dist/node/cookies.js",
+        "require": "./dist/node/cookies.cjs"
+      },
       "import": "./dist/cookies.js",
       "require": "./dist/cookies.cjs"
     },
     "./session": {
       "types": "./dist/session.d.ts",
       "browser": "./dist/session-browser.js",
+      "production": {
+        "import": "./dist/prod/session.js",
+        "require": "./dist/prod/session.cjs"
+      },
+      "node": {
+        "import": "./dist/node/session.js",
+        "require": "./dist/node/session.cjs"
+      },
       "import": "./dist/session.js",
       "require": "./dist/session.cjs"
     },
     "./csrf": {
       "types": "./dist/csrf.d.ts",
+      "production": {
+        "import": "./dist/prod/csrf.js",
+        "require": "./dist/prod/csrf.cjs"
+      },
+      "node": {
+        "import": "./dist/node/csrf.js",
+        "require": "./dist/node/csrf.cjs"
+      },
       "import": "./dist/csrf.js",
       "require": "./dist/csrf.cjs"
     },
     "./csrf-server": {
       "types": "./dist/csrf-server.d.ts",
+      "production": {
+        "import": "./dist/prod/csrf-server.js",
+        "require": "./dist/prod/csrf-server.cjs"
+      },
+      "node": {
+        "import": "./dist/node/csrf-server.js",
+        "require": "./dist/node/csrf-server.cjs"
+      },
       "import": "./dist/csrf-server.js",
       "require": "./dist/csrf-server.cjs"
     },
     "./adapter-node": {
       "types": "./dist/adapter-node.d.ts",
+      "production": {
+        "import": "./dist/prod/adapter-node.js",
+        "require": "./dist/prod/adapter-node.cjs"
+      },
+      "node": {
+        "import": "./dist/node/adapter-node.js",
+        "require": "./dist/node/adapter-node.cjs"
+      },
       "import": "./dist/adapter-node.js",
       "require": "./dist/adapter-node.cjs"
     },
     "./adapter-edge": {
       "types": "./dist/adapter-edge.d.ts",
+      "production": {
+        "import": "./dist/prod/adapter-edge.js",
+        "require": "./dist/prod/adapter-edge.cjs"
+      },
+      "node": {
+        "import": "./dist/node/adapter-edge.js",
+        "require": "./dist/node/adapter-edge.cjs"
+      },
       "import": "./dist/adapter-edge.js",
       "require": "./dist/adapter-edge.cjs"
     },
     "./prerender": {
       "types": "./dist/prerender.d.ts",
+      "production": {
+        "import": "./dist/prod/prerender.js",
+        "require": "./dist/prod/prerender.cjs"
+      },
+      "node": {
+        "import": "./dist/node/prerender.js",
+        "require": "./dist/node/prerender.cjs"
+      },
       "import": "./dist/prerender.js",
       "require": "./dist/prerender.cjs"
     }

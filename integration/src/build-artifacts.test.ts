@@ -79,4 +79,37 @@ describe('__DEV__ in package builds', () => {
     const dev = await bundle(reactivityDist, 'development');
     expect(dev).toContain(devOnlyMessage);
   });
+
+  it('ships a production build with dev-only code already removed', () => {
+    const prod = readFileSync(path.join(packagesDir, 'reactivity/dist/prod/index.js'), 'utf8');
+    expect(prod).not.toContain(devOnlyMessage);
+    expect(prod).not.toContain('process.env');
+  });
+
+  it('reads process.env once in the node build', () => {
+    // Unbundled Node pays for every `process.env` read; the node build
+    // hoists the check so hot paths only read a constant.
+    for (const pkg of ['reactivity', 'runtime']) {
+      const node = readFileSync(path.join(packagesDir, pkg, 'dist/node/index.js'), 'utf8');
+      expect(node.match(/process\.env/g), pkg).toHaveLength(1);
+    }
+  });
+
+  it('resolves the node and production builds through export conditions', () => {
+    const exports = (JSON.parse(
+      readFileSync(path.join(packagesDir, 'reactivity/package.json'), 'utf8'),
+    ) as { exports: Record<string, Record<string, unknown>> }).exports['.']!;
+    const keys = Object.keys(exports);
+    // Condition order matters: the first match wins.
+    expect(keys.indexOf('production')).toBeLessThan(keys.indexOf('node'));
+    expect(keys.indexOf('node')).toBeLessThan(keys.indexOf('import'));
+    expect(exports.production).toEqual({
+      import: './dist/prod/index.js',
+      require: './dist/prod/index.cjs',
+    });
+    expect(exports.node).toEqual({
+      import: './dist/node/index.js',
+      require: './dist/node/index.cjs',
+    });
+  });
 });
