@@ -2,10 +2,12 @@
  * Link component - declarative navigation with active state.
  */
 
-import { computed, renderEffect, suppressLeakTracking } from '@mikata/reactivity';
+import { computed, renderEffect, suppressLeakTracking, onCleanup } from '@mikata/reactivity';
 import { adoptElement, inject, _insert } from '@mikata/runtime';
 import { RouterContext } from './outlet';
-import type { NavigateTarget } from './types';
+import { fillParams } from './path';
+import { matchRouteTree } from './matching';
+import type { NavigateTarget, NormalizedRoute } from './types';
 
 declare const __DEV__: boolean;
 
@@ -58,9 +60,7 @@ export function Link(props: LinkProps): Node {
       } else {
         path = to.path;
         if (to.params) {
-          for (const [key, value] of Object.entries(to.params)) {
-            path = path.replace(`:${key}`, encodeURIComponent(String(value)));
-          }
+          path = fillParams(path, to.params);
         }
         if (to.search) {
           const params = new URLSearchParams();
@@ -164,13 +164,33 @@ export function Link(props: LinkProps): Node {
         router.navigate(to, { replace });
       });
 
+      // Warm the lazy route modules the target matches. Module imports are
+      // cached, so the outlet's own `lazy()` call on navigation resolves
+      // from the already-loaded chunk.
+      const preloadTarget = (): void => {
+        const routes = (router as { _normalizedRoutes?: NormalizedRoute[] })._normalizedRoutes;
+        if (!routes) return;
+        const path = typeof to === 'string' ? to : fillParams(to.path, to.params ?? {});
+        const matches = matchRouteTree(path.split('?')[0].split('#')[0], routes);
+        if (!matches) return;
+        for (const match of matches) {
+          match.route.lazy?.().catch(() => {
+            // A failed preload is retried by the real navigation.
+          });
+        }
+      };
+
       if (preload === true || preload === 'hover') {
-        el.addEventListener('mouseenter', () => {
-          // If the target route is lazy, trigger preload
-          const target = href().split('?')[0].split('#')[0];
-          // The lazy component's preload is handled by the lazy() wrapper
-          // We could prefetch here in the future
-        }, { once: true });
+        el.addEventListener('mouseenter', preloadTarget, { once: true });
+        el.addEventListener('focus', preloadTarget, { once: true });
+      } else if (preload === 'visible' && typeof IntersectionObserver !== 'undefined') {
+        const observer = new IntersectionObserver((entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          observer.disconnect();
+          preloadTarget();
+        });
+        observer.observe(el);
+        onCleanup(() => observer.disconnect());
       }
     });
 

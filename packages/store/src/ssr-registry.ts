@@ -15,6 +15,12 @@ interface QueryEntry {
   /** Populated by `collectAll()` once the refetch settles. */
   data: unknown;
   resolved: boolean;
+  /**
+   * Later registrants of the same key. Only the first registrant fetches;
+   * the rest receive its result so every instance renders the data (the
+   * client hydrates them all from the one payload slot).
+   */
+  followers: Array<(data: unknown) => void>;
 }
 
 interface Registry {
@@ -44,15 +50,25 @@ export function endCollect(): void {
 export function registerSSRQuery(
   serialiseKey: unknown,
   refetch: () => Promise<unknown>,
+  follow?: (data: unknown) => void,
 ): string | null {
   if (!active) return null;
   const key = stableStringify(serialiseKey);
-  let entry = active.entries.get(key);
+  const entry = active.entries.get(key);
   if (!entry) {
-    entry = { key, refetch, data: undefined, resolved: false };
-    active.entries.set(key, entry);
+    const created: QueryEntry = {
+      key,
+      refetch,
+      data: undefined,
+      resolved: false,
+      followers: [],
+    };
+    active.entries.set(key, created);
+    active.pending.add(created);
+  } else if (follow) {
+    if (entry.resolved) follow(entry.data);
+    else entry.followers.push(follow);
   }
-  if (!entry.resolved) active.pending.add(entry);
   return key;
 }
 
@@ -87,6 +103,9 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
           entry.data = undefined;
         }
         entry.resolved = true;
+        const followers = entry.followers;
+        entry.followers = [];
+        for (const follow of followers) follow(entry.data);
       }),
     );
   }
@@ -119,18 +138,44 @@ function canonicalise(value: unknown): unknown {
 // Client-side hydration lookup
 // ---------------------------------------------------------------------------
 
-const HYDRATION_GLOBAL = '__MIKATA_STATE__';
+let hydrationGlobal = '__MIKATA_STATE__';
+
+/**
+ * Name of the window global the server's state script assigns. Call this
+ * on the client with the same value passed to `renderToString({
+ * stateGlobal })` when overriding the default `__MIKATA_STATE__`.
+ */
+export function setHydrationGlobal(name: string): void {
+  hydrationGlobal = name;
+}
+
+const pendingEvictions = new Set<string>();
 
 /**
  * Read pre-rendered data for a given query key from the hydration payload
  * embedded by `@mikata/server`. Returns `undefined` if no payload is present
  * (dev run, or the caller isn't on the client).
+ *
+ * The payload describes the page as it was when served, so each key is
+ * only valid for the hydration pass: after its first read the key is
+ * dropped on the next task. Queries created during that synchronous pass
+ * (several instances sharing a key) all see it; a query created later —
+ * after a client-side navigation — fetches fresh data instead of reusing
+ * a snapshot from page load.
  */
 export function readHydratedData<T>(serialiseKey: unknown): T | undefined {
   if (typeof globalThis === 'undefined') return undefined;
   const g = globalThis as unknown as Record<string, unknown>;
-  const state = g[HYDRATION_GLOBAL] as Record<string, unknown> | undefined;
+  const state = g[hydrationGlobal] as Record<string, unknown> | undefined;
   if (!state) return undefined;
   const key = stableStringify(serialiseKey);
+  if (!Object.prototype.hasOwnProperty.call(state, key)) return undefined;
+  if (!pendingEvictions.has(key)) {
+    pendingEvictions.add(key);
+    setTimeout(() => {
+      pendingEvictions.delete(key);
+      delete state[key];
+    }, 0);
+  }
   return (state[key] as T | undefined) ?? undefined;
 }

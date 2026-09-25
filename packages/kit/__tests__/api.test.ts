@@ -253,3 +253,22 @@ describe('dispatchApiRoute', () => {
     expect(seenRequest).toBe(inbound);
   });
 });
+
+describe('dispatchApiRoute: HEAD', () => {
+  it('falls back to GET without a body when no HEAD handler exists', async () => {
+    const routes = [
+      route('/api/ping', {
+        GET: () => new Response('pong', { status: 200, headers: { 'x-kind': 'ping' } }),
+      }),
+    ];
+    const res = await dispatchApiRoute(
+      '/api/ping',
+      'HEAD',
+      routes,
+      req('http://localhost/api/ping', 'HEAD'),
+    );
+    expect(res!.status).toBe(200);
+    expect(res!.headers.get('x-kind')).toBe('ping');
+    expect(await res!.text()).toBe('');
+  });
+});

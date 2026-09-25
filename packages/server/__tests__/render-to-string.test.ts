@@ -232,6 +232,47 @@ describe('renderToString: query hydration', () => {
   });
 });
 
+describe('renderToString: queries sharing a key', () => {
+  it('fetches once and renders the data in every instance', async () => {
+    const { createQuery } = await import('@mikata/store');
+    let fetchCount = 0;
+    const { html } = await renderToString(() => {
+      const root = _template('<div><p></p><p></p></div>').cloneNode(true) as any;
+      for (const p of [root.firstChild, root.lastChild]) {
+        const query = createQuery({
+          key: () => 'shared',
+          fn: async () => {
+            fetchCount++;
+            return 'Ada';
+          },
+        });
+        _insert(p, () => query.data() ?? 'loading');
+      }
+      return root;
+    });
+    expect(fetchCount).toBe(1);
+    expect(html).toBe('<div><p>Ada</p><p>Ada</p></div>');
+  });
+
+  it('does not retry failed queries during collection by default', async () => {
+    const { createQuery } = await import('@mikata/store');
+    let fetchCount = 0;
+    const started = Date.now();
+    await renderToString(() => {
+      createQuery({
+        key: () => 'down',
+        fn: async () => {
+          fetchCount++;
+          throw new Error('upstream down');
+        },
+      });
+      return _template('<p></p>').cloneNode(true);
+    });
+    expect(fetchCount).toBe(1);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+});
+
 describe('dom-shim install: restores prior globals', () => {
   it('does not leak after renderToString returns', async () => {
     const before = (globalThis as any).document;

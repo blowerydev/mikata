@@ -261,7 +261,9 @@ export function createSsrMiddleware(
       const template = await fs.readFile(indexHtmlPath, 'utf-8');
       const transformed = await server.transformIndexHtml(req.url, template);
       const withHead = spliceHead(transformed, headTags, headMarker);
-      const full = withHead.replace(outletMarker, html + stateScript);
+      // Function replacer: a string replacement would expand `$&`, `$'`
+      // and `$`` found in rendered user content.
+      const full = withHead.replace(outletMarker, () => html + stateScript);
       res.statusCode = status;
       res.setHeader('Content-Type', 'text/html');
       res.end(full);

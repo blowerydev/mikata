@@ -196,3 +196,57 @@ describe('verifyCsrfFromRequest', () => {
 function cookieNameValuePair(setCookie: string): string {
   return setCookie.split(';')[0]!;
 }
+
+describe('CSRF signing secret', () => {
+  function issue(options: { secret?: string } = {}) {
+    const cookies = createCookies(null);
+    const token = ensureCsrfToken(cookies, options);
+    // `name=value; Path=/; ...` → echo it back as a request Cookie header.
+    const cookieHeader = cookies.outgoing()[0]!.split(';')[0]!;
+    return { token, cookieHeader };
+  }
+
+  function submit(token: string, cookieHeader: string): Request {
+    return new Request('https://example.test/form', {
+      method: 'POST',
+      headers: { [CSRF_HEADER]: token, cookie: cookieHeader },
+    });
+  }
+
+  it('verifies a token issued by another instance sharing the secret', async () => {
+    const { token, cookieHeader } = issue({ secret: 'shared' });
+    const ok = await verifyCsrfFromRequest(
+      submit(token, cookieHeader),
+      createCookies(cookieHeader),
+      { secret: 'shared' },
+    );
+    expect(ok).toBe(true);
+  });
+
+  it('rejects a token signed with a different secret', async () => {
+    const { token, cookieHeader } = issue({ secret: 'one' });
+    const ok = await verifyCsrfFromRequest(
+      submit(token, cookieHeader),
+      createCookies(cookieHeader),
+      { secret: 'two' },
+    );
+    expect(ok).toBe(false);
+  });
+
+  it('reads MIKATA_CSRF_SECRET when no option is passed', async () => {
+    const prev = process.env.MIKATA_CSRF_SECRET;
+    process.env.MIKATA_CSRF_SECRET = 'from-env';
+    try {
+      const { token, cookieHeader } = issue();
+      const ok = await verifyCsrfFromRequest(
+        submit(token, cookieHeader),
+        createCookies(cookieHeader),
+        { secret: 'from-env' },
+      );
+      expect(ok).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.MIKATA_CSRF_SECRET;
+      else process.env.MIKATA_CSRF_SECRET = prev;
+    }
+  });
+});

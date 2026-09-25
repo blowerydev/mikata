@@ -27,6 +27,16 @@ describe('createFetchHandler — SSR path', () => {
     expect(body).not.toContain('<!--ssr-outlet-->');
   });
 
+  it('inserts rendered output verbatim even when it contains $ replacement patterns', async () => {
+    const html = "<p>Only $' today, $& and $` too</p>";
+    const handler = createFetchHandler({
+      template: '<body><!--ssr-outlet--><script src="/app.js"></script></body>',
+      serverEntry: { render: () => ({ html }) },
+    });
+    const res = await handler(makeReq('/'));
+    expect(await res.text()).toBe(`<body>${html}<script src="/app.js"></script></body>`);
+  });
+
   it('respects status and custom headers returned from render', async () => {
     const handler = createFetchHandler({
       template: '<!--ssr-outlet-->',

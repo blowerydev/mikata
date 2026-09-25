@@ -7,3 +7,21 @@ export function joinPaths(parent: string, child: string): string {
   const segment = child.startsWith('/') ? child : '/' + child;
   return base + segment;
 }
+
+/**
+ * Substitute `:name` segments in a route pattern. Matches whole segments,
+ * the same grammar the matcher uses, so `:id` never touches `:idx`.
+ * Segments without a supplied value are left as-is.
+ */
+export function fillParams(path: string, params: Record<string, unknown>): string {
+  return path
+    .split('/')
+    .map((segment) => {
+      if (!segment.startsWith(':')) return segment;
+      const name = segment.slice(1);
+      return Object.prototype.hasOwnProperty.call(params, name)
+        ? encodeURIComponent(String(params[name]))
+        : segment;
+    })
+    .join('/');
+}

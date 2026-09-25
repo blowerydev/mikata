@@ -40,7 +40,9 @@ export interface CookieOptions {
 export function parseCookieHeader(
   header: string | null | undefined,
 ): Record<string, string> {
-  const out: Record<string, string> = {};
+  // Null prototype: `get('constructor')` / `get('__proto__')` must read
+  // cookies, not Object.prototype members.
+  const out: Record<string, string> = Object.create(null);
   if (!header) return out;
   const parts = header.split(';');
   for (const part of parts) {

@@ -23,5 +23,6 @@ export {
   endCollect,
   collectAll,
   readHydratedData,
+  setHydrationGlobal,
   stableStringify,
 } from './ssr-registry';

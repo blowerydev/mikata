@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { effect, flushSync } from '@mikata/reactivity';
+import { effect, flushSync, createScope, signal } from '@mikata/reactivity';
 import {
   persistedSignal,
   localStorageAdapter,
@@ -162,6 +162,38 @@ describe('persistedSignal - cross-tab sync', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(handle[0]()).toBe('light');
     bc.close();
+  });
+
+  it('disposes with the scope it was created in', async () => {
+    let handle!: ReturnType<typeof persistedSignal<string>>;
+    const scope = createScope(() => {
+      handle = persistedSignal('theme', 'light');
+    });
+    scope.dispose();
+    const bc = new BroadcastChannel('mikata:persist:theme');
+    bc.postMessage({ type: 'set', raw: JSON.stringify('dark') });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handle[0]()).toBe('light');
+    bc.close();
+  });
+
+  it('does not subscribe the calling effect when set() runs inside it', () => {
+    const handle = persistedSignal('theme', 'light');
+    const [source, setSource] = signal('dark');
+    let runs = 0;
+    const stop = effect(() => {
+      runs++;
+      handle[1](source());
+    });
+    // A write from elsewhere must not re-run the effect.
+    handle[1]('blue');
+    flushSync();
+    expect(runs).toBe(1);
+    setSource('green');
+    flushSync();
+    expect(runs).toBe(2);
+    stop();
+    handle.dispose();
   });
 
   it('session storage defaults sync off', async () => {

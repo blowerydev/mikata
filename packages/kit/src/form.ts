@@ -311,8 +311,43 @@ async function enhancedSubmit(
   }
 
   if (payload.redirect) {
-    await router.navigate(payload.redirect.url);
+    await followRedirect(router, payload.redirect.url);
+    return;
   }
+
+  // A failure the server didn't describe per-route — CSRF rejection (403),
+  // body too large (413), a crashed render (500) — would otherwise leave
+  // the form looking like nothing happened.
+  const described = payload.actionData && Object.keys(payload.actionData).length > 0;
+  if (!response.ok && !described) {
+    const leaf = router.route().matches.at(-1);
+    if (leaf) {
+      actionStore.setError(
+        leaf.route.fullPath,
+        new Error(`Form submission failed with status ${response.status}`),
+      );
+    }
+  }
+}
+
+/**
+ * Same-origin targets stay in the SPA router; anything else (an OAuth
+ * provider, another app) needs a real navigation — `history.pushState`
+ * throws on cross-origin URLs.
+ */
+async function followRedirect(
+  router: FormContextValue['router'],
+  url: string,
+): Promise<void> {
+  const target = new URL(url, window.location.href);
+  if (target.origin !== window.location.origin) {
+    window.location.assign(target.href);
+    return;
+  }
+  // Relative targets pass through unchanged (the router applies its base);
+  // absolute same-origin URLs are reduced to their path.
+  const isRelative = !/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//');
+  await router.navigate(isRelative ? url : target.pathname + target.search + target.hash);
 }
 
 function appendChildren(

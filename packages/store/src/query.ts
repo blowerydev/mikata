@@ -14,7 +14,7 @@ import {
   getCurrentScope,
   type ReadSignal,
 } from '@mikata/reactivity';
-import { registerSSRQuery, readHydratedData } from './ssr-registry';
+import { registerSSRQuery, readHydratedData, stableStringify } from './ssr-registry';
 
 declare const __DEV__: boolean;
 
@@ -106,9 +106,18 @@ export interface QueryOptions<T, K = unknown> {
   key: () => K;
   /** The async function that fetches data */
   fn: (key: K, info: { signal: AbortSignal }) => Promise<T>;
-  /** Milliseconds before data is considered stale (default: 0) */
+  /**
+   * Milliseconds a key's data stays fresh (default: 0). While fresh, the
+   * key becoming active again (switching back to it, or `enabled` turning
+   * back on) reuses the cached data instead of fetching. Explicit
+   * `refetch()` and tag invalidation always fetch.
+   */
   staleTime?: number;
-  /** Number of retries on failure (default: 3, false to disable) */
+  /**
+   * Number of retries on failure (default: 3, false to disable). During
+   * SSR data collection the default is 0: retries would run while holding
+   * the server's render lock, and the client refetches with retries anyway.
+   */
   retry?: number | false;
   /** Delay between retries in ms, or function of attempt (default: exponential backoff) */
   retryDelay?: number | ((attempt: number) => number);
@@ -190,17 +199,27 @@ export function createQuery<T, K = unknown>(
   const [isFetching, setIsFetching] = signal(false);
 
   let abortController: AbortController | null = null;
-  let retryCount = 0;
-  const maxRetries = options.retry === false ? 0 : (options.retry ?? 3);
+  // Set once registered with an active SSR collection (see below).
+  let collectingOnServer = false;
+  const staleTime = options.staleTime ?? 0;
+  // Per-key freshness for `staleTime`; only populated when it's positive.
+  const fresh = new Map<string, { data: T; at: number }>();
 
-  async function execute(key: K): Promise<T | undefined> {
+  function maxRetries(): number {
+    if (options.retry === false) return 0;
+    return options.retry ?? (collectingOnServer ? 0 : 3);
+  }
+
+  // `attempt` counts retries of this one call, so every refetch (manual,
+  // tag invalidation, key change) starts with the full retry budget.
+  async function execute(key: K, attempt = 0): Promise<T | undefined> {
     // Abort previous request
     abortController?.abort();
     abortController = new AbortController();
     const currentController = abortController;
 
     setIsFetching(true);
-    if (!data()) setStatus('loading');
+    if (untrack(data) === undefined) setStatus('loading');
 
     try {
       const result = await options.fn(key, { signal: currentController.signal });
@@ -211,21 +230,21 @@ export function createQuery<T, K = unknown>(
       setData(() => result);
       setError(null);
       setStatus('success');
-      retryCount = 0;
+      if (staleTime > 0) fresh.set(stableStringify(key), { data: result, at: Date.now() });
       return result;
     } catch (err) {
       if ((err as Error).name === 'AbortError') return undefined;
       if (currentController.signal.aborted) return undefined;
 
-      if (retryCount < maxRetries) {
-        retryCount++;
+      if (attempt < maxRetries()) {
+        const retry = attempt + 1;
         const delay = typeof options.retryDelay === 'function'
-          ? options.retryDelay(retryCount)
-          : (options.retryDelay ?? 1000 * Math.pow(2, retryCount - 1));
+          ? options.retryDelay(retry)
+          : (options.retryDelay ?? 1000 * Math.pow(2, retry - 1));
 
         await new Promise((r) => setTimeout(r, delay));
         if (!currentController.signal.aborted) {
-          return execute(key);
+          return execute(key, retry);
         }
       }
 
@@ -244,11 +263,25 @@ export function createQuery<T, K = unknown>(
   // there's no active SSR collection. `collectAll()` will call our refetch
   // exactly once, so suppress the effect's initial fetch below.
   let skipInitialFetch = seed !== undefined;
+  if (seed !== undefined && staleTime > 0) {
+    fresh.set(stableStringify(untrack(options.key)), { data: seed, at: Date.now() });
+  }
+  // A second query with the same key doesn't fetch on the server; it
+  // follows the first one's result so both render the same data.
   const ssrKey = registerSSRQuery(
     untrack(options.key),
     () => execute(untrack(options.key)),
+    (result) => {
+      if (result === undefined) return;
+      setData(() => result as T);
+      setError(null);
+      setStatus('success');
+    },
   );
-  if (ssrKey !== null) skipInitialFetch = true;
+  if (ssrKey !== null) {
+    skipInitialFetch = true;
+    collectingOnServer = true;
+  }
 
   // Watch the key reactively - re-fetch when key changes. `execute()` reads
   // signals like `data()` before its first await, which would otherwise make
@@ -264,11 +297,23 @@ export function createQuery<T, K = unknown>(
     if (!enabled) return;
 
     const key = options.key();
-    retryCount = 0;
     if (skipInitialFetch) {
       skipInitialFetch = false;
     } else {
-      untrack(() => execute(key));
+      const cached = staleTime > 0 ? fresh.get(stableStringify(key)) : undefined;
+      if (cached && Date.now() - cached.at < staleTime) {
+        untrack(() => {
+          // Drop any in-flight fetch for the previous key; its `finally`
+          // skips `setIsFetching(false)` once aborted, so reset it here.
+          abortController?.abort();
+          setIsFetching(false);
+          setData(() => cached.data);
+          setError(null);
+          setStatus('success');
+        });
+      } else {
+        untrack(() => execute(key));
+      }
     }
 
     return () => {

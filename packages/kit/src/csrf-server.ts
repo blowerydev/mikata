@@ -24,7 +24,33 @@ export function generateCsrfToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-const CSRF_SIGNING_SECRET = randomBytes(32);
+/**
+ * Fallback signing key when neither `options.secret` nor
+ * `MIKATA_CSRF_SECRET` is set. Only valid while every request hits this
+ * one process, so production gets a one-time warning.
+ */
+let processSecret: Buffer | null = null;
+let warnedProcessSecret = false;
+
+function resolveSigningSecret(options: CsrfTokenOptions): string | Buffer {
+  if (options.secret) return options.secret;
+  const env =
+    typeof process !== 'undefined' ? process.env?.MIKATA_CSRF_SECRET : undefined;
+  if (env) return env;
+  if (
+    !warnedProcessSecret &&
+    typeof process !== 'undefined' &&
+    process.env?.NODE_ENV === 'production'
+  ) {
+    warnedProcessSecret = true;
+    console.warn(
+      '[mikata/kit] No CSRF secret configured; using a per-process random key. ' +
+        'Form submissions will fail with 403 after a restart or when served by ' +
+        'more than one instance. Set MIKATA_CSRF_SECRET (or the `csrf.secret` option).',
+    );
+  }
+  return (processSecret ??= randomBytes(32));
+}
 
 /**
  * Read the CSRF token from the request cookies, or mint + queue a new
@@ -42,8 +68,9 @@ export function ensureCsrfToken(
   options: CsrfTokenOptions = {},
 ): string {
   const name = options.cookieName ?? CSRF_COOKIE_NAME;
+  const secret = resolveSigningSecret(options);
   const existing = cookies.get(name);
-  const verified = existing ? verifySignedToken(existing) : null;
+  const verified = existing ? verifySignedToken(existing, secret) : null;
   if (verified) return verified;
 
   const token = generateCsrfToken();
@@ -53,7 +80,7 @@ export function ensureCsrfToken(
     sameSite: 'lax',
     ...options.cookie,
   };
-  cookies.set(name, signToken(token), cookieOptions);
+  cookies.set(name, signToken(token, secret), cookieOptions);
   return token;
 }
 
@@ -73,7 +100,7 @@ export async function verifyCsrfFromRequest(
 ): Promise<boolean> {
   const name = options.cookieName ?? CSRF_COOKIE_NAME;
   const raw = cookies.get(name);
-  const expected = raw ? verifySignedToken(raw) : null;
+  const expected = raw ? verifySignedToken(raw, resolveSigningSecret(options)) : null;
   if (!expected) return false;
 
   const submitted = await extractSubmittedToken(request);
@@ -120,14 +147,14 @@ function safeCompare(a: string, b: string): boolean {
   }
 }
 
-function signToken(token: string): string {
-  return `${token}.${createHmac('sha256', CSRF_SIGNING_SECRET).update(token).digest('base64url')}`;
+function signToken(token: string, secret: string | Buffer): string {
+  return `${token}.${createHmac('sha256', secret).update(token).digest('base64url')}`;
 }
 
-function verifySignedToken(value: string): string | null {
+function verifySignedToken(value: string, secret: string | Buffer): string | null {
   const dot = value.lastIndexOf('.');
   if (dot <= 0) return null;
   const token = value.slice(0, dot);
   const sig = value.slice(dot + 1);
-  return safeCompare(signToken(token).slice(dot + 1), sig) ? token : null;
+  return safeCompare(signToken(token, secret).slice(dot + 1), sig) ? token : null;
 }

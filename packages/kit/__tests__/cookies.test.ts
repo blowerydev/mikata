@@ -161,3 +161,12 @@ describe('createCookies', () => {
     expect(out[1]).toContain('sid=fresh');
   });
 });
+
+describe('cookie names that collide with Object.prototype', () => {
+  it('reads only real cookies', () => {
+    const cookies = createCookies('a=1');
+    expect(cookies.get('constructor')).toBeUndefined();
+    expect(cookies.get('toString')).toBeUndefined();
+    expect(createCookies('constructor=x').get('constructor')).toBe('x');
+  });
+});

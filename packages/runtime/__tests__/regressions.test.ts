@@ -684,3 +684,19 @@ describe('each() reconciliation', () => {
     expect(live.size).toBe(0);
   });
 });
+
+describe('switchMatch() case lookup', () => {
+  it('ignores Object.prototype keys and uses default', () => {
+    const [value] = signal<string>('toString');
+    const host = document.createElement('div');
+    const dispose = render(() => {
+      const root = document.createElement('div');
+      root.appendChild(
+        switchMatch(value, { default: () => text('fallback') } as never),
+      );
+      return root;
+    }, host);
+    expect(host.textContent).toBe('fallback');
+    dispose();
+  });
+});

@@ -14,6 +14,7 @@ import type {
   NavigateOptions,
   NormalizedRoute,
   HistoryAdapter,
+  HistoryLocation,
   RouteGuard,
   GuardResult,
 } from './types';
@@ -23,6 +24,7 @@ import { parseSearchParams, serializeSearchParams } from './search-params';
 import { createBrowserHistory, createHashHistory, createMemoryHistory } from './history';
 import { runGuards } from './guards';
 import { createScrollManager, type ScrollManager } from './scroll';
+import { fillParams } from './path';
 
 declare const __DEV__: boolean;
 
@@ -101,26 +103,93 @@ export function createRouter(options: RouterOptions): Router {
   resolveAndSet(history.location.pathname, history.location.search, history.location.hash);
 
   // --- Listen for history changes (back/forward) ---
-  const unlisten = history.listen((location) => {
+  // Bumped by every navigation; an async guard that resolves after a newer
+  // navigation started must not apply its (stale) result.
+  let navigationId = 0;
+  // Set while navigate() drives the history itself, so the listener only
+  // handles moves made outside the router (back/forward, history.go).
+  let ownHistoryWrite = false;
+  // Set while reverting a blocked back/forward move, so the resulting
+  // history event isn't treated as a fresh navigation.
+  let revertingPop = false;
+  // History position of the current route, for reverting blocked pops.
+  let currentIndex = history.location.index;
+
+  function applyLocation(location: HistoryLocation): void {
     const prevRoute = currentRoute();
     if (scrollManager) {
       scrollManager.save(prevRoute.path);
     }
     resolveAndSet(location.pathname, location.search, location.hash);
+    currentIndex = location.index;
     if (scrollManager) {
       scrollManager.restore(currentRoute().path);
     }
+  }
+
+  const unlisten = history.listen((location) => {
+    if (ownHistoryWrite) return;
+    if (revertingPop) {
+      revertingPop = false;
+      currentIndex = location.index;
+      return;
+    }
+    void handleHistoryMove(location);
   });
+
+  /**
+   * Back/forward (and any other external history move): the URL has
+   * already changed, so guards decide whether to accept it or move the
+   * history back to where the router was.
+   */
+  async function handleHistoryMove(location: HistoryLocation): Promise<void> {
+    const id = ++navigationId;
+    const prevRoute = currentRoute();
+    const target = buildRoute(location.pathname, location.search, location.hash);
+    const guards = [
+      ...globalGuards,
+      ...(target.matches.length > 0 ? collectGuards(target.matches) : []),
+      ...componentGuards,
+    ];
+    if (guards.length === 0) {
+      applyLocation(location);
+      return;
+    }
+
+    setIsNavigating(true);
+    try {
+      const result = await runGuards(guards, target, prevRoute);
+      if (id !== navigationId) return;
+      if (result === true) {
+        applyLocation(location);
+        return;
+      }
+      if (result === false) {
+        const delta =
+          currentIndex !== undefined && location.index !== undefined
+            ? currentIndex - location.index
+            : 0;
+        if (delta !== 0) {
+          revertingPop = true;
+          history.go(delta);
+        }
+        return;
+      }
+      // Redirect: replace the entry the user moved to.
+      await navigate(result, { replace: true });
+    } finally {
+      if (id === navigationId) setIsNavigating(false);
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Route resolution
   // ---------------------------------------------------------------------------
 
-  function resolveAndSet(pathname: string, search: string, hashStr: string): MatchedRoute {
+  function buildRoute(pathname: string, search: string, hashStr: string): MatchedRoute {
     const matches = matchRouteTree(pathname, normalizedRoutes);
-
     if (!matches) {
-      const route: MatchedRoute = {
+      return {
         path: pathname,
         params: {},
         searchParams: {},
@@ -128,30 +197,22 @@ export function createRouter(options: RouterOptions): Router {
         hash: hashStr.replace('#', ''),
         matches: [],
       };
-      setCurrentRoute(route);
-      return route;
     }
-
-    // Merge params from all match levels
     const mergedParams: Record<string, string> = {};
-    for (const m of matches) {
-      Object.assign(mergedParams, m.params);
-    }
-
-    // Get search schema from the deepest matched route
+    for (const m of matches) Object.assign(mergedParams, m.params);
     const leafRoute = matches[matches.length - 1].route;
-    const searchSchema = leafRoute.search;
-    const parsedSearch = parseSearchParams(search, searchSchema);
-
-    const route: MatchedRoute = {
+    return {
       path: pathname,
       params: mergedParams,
-      searchParams: parsedSearch,
+      searchParams: parseSearchParams(search, leafRoute.search),
       meta: mergeMeta(matches),
       hash: hashStr.replace('#', ''),
       matches,
     };
+  }
 
+  function resolveAndSet(pathname: string, search: string, hashStr: string): MatchedRoute {
+    const route = buildRoute(pathname, search, hashStr);
     setCurrentRoute(route);
     return route;
   }
@@ -166,6 +227,7 @@ export function createRouter(options: RouterOptions): Router {
   ): Promise<void> {
     const targetPath = resolveTarget(to, currentRoute());
     const prevRoute = currentRoute();
+    const id = ++navigationId;
 
     setIsNavigating(true);
 
@@ -173,34 +235,11 @@ export function createRouter(options: RouterOptions): Router {
       // Build a provisional matched route for guard evaluation
       const [pathname, searchAndHash] = splitPathAndSearch(targetPath);
       const [search, hashPart] = splitSearchAndHash(searchAndHash);
-      const provisionalMatches = matchRouteTree(pathname, normalizedRoutes);
-
-      const provisionalRoute: MatchedRoute = provisionalMatches
-        ? (() => {
-            const mergedParams: Record<string, string> = {};
-            for (const m of provisionalMatches) Object.assign(mergedParams, m.params);
-            const leafRoute = provisionalMatches[provisionalMatches.length - 1].route;
-            return {
-              path: pathname,
-              params: mergedParams,
-              searchParams: parseSearchParams(search, leafRoute.search),
-              meta: mergeMeta(provisionalMatches),
-              hash: hashPart.replace('#', ''),
-              matches: provisionalMatches,
-            };
-          })()
-        : {
-            path: pathname,
-            params: {},
-            searchParams: {},
-            meta: {},
-            hash: hashPart.replace('#', ''),
-            matches: [],
-          };
+      const provisionalRoute = buildRoute(pathname, search, hashPart);
 
       // Run guards: global → route-level → component-level
-      const routeGuards = provisionalMatches
-        ? collectGuards(provisionalMatches)
+      const routeGuards = provisionalRoute.matches.length > 0
+        ? collectGuards(provisionalRoute.matches)
         : [];
       const allGuards = [
         ...globalGuards,
@@ -210,13 +249,11 @@ export function createRouter(options: RouterOptions): Router {
 
       if (allGuards.length > 0) {
         const result = await runGuards(allGuards, provisionalRoute, prevRoute);
-        if (result === false) {
-          setIsNavigating(false);
-          return;
-        }
+        // A newer navigation started while the guards ran; it wins.
+        if (id !== navigationId) return;
+        if (result === false) return;
         if (result !== true && result != null) {
           // Redirect
-          setIsNavigating(false);
           await navigate(result, { replace: true });
           return;
         }
@@ -227,12 +264,19 @@ export function createRouter(options: RouterOptions): Router {
         scrollManager.save(prevRoute.path);
       }
 
-      // Update history
-      if (opts.replace) {
-        history.replace(targetPath, opts.state);
-      } else {
-        history.push(targetPath, opts.state);
+      // Update history. The listener ignores this write: route state is
+      // set below, and history listeners are for back/forward moves.
+      ownHistoryWrite = true;
+      try {
+        if (opts.replace) {
+          history.replace(targetPath, opts.state);
+        } else {
+          history.push(targetPath, opts.state);
+        }
+      } finally {
+        ownHistoryWrite = false;
       }
+      currentIndex = history.location.index;
 
       // Update reactive state
       resolveAndSet(pathname, search, hashPart);
@@ -255,7 +299,7 @@ export function createRouter(options: RouterOptions): Router {
         }
       }
     } finally {
-      setIsNavigating(false);
+      if (id === navigationId) setIsNavigating(false);
     }
   }
 
@@ -278,7 +322,13 @@ export function createRouter(options: RouterOptions): Router {
     const searchString = serializeSearchParams(newParams, schema);
     const newPath = current.path + searchString + (current.hash ? '#' + current.hash : '');
 
-    history.replace(newPath);
+    // A search-param update isn't a navigation: no guards, no listener pass.
+    ownHistoryWrite = true;
+    try {
+      history.replace(newPath);
+    } finally {
+      ownHistoryWrite = false;
+    }
 
     setCurrentRoute({
       ...current,
@@ -328,9 +378,7 @@ function resolveTarget(to: NavigateTarget, current: MatchedRoute): string {
 
   // Substitute params
   if (to.params) {
-    for (const [key, value] of Object.entries(to.params)) {
-      path = path.replace(`:${key}`, encodeURIComponent(String(value)));
-    }
+    path = fillParams(path, to.params);
   }
 
   // Append search

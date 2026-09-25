@@ -229,6 +229,25 @@ describe('Link unsafe-scheme warning', () => {
     flushSync();
   }
 
+  it('preloads the lazy modules of the target route on hover', () => {
+    const lazyUser = vi.fn(async () => ({ default: () => document.createElement('p') }));
+    router.dispose();
+    router = createRouter({
+      routes: [
+        { path: '/', component: () => document.createElement('div') },
+        { path: '/users/:id', lazy: lazyUser },
+      ],
+      history: 'memory',
+    });
+    dispose = render(() => {
+      provideRouter(router);
+      return Link({ to: { path: '/users/:id', params: { id: 7 } }, preload: 'hover' });
+    }, container);
+    expect(lazyUser).not.toHaveBeenCalled();
+    container.querySelector('a')!.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(lazyUser).toHaveBeenCalledTimes(1);
+  });
+
   it('does not warn for http(s), mailto, relative paths', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     renderLink('https://example.com');

@@ -7,6 +7,7 @@ import {
   TEXT_NODE,
   COMMENT_NODE,
   DOCUMENT_FRAGMENT_NODE,
+  isValidAttributeName,
   type SNode,
   type SElement,
   type SText,
@@ -62,6 +63,8 @@ function serializeElement(el: SElement): string {
   for (const [k, v] of el.getAttributes()) {
     // Drop any `on*` attributes that snuck in — server never emits handlers.
     if (/^on[A-Z]/.test(k) || /^on[a-z]+$/.test(k)) continue;
+    // Names are written unescaped; never emit one that could break out.
+    if (!isValidAttributeName(k)) continue;
     out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
   }
   out += '>';

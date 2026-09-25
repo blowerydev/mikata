@@ -111,6 +111,30 @@ function renderBranchTracked(fn: () => Node): Node {
 }
 
 /**
+ * Hydration-time placement for a control-flow anchor comment. The server
+ * serialized its own `<!--name-->` marker right after the helper's content;
+ * when that comment is next at the adoption cursor, claim it and swap our
+ * marker in so the DOM matches the server's structure. Otherwise insert the
+ * marker at the cursor (or append to the frame's parent).
+ *
+ * Every hydration path must end with the marker attached: helpers anchor all
+ * later updates on `marker.parentNode`, so a detached marker (e.g. from an
+ * empty list, which adopts no nodes) silently ignores every future update.
+ */
+function anchorHydratedMarker(marker: Comment): void {
+  const next = peekNext();
+  if (next && next.nodeType === 8 && (next as Comment).data === marker.data) {
+    adoptNext();
+    next.parentNode!.replaceChild(marker, next);
+    return;
+  }
+  const parent = next?.parentNode ?? currentFrameParent();
+  if (!parent) return;
+  if (next) parent.insertBefore(marker, next);
+  else parent.appendChild(marker);
+}
+
+/**
  * Conditional rendering. Renders `render` when `when` is truthy,
  * otherwise renders `fallback`.
  *
@@ -259,14 +283,13 @@ function showKeepAlive<T>(
         } finally {
           popFrame();
         }
-        const realParent = wrapper.parentNode;
-        if (realParent) {
-          if (wrapper.nextSibling) realParent.insertBefore(marker, wrapper.nextSibling);
-          else realParent.appendChild(marker);
-        }
+        anchorHydratedMarker(marker);
         return;
       }
-      // Wrapper missing — fall through to the fresh-build path below.
+      // Wrapper missing (falsy value with no fallback, so the server only
+      // emitted the marker): anchor it, then fall through to the
+      // fresh-build path so later truthy values have a parent to render into.
+      anchorHydratedMarker(marker);
     }
 
     const parent = marker.parentNode;
@@ -489,29 +512,27 @@ export function each<T>(
     if (hydrating && !hydrated) {
       hydrated = true;
       if (items.length === 0) {
-        // Fallback handling on an empty hydrated list falls through to
-        // the regular build path below. The marker has no parent yet;
-        // we'll get one the first time the fallback appears.
+        // Adopt the server-rendered fallback (if any) in place.
+        if (fallback) {
+          let fallbackNode: Node;
+          const scope = createLazyScope(() => {
+            fallbackNode = renderBranch(fallback!);
+          });
+          fallbackEntry = { node: fallbackNode!, scope };
+        }
       } else {
+        // The adopted items are already in the real parent via
+        // cloneNode → adoptNext.
         const fresh: ItemEntry[] = new Array(items.length);
         for (let i = 0; i < items.length; i++) {
           fresh[i] = createEntry(items[i], i);
         }
         entries = fresh;
-        // Place marker after the last adopted item so future reactive
-        // updates anchor against it. The adopted items are already in
-        // the real parent via cloneNode → adoptNext.
-        const hydrateParent = fresh[0].node.parentNode;
-        if (hydrateParent) {
-          const last = fresh[fresh.length - 1].node;
-          if (last.nextSibling) {
-            hydrateParent.insertBefore(marker, last.nextSibling);
-          } else {
-            hydrateParent.appendChild(marker);
-          }
-        }
-        return;
       }
+      // The cursor now sits just past the adopted rows / fallback, where
+      // the server put its `<!--each-->` marker.
+      anchorHydratedMarker(marker);
+      return;
     }
 
     const parent = marker.parentNode;
@@ -767,7 +788,12 @@ export function switchMatch<T extends string | number>(
       currentScope = null;
     }
 
-    const renderFn = (cases as any)[val] ?? cases.default;
+    // Own properties only: a value like "toString" or "constructor" must
+    // fall back to `default`, not pick up an Object.prototype method.
+    const renderFn =
+      (Object.prototype.hasOwnProperty.call(cases, val)
+        ? (cases as Record<PropertyKey, (() => Node) | undefined>)[val]
+        : undefined) ?? cases.default;
     let newNode: Node;
 
     if (renderFn) {

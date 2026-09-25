@@ -10,6 +10,8 @@ import {
   _createComponent,
   hydrate,
   show,
+  each,
+  _insert,
   ErrorBoundary,
   Suspense,
   SUSPENSE_CONTEXT_KEY,
@@ -222,5 +224,104 @@ describe('dom shim', () => {
     } finally {
       shim.restore();
     }
+  });
+});
+
+describe('hydrating control flow that adopted no rows', () => {
+  function listBuilder(withFallback: boolean) {
+    let setItems!: (next: string[]) => void;
+    const build = () => {
+      const [items, set] = signal<string[]>([]);
+      setItems = set;
+      const root = _template('<ul></ul>').cloneNode(true) as HTMLElement;
+      _insert(root, () =>
+        each(
+          items,
+          (item) => {
+            const li = _template('<li> </li>').cloneNode(true) as HTMLElement;
+            (li.firstChild as Text).data = item;
+            return li;
+          },
+          withFallback
+            ? () => _template('<p>empty</p>').cloneNode(true) as HTMLElement
+            : undefined,
+        ),
+      );
+      return root;
+    };
+    return { build, setItems: (next: string[]) => setItems(next) };
+  }
+
+  it('renders items added after hydrating an empty each()', async () => {
+    const { build, setItems } = listBuilder(false);
+    const { html } = await renderToString(build);
+    const container = mountSsr(html);
+    const dispose = hydrate(build, container);
+    setItems(['a', 'b']);
+    flushSync();
+    expect(container.innerHTML).toBe('<ul><li>a</li><li>b</li><!--each--></ul>');
+    dispose();
+  });
+
+  it('swaps the adopted fallback out when items arrive', async () => {
+    const { build, setItems } = listBuilder(true);
+    const { html } = await renderToString(build);
+    expect(html).toBe('<ul><p>empty</p><!--each--></ul>');
+    const container = mountSsr(html);
+    const fallback = container.querySelector('p');
+    const dispose = hydrate(build, container);
+    // Adopted in place, not rebuilt.
+    expect(container.querySelector('p')).toBe(fallback);
+    setItems(['a']);
+    flushSync();
+    expect(container.innerHTML).toBe('<ul><li>a</li><!--each--></ul>');
+    setItems([]);
+    flushSync();
+    expect(container.innerHTML).toBe('<ul><p>empty</p><!--each--></ul>');
+    dispose();
+  });
+
+  it('keeps a single marker when hydrating a non-empty each()', async () => {
+    const build = () => {
+      const root = _template('<ul></ul>').cloneNode(true) as HTMLElement;
+      _insert(root, () =>
+        each(
+          () => ['a'],
+          (item) => {
+            const li = _template('<li> </li>').cloneNode(true) as HTMLElement;
+            (li.firstChild as Text).data = item;
+            return li;
+          },
+        ),
+      );
+      return root;
+    };
+    const { html } = await renderToString(build);
+    const container = mountSsr(html);
+    const dispose = hydrate(build, container);
+    expect(container.innerHTML).toBe(html);
+    dispose();
+  });
+
+  it('renders a keepAlive show() that hydrated falsy with no fallback', async () => {
+    let setOpen!: (v: boolean) => void;
+    const build = () => {
+      const [open, set] = signal(false);
+      setOpen = set;
+      const root = _template('<div></div>').cloneNode(true) as HTMLElement;
+      _insert(root, () =>
+        show(open, () => _template('<b>on</b>').cloneNode(true) as HTMLElement, undefined, {
+          keepAlive: true,
+        }),
+      );
+      return root;
+    };
+    const { html } = await renderToString(build);
+    const container = mountSsr(html);
+    const dispose = hydrate(build, container);
+    setOpen(true);
+    flushSync();
+    expect(container.querySelector('b')?.textContent).toBe('on');
+    dispose();
   });
 });

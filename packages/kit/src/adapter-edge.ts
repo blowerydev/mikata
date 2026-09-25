@@ -211,7 +211,9 @@ export function createFetchHandler(
       }
 
       const withHead = spliceHead(template, headTags, headMarker);
-      const full = withHead.replace(outletMarker, html + stateScript);
+      // Function replacer: a string replacement would expand `$&`, `$'`
+      // and `$`` found in rendered user content.
+      const full = withHead.replace(outletMarker, () => html + stateScript);
       const h = buildHeaders({ headers, setCookies });
       h.set('Content-Type', 'text/html; charset=utf-8');
       return new Response(full, { status, headers: h });

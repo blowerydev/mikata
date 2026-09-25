@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { _template, _insert, _createComponent, ErrorBoundary } from '@mikata/runtime';
 import { routeOutlet } from '@mikata/router';
 import { renderRoute } from '../src/server';
@@ -569,6 +569,46 @@ describe('renderRoute', () => {
         error: { message: 'bad form', name: 'Error' },
       });
       expect(stateScript).toContain('"message":"bad form"');
+    });
+
+    it('hides unexposed loader and action error details in production', async () => {
+      const Page = staticNode('<p>p</p>', '');
+      const routes = [
+        {
+          path: '/c',
+          lazy: async () => ({
+            default: () => _createComponent(Page, {}),
+            load: async () => {
+              throw new Error('db password=hunter2');
+            },
+            action: async () => {
+              throw Object.assign(new Error('Email already taken'), { expose: true });
+            },
+          }),
+        },
+      ];
+      const prevEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { actionData, loaderData, stateScript } = await renderRoute(routes, {
+          url: '/c',
+          ...postWithCsrf('/c'),
+        });
+        expect(loaderData['/c']).toEqual({
+          error: { message: 'Internal Server Error', name: 'Error' },
+        });
+        expect(stateScript).not.toContain('hunter2');
+        // Logged server-side instead.
+        expect(errorSpy.mock.calls.flat().some((a) => String(a).includes('hunter2'))).toBe(true);
+        // `expose: true` errors keep their user-facing message.
+        expect(actionData['/c']).toEqual({
+          error: { message: 'Email already taken', name: 'Error' },
+        });
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+        errorSpy.mockRestore();
+      }
     });
 
     it('surfaces action data to useActionData() in the rendered tree', async () => {

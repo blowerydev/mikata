@@ -10,7 +10,8 @@
  */
 export function spliceHead(template: string, headTags: string, marker: string): string {
   if (!headTags) return template;
-  if (template.includes(marker)) return template.replace(marker, headTags);
+  // Function replacer so `$` patterns in tag content are inserted verbatim.
+  if (template.includes(marker)) return template.replace(marker, () => headTags);
   const closeHead = template.indexOf('</head>');
   if (closeHead >= 0) {
     return template.slice(0, closeHead) + headTags + template.slice(closeHead);

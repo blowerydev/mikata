@@ -28,7 +28,9 @@ import { serializeNode, renderStateScript, escapeText } from './serialize';
 export interface RenderToStringOptions {
   /**
    * Name of the global the state payload is assigned to. Default
-   * `__MIKATA_STATE__`. Change if the consuming app already uses that name.
+   * `__MIKATA_STATE__`. Change if the consuming app already uses that name,
+   * and call `setHydrationGlobal()` from `@mikata/store` with the same name
+   * on the client so queries find the payload.
    */
   stateGlobal?: string;
   /**

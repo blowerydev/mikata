@@ -12,7 +12,13 @@
  * BroadcastChannel is missing.
  */
 
-import { signal, type ReadSignal, type WriteSignal } from '@mikata/reactivity';
+import {
+  signal,
+  untrack,
+  getCurrentScope,
+  type ReadSignal,
+  type WriteSignal,
+} from '@mikata/reactivity';
 import {
   localStorageAdapter,
   sessionStorageAdapter,
@@ -171,7 +177,9 @@ export function persistedSignal<T>(
     setRaw(next as T);
     if (applyingRemote) return;
     localWriteGeneration++;
-    const current = get();
+    // Untracked: a set() inside an effect must not subscribe that effect
+    // to the value it just wrote.
+    const current = untrack(get);
     const encoded = encode(current);
     const writeResult = adapter.setItem(key, encoded);
     if (writeResult && typeof (writeResult as Promise<unknown>).then === 'function') {
@@ -200,6 +208,10 @@ export function persistedSignal<T>(
     }
     storageListener = null;
   }
+
+  // Created inside a component or scope: close the BroadcastChannel and
+  // storage listener with it. Module-level signals live for the page.
+  getCurrentScope()?.addCleanup(dispose);
 
   const result = {
     0: get,

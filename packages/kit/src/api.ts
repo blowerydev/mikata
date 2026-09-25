@@ -124,7 +124,9 @@ export async function dispatchApiRoute(
     if (decodeFailed) continue;
 
     const mod = await route.lazy();
-    const handler = mod[upper];
+    // HEAD falls back to GET (RFC 9110): same headers, body dropped below.
+    const headViaGet = upper === 'HEAD' && !mod.HEAD && !!mod.GET;
+    const handler = headViaGet ? mod.GET : mod[upper];
     if (!handler) {
       const allow = listVerbs(mod);
       const headers: Record<string, string> = {};
@@ -141,7 +143,14 @@ export async function dispatchApiRoute(
     // Let handler errors surface as 500s — the adapter's try/catch wraps
     // us and will log + send a terse 500 body. That matches how loader
     // and action throws behave for page routes.
-    const response = await handler({ request, params, url, cookies });
+    const handlerResponse = await handler({ request, params, url, cookies });
+    const response = headViaGet
+      ? new Response(null, {
+          status: handlerResponse.status,
+          statusText: handlerResponse.statusText,
+          headers: handlerResponse.headers,
+        })
+      : handlerResponse;
 
     const queued = cookies.outgoing();
     if (queued.length === 0) return response;

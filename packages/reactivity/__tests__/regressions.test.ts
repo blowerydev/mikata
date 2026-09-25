@@ -369,3 +369,73 @@ describe('signal brand and subscribe()', () => {
     expect(elapsed).toBeLessThan(500);
   });
 });
+
+describe('computed error propagation', () => {
+  it('keeps rethrowing through a downstream computed while the source errors', () => {
+    const [n, setN] = signal(1);
+    const upstream = computed(() => {
+      if (n() > 1) throw new Error('bad');
+      return n();
+    });
+    const downstream = computed(() => upstream() * 10);
+    expect(downstream()).toBe(10);
+
+    setN(2);
+    expect(() => downstream()).toThrow('bad');
+    // Second read must not fall back to the pre-error value.
+    expect(() => downstream()).toThrow('bad');
+  });
+
+  it('recovers when the source returns to its pre-error value', () => {
+    const [n, setN] = signal(1);
+    const upstream = computed(() => {
+      if (n() > 1) throw new Error('bad');
+      return 'ok';
+    });
+    const downstream = computed(() => upstream() + '!');
+    expect(downstream()).toBe('ok!');
+    setN(2);
+    expect(() => downstream()).toThrow('bad');
+    setN(0);
+    expect(downstream()).toBe('ok!');
+  });
+});
+
+describe('createSelector ownership', () => {
+  it('stops watching the source once its owning scope is disposed', async () => {
+    const { createSelector } = await import('../src/selector');
+    const [selected, setSelected] = signal(1);
+    let sourceReads = 0;
+    const scope = createScope(() => {
+      createSelector(() => {
+        sourceReads++;
+        return selected();
+      });
+    });
+    expect(sourceReads).toBe(1);
+    scope.dispose();
+    setSelected(2);
+    flushSync();
+    expect(sourceReads).toBe(1);
+  });
+
+  it('flips selection before user effects queued in the same flush run', async () => {
+    const { createSelector } = await import('../src/selector');
+    const [selected, setSelected] = signal(1);
+    let dom = 'none';
+    const seen: string[] = [];
+    // Subscribes to `selected` ahead of the selector watcher, so it is
+    // queued first; it must still observe the updated DOM.
+    effect(() => {
+      selected();
+      seen.push(dom);
+    });
+    const isSelected = createSelector(selected);
+    renderEffect(() => {
+      dom = isSelected(2) ? 'row 2 selected' : 'none';
+    });
+    setSelected(2);
+    flushSync();
+    expect(seen).toEqual(['none', 'row 2 selected']);
+  });
+});

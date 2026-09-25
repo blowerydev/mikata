@@ -246,3 +246,95 @@ describe('createRouter()', () => {
     expect(router.route().meta).toEqual({ layout: 'main', title: 'Settings' });
   });
 });
+
+describe('navigation ordering and back/forward guards', () => {
+  const page = () => document.createElement('div');
+
+  it('lets the most recent navigation win when an earlier guard resolves late', async () => {
+    let releaseSlow!: () => void;
+    const slow = new Promise<void>((resolve) => {
+      releaseSlow = resolve;
+    });
+    const router = createRouter({
+      routes: [
+        { path: '/', component: page },
+        { path: '/slow', component: page, guard: () => slow.then(() => true) },
+        { path: '/fast', component: page },
+      ],
+      history: 'memory',
+    });
+    const first = router.navigate('/slow');
+    await router.navigate('/fast');
+    expect(router.path()).toBe('/fast');
+    releaseSlow();
+    await first;
+    expect(router.path()).toBe('/fast');
+    expect(router.isNavigating()).toBe(false);
+    router.dispose();
+  });
+
+  it('runs guards on back() and reverts the move when one blocks', async () => {
+    let dirty = false;
+    const router = createRouter({
+      routes: [
+        { path: '/', component: page },
+        { path: '/edit', component: page },
+      ],
+      history: 'memory',
+      beforeNavigate: () => !dirty,
+    });
+    await router.navigate('/edit');
+    dirty = true;
+    router.back();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(router.path()).toBe('/edit');
+    // History moved back to /edit too, so a later back() still works.
+    dirty = false;
+    router.back();
+    await vi.waitFor(() => expect(router.path()).toBe('/'));
+    router.dispose();
+  });
+
+  it('applies back() immediately when there are no guards', async () => {
+    const router = createRouter({
+      routes: [
+        { path: '/', component: page },
+        { path: '/a', component: page },
+      ],
+      history: 'memory',
+    });
+    await router.navigate('/a');
+    router.back();
+    expect(router.path()).toBe('/');
+    router.dispose();
+  });
+
+  it('substitutes params by whole segment name', async () => {
+    const router = createRouter({
+      routes: [{ path: '/', component: page }, { path: '/a/:idx/:id', component: page }],
+      history: 'memory',
+    });
+    await router.navigate({ path: '/a/:idx/:id', params: { id: '5', idx: '9' } });
+    expect(router.path()).toBe('/a/9/5');
+    router.dispose();
+  });
+});
+
+describe('browser history base', () => {
+  it('only strips the base on a path-segment boundary', async () => {
+    const { createBrowserHistory } = await import('../src/history');
+    const original = window.location.pathname;
+    window.history.replaceState(null, '', '/application');
+    const history = createBrowserHistory('/app');
+    try {
+      expect(history.location.pathname).toBe('/application');
+      history.push('/users');
+      expect(history.location.pathname).toBe('/users');
+      expect(window.location.pathname).toBe('/app/users');
+    } finally {
+      history.dispose();
+      window.history.replaceState(null, '', original);
+    }
+  });
+});

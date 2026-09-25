@@ -43,6 +43,14 @@ export interface CsrfTokenOptions {
    * `false` so localhost dev works — set it to `true` in production.
    */
   cookie?: CookieOptions;
+  /**
+   * Key used to sign the token cookie. Every process that serves the app
+   * must share it: a POST that lands on a different instance (load
+   * balancer, serverless cold start, restart after deploy) is otherwise
+   * rejected with 403. Falls back to the `MIKATA_CSRF_SECRET` environment
+   * variable, then to a per-process random key (single-process dev only).
+   */
+  secret?: string;
 }
 
 /** Context payload `<Form>` reads to inject its hidden CSRF input. */

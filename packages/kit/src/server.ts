@@ -48,7 +48,7 @@ import {
 } from './action';
 import { createCollectMetaRegistry, provideMetaRegistry } from './head';
 import { createCookies } from './cookies';
-import { provideCsrfToken, CSRF_GLOBAL } from './csrf';
+import { provideCsrfToken, CSRF_GLOBAL, type CsrfTokenOptions } from './csrf';
 import { ensureCsrfToken, verifyCsrfFromRequest } from './csrf-server';
 
 // Canonical `NotFoundModuleLoader` (and `RouteManifestModule`) live on
@@ -106,6 +106,11 @@ export interface RenderRouteOptions extends Omit<RouterOptions, 'routes' | 'hist
    * the browser anyway.
    */
   verifyHydration?: boolean;
+  /**
+   * CSRF cookie settings, including the signing `secret` every server
+   * instance must share. See {@link CsrfTokenOptions}.
+   */
+  csrf?: CsrfTokenOptions;
 }
 
 export interface RenderRouteResult extends RenderToStringResult {
@@ -201,7 +206,7 @@ export async function renderRoute(
       routes,
       preloadUrl,
     );
-    const { url, request, cookieHeader, notFound: notFoundLoader, ...routerRest } = options;
+    const { url, request, cookieHeader, notFound: notFoundLoader, csrf, ...routerRest } = options;
     // One cookies handle per render: the action (if any) runs first and
     // can queue Set-Cookies (e.g. session commit); loaders run against
     // the same handle so they read the request snapshot — not what the
@@ -213,7 +218,7 @@ export async function renderRoute(
     // something to verify against; on a POST we need `ensureCsrfToken`
     // to have returned the existing token so the next render after a
     // redirect still embeds the same value.
-    const csrfToken = ensureCsrfToken(cookies);
+    const csrfToken = ensureCsrfToken(cookies, csrf);
 
     // Resolve the 404 module eagerly so the render closure can return
     // final HTML for an unmatched URL — the renderToString pass can't
@@ -264,7 +269,7 @@ export async function renderRoute(
       // is either a stale tab or a cross-site attempt. No redirect, no
       // rendered fallback: the browser surfaces the bare 403 and the
       // user retries on a fresh page load.
-      const csrfOk = await verifyCsrfFromRequest(request!, cookies);
+      const csrfOk = await verifyCsrfFromRequest(request!, cookies, csrf);
       if (!csrfOk) {
         matcher.dispose();
         return {
@@ -307,10 +312,7 @@ export async function renderRoute(
           }
         } catch (err) {
           actionData[leaf.route.fullPath] = {
-            error:
-              err instanceof Error
-                ? { message: err.message, name: err.name }
-                : { message: String(err), name: 'Error' },
+            error: toClientError(err, 'action', leaf.route.fullPath),
           };
           if (status === 200) status = 500;
         }
@@ -354,10 +356,7 @@ export async function renderRoute(
         } catch (err) {
           anyLoaderErrored = true;
           loaderData[match.route.fullPath] = {
-            error:
-              err instanceof Error
-                ? { message: err.message, name: err.name }
-                : { message: String(err), name: 'Error' },
+            error: toClientError(err, 'loader', match.route.fullPath),
           };
         }
       }),
@@ -421,6 +420,34 @@ export async function renderRoute(
   } finally {
     shim.restore();
   }
+}
+
+/**
+ * Shape a thrown loader/action error for the page payload, which ships to
+ * the browser. Outside production the real message is kept for debugging.
+ * In production only errors marked `expose: true` (the http-errors
+ * convention, e.g. a validation message meant for the user) keep their
+ * message; anything else — database errors, stack-adjacent details — is
+ * replaced with a generic message and logged server-side instead.
+ */
+function toClientError(
+  err: unknown,
+  kind: 'loader' | 'action',
+  routePath: string,
+): { message: string; name: string } {
+  const exposed =
+    typeof err === 'object' && err !== null && (err as { expose?: unknown }).expose === true;
+  const production =
+    typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
+  if (!exposed) {
+    console.error(`[mikata/kit] ${kind} for ${routePath} failed:`, err);
+  }
+  if (production && !exposed) {
+    return { message: 'Internal Server Error', name: 'Error' };
+  }
+  return err instanceof Error
+    ? { message: err.message, name: err.name }
+    : { message: String(err), name: 'Error' };
 }
 
 // Fallback for the rare case of a non-redirect Response: try JSON

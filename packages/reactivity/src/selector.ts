@@ -34,6 +34,7 @@ import {
   NO_NODES,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
+import { getCurrentScope, type Scope } from './scope';
 
 const noop = (): void => {};
 
@@ -74,13 +75,21 @@ export function createSelector<T, U = T>(
     return false;
   };
 
-  const watcher: ReactiveNode = {
+  const owner = getCurrentScope();
+  let disposed = false;
+  const watcher: ReactiveNode & { _owner: Scope | null } = {
     _sources: [],
     _sourceSlots: [],
     _sourceMarks: [],
     _subscribers: [],
     _version: 0,
     _dirty: false,
+    // Selection flips drive DOM bindings (row classes, aria-selected), so
+    // run in the render lane: user effects queued in the same flush then
+    // observe the updated DOM, same as a plain renderEffect would give them.
+    _priority: 'render',
+    // Errors thrown by `source` route to the creating scope's handler.
+    _owner: owner,
     _run() {
       const trackEpoch = beginDependencyTracking();
       pushSubscriber(watcher, trackEpoch);
@@ -114,7 +123,12 @@ export function createSelector<T, U = T>(
       scheduleDirty(watcher);
     },
     _dispose() {
+      if (disposed) return;
+      disposed = true;
+      watcher._run = undefined;
+      watcher._dirty = false;
       cleanupSources(watcher);
+      buckets.clear();
     },
   };
 
@@ -127,6 +141,10 @@ export function createSelector<T, U = T>(
     popSubscriber();
     cleanupStaleSources(watcher, initialTrackEpoch);
   }
+
+  // Owned like an effect: without this the watcher stays subscribed to
+  // `source` after the component that created the selector unmounts.
+  owner?.addChild(watcher);
 
   // Buckets whose subscribers were all disposed are swept whenever the map
   // doubles, so rotating through keys (paged tables, virtual lists) keeps

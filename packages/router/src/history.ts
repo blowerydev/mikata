@@ -14,19 +14,36 @@ function createKey(): string {
   return String(++keyCounter);
 }
 
+/**
+ * Strip `base` from a pathname. Matches on a segment boundary so base
+ * `/app` doesn't claim `/application`.
+ */
+function stripBase(base: string, pathname: string): string {
+  if (!base) return pathname;
+  if (pathname === base) return '/';
+  if (pathname.startsWith(base + '/')) return pathname.slice(base.length);
+  return pathname;
+}
+
 function parseLocation(base: string): HistoryLocation {
   const { pathname, search, hash } = window.location;
   return {
-    pathname: base && pathname.startsWith(base) ? pathname.slice(base.length) || '/' : pathname,
+    pathname: stripBase(base, pathname),
     search,
     hash,
     state: window.history.state?._mikata_state ?? null,
     key: window.history.state?._mikata_key ?? createKey(),
+    index: readIndex(),
   };
 }
 
-function wrapState(state: unknown, key: string): Record<string, unknown> {
-  return { _mikata_state: state ?? null, _mikata_key: key };
+function readIndex(): number {
+  const index = window.history.state?._mikata_idx;
+  return typeof index === 'number' ? index : 0;
+}
+
+function wrapState(state: unknown, key: string, index: number): Record<string, unknown> {
+  return { _mikata_state: state ?? null, _mikata_key: key, _mikata_idx: index };
 }
 
 // ---------------------------------------------------------------------------
@@ -40,7 +57,7 @@ export function createBrowserHistory(base = ''): HistoryAdapter {
   // Ensure initial state has a key
   if (!window.history.state?._mikata_key) {
     window.history.replaceState(
-      wrapState(currentLocation.state, currentLocation.key),
+      wrapState(currentLocation.state, currentLocation.key, currentLocation.index ?? 0),
       ''
     );
   }
@@ -59,34 +76,34 @@ export function createBrowserHistory(base = ''): HistoryAdapter {
 
     push(path: string, state?: unknown) {
       const key = createKey();
+      const index = (currentLocation.index ?? 0) + 1;
       const fullPath = base + path;
-      window.history.pushState(wrapState(state, key), '', fullPath);
+      window.history.pushState(wrapState(state, key, index), '', fullPath);
+      const url = new URL(fullPath, window.location.origin);
       currentLocation = {
-        pathname: path,
-        search: '',
-        hash: '',
+        pathname: stripBase(base, url.pathname),
+        search: url.search,
+        hash: url.hash,
         state: state ?? null,
         key,
+        index,
       };
-      // Parse search and hash from path
-      const url = new URL(fullPath, window.location.origin);
-      currentLocation.pathname = base ? url.pathname.slice(base.length) || '/' : url.pathname;
-      currentLocation.search = url.search;
-      currentLocation.hash = url.hash;
       for (const fn of listeners) fn(currentLocation);
     },
 
     replace(path: string, state?: unknown) {
       const key = currentLocation.key;
+      const index = currentLocation.index ?? 0;
       const fullPath = base + path;
-      window.history.replaceState(wrapState(state, key), '', fullPath);
+      window.history.replaceState(wrapState(state, key, index), '', fullPath);
       const url = new URL(fullPath, window.location.origin);
       currentLocation = {
-        pathname: base ? url.pathname.slice(base.length) || '/' : url.pathname,
+        pathname: stripBase(base, url.pathname),
         search: url.search,
         hash: url.hash,
         state: state ?? null,
         key,
+        index,
       };
       for (const fn of listeners) fn(currentLocation);
     },
@@ -124,6 +141,7 @@ export function createHashHistory(): HistoryAdapter {
       hash: fragment ? `#${fragment}` : '',
       state: window.history.state?._mikata_state ?? null,
       key: window.history.state?._mikata_key ?? createKey(),
+      index: readIndex(),
     };
   }
 
@@ -143,7 +161,8 @@ export function createHashHistory(): HistoryAdapter {
 
     push(path: string, state?: unknown) {
       const key = createKey();
-      window.history.pushState(wrapState(state, key), '', `#${path}`);
+      const index = (currentLocation.index ?? 0) + 1;
+      window.history.pushState(wrapState(state, key, index), '', `#${path}`);
       currentLocation = getLocation();
       currentLocation.key = key;
       currentLocation.state = state ?? null;
@@ -152,7 +171,8 @@ export function createHashHistory(): HistoryAdapter {
 
     replace(path: string, state?: unknown) {
       const key = currentLocation.key;
-      window.history.replaceState(wrapState(state, key), '', `#${path}`);
+      const index = currentLocation.index ?? 0;
+      window.history.replaceState(wrapState(state, key, index), '', `#${path}`);
       currentLocation = getLocation();
       currentLocation.key = key;
       currentLocation.state = state ?? null;
@@ -186,7 +206,7 @@ export function createMemoryHistory(initialPath = '/'): HistoryAdapter {
     location: HistoryLocation;
   }
 
-  function makeLocation(path: string, state?: unknown): HistoryLocation {
+  function makeLocation(path: string, state: unknown, at: number): HistoryLocation {
     const [pathAndSearch, hash] = path.split('#');
     const [pathname, search] = (pathAndSearch || '/').split('?');
     return {
@@ -195,10 +215,11 @@ export function createMemoryHistory(initialPath = '/'): HistoryAdapter {
       hash: hash ? `#${hash}` : '',
       state: state ?? null,
       key: createKey(),
+      index: at,
     };
   }
 
-  const entries: Entry[] = [{ location: makeLocation(initialPath) }];
+  const entries: Entry[] = [{ location: makeLocation(initialPath, undefined, 0) }];
   let index = 0;
 
   return {
@@ -209,14 +230,14 @@ export function createMemoryHistory(initialPath = '/'): HistoryAdapter {
     push(path: string, state?: unknown) {
       // Remove forward entries
       entries.splice(index + 1);
-      const location = makeLocation(path, state);
+      const location = makeLocation(path, state, index + 1);
       entries.push({ location });
       index = entries.length - 1;
       for (const fn of listeners) fn(location);
     },
 
     replace(path: string, state?: unknown) {
-      const location = makeLocation(path, state);
+      const location = makeLocation(path, state, index);
       location.key = entries[index].location.key;
       entries[index] = { location };
       for (const fn of listeners) fn(location);

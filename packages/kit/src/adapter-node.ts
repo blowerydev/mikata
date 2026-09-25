@@ -29,6 +29,7 @@
  */
 
 import { promises as fs, createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import * as path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { spliceHead } from './splice-head';
@@ -200,7 +201,26 @@ export function createRequestHandler(
     // almost certainly a misrouted mutation that belongs in the render
     // path (where the 405 will come from the route not matching).
     if ((method === 'GET' || method === 'HEAD') && ASSET_EXT_RE.test(pathname)) {
-      const served = await tryServeStatic(clientDir, pathname, res);
+      let served: boolean;
+      try {
+        served = await tryServeStatic(clientDir, pathname, res, method === 'HEAD');
+      } catch (err) {
+        // Must not escape: `http.createServer` ignores the handler's
+        // promise, so a rejection here is an unhandled rejection that
+        // takes the process down. A client abort mid-download is routine
+        // and not worth logging.
+        if ((err as { code?: string }).code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+          console.error('[mikata/kit adapter] static file failed:', err);
+        }
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('Internal Server Error');
+        } else {
+          res.destroy();
+        }
+        return;
+      }
       if (served) return;
       // Fall through to SSR for e.g. `/users/foo.bar` if it happens to
       // look like an asset path but the file doesn't exist.
@@ -316,7 +336,9 @@ export function createRequestHandler(
 
       const template = await readTemplate();
       const withHead = spliceHead(template, headTags, headMarker);
-      const full = withHead.replace(outletMarker, html + stateScript);
+      // Function replacer: a string replacement would expand `$&`, `$'`
+      // and `$`` found in rendered user content.
+      const full = withHead.replace(outletMarker, () => html + stateScript);
 
       res.statusCode = status;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -491,6 +513,7 @@ async function tryServeStatic(
   clientDir: string,
   pathname: string,
   res: ServerResponse,
+  headOnly = false,
 ): Promise<boolean> {
   // Drop query string (some user agents include ?t= cache-busters on
   // module imports) and decode before joining. Malformed
@@ -536,11 +559,13 @@ async function tryServeStatic(
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   }
 
-  await new Promise<void>((resolve, reject) => {
-    const stream = createReadStream(abs);
-    stream.on('error', reject);
-    stream.on('end', () => resolve());
-    stream.pipe(res);
-  });
+  if (headOnly) {
+    res.end();
+    return true;
+  }
+  // `pipeline` (unlike `pipe`) destroys the file stream when the client
+  // disconnects, so aborted downloads don't leak file descriptors, and it
+  // rejects on read errors so the caller can answer instead of hanging.
+  await pipeline(createReadStream(abs), res);
   return true;
 }

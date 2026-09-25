@@ -237,6 +237,18 @@ class SStyle {
   }
 }
 
+const INVALID_ATTRIBUTE_NAME = /[\s"'<>\/=\u0000]/;
+
+export function isValidAttributeName(name: string): boolean {
+  return name.length > 0 && !INVALID_ATTRIBUTE_NAME.test(name);
+}
+
+function invalidCharacterError(message: string): Error {
+  return typeof DOMException === 'function'
+    ? new DOMException(message, 'InvalidCharacterError')
+    : Object.assign(new Error(message), { name: 'InvalidCharacterError' });
+}
+
 export class SElement extends SNode {
   nodeType = ELEMENT_NODE as typeof ELEMENT_NODE;
   tagName: string; // uppercase, matches DOM
@@ -259,6 +271,12 @@ export class SElement extends SNode {
   // ---- attributes ----
 
   setAttribute(name: string, value: string): void {
+    // Browsers reject these names with InvalidCharacterError; the
+    // serializer writes names verbatim, so accepting one here would let
+    // attacker-influenced prop keys inject markup into SSR output.
+    if (!isValidAttributeName(name)) {
+      throw invalidCharacterError(`'${name}' is not a valid attribute name.`);
+    }
     this._attrs.set(name, String(value));
   }
 

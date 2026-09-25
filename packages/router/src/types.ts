@@ -299,4 +299,10 @@ export interface HistoryLocation {
   hash: string;
   state: unknown;
   key: string;
+  /**
+   * Position in the session history stack. Lets the router undo a
+   * back/forward move that a guard blocks (`go(previous - index)`).
+   * Custom adapters may omit it; blocked pops then can't be reverted.
+   */
+  index?: number;
 }

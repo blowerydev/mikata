@@ -138,3 +138,19 @@ describe('dom-shim: template parsing + cloneNode', () => {
     }
   });
 });
+
+describe('dom-shim: attribute names', () => {
+  it('rejects names the browser would reject, like the real DOM', () => {
+    const shim = installShim();
+    try {
+      const el = shim.document.createElement('div');
+      expect(() => el.setAttribute('x onmouseover=alert(1) y', '1')).toThrow(/not a valid attribute name/);
+      expect(() => el.setAttribute('a"b', '1')).toThrow();
+      el.setAttribute('data-ok', '1');
+      el.setAttribute('xlink:href', '#a');
+      expect(serializeNode(el as never)).toBe('<div data-ok="1" xlink:href="#a"></div>');
+    } finally {
+      shim.restore();
+    }
+  });
+});

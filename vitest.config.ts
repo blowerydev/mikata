@@ -1,6 +1,30 @@
 import { defineConfig } from 'vitest/config';
+import { existsSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// Resolve `@mikata/*` imports to package sources, not `dist/`. Without this,
+// cross-package imports load whatever was last built (possibly from another
+// branch), so a green run would not reflect the code under test. Published
+// build shape is covered separately by integration/src/build-artifacts.test.ts.
+const packagesDir = resolve(__dirname, 'packages');
+const sourceAliases = readdirSync(packagesDir)
+  .filter((name) => existsSync(resolve(packagesDir, name, 'src/index.ts')))
+  .flatMap((name) => [
+    {
+      // Subpath exports (`@mikata/kit/server`) map to `src/<subpath>.ts`.
+      find: new RegExp(`^@mikata/${name}/([a-z-]+)$`),
+      replacement: resolve(packagesDir, name, 'src/$1.ts'),
+    },
+    {
+      find: new RegExp(`^@mikata/${name}$`),
+      replacement: resolve(packagesDir, name, 'src/index.ts'),
+    },
+  ]);
 
 export default defineConfig({
+  resolve: {
+    alias: sourceAliases,
+  },
   test: {
     globals: true,
     environment: 'jsdom',

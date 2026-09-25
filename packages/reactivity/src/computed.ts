@@ -70,11 +70,14 @@ class ComputedNode<T> implements ReactiveNode {
     this._hasPropertyDeps = false;
     pushSubscriber(this, trackEpoch);
     if (__DEV__) setInsideComputed(true);
+    // Leaving the error state is a change even when the value matches the
+    // one cached before the error: readers saw a throw in between.
+    const recovering = this._hasError;
     try {
       const newValue = this._fn();
       this._hasError = false;
       this._error = undefined;
-      if (!this._initialized || !Object.is(this._value, newValue)) {
+      if (!this._initialized || recovering || !Object.is(this._value, newValue)) {
         this._value = newValue;
         this._version++;
         this._initialized = true;
@@ -86,6 +89,10 @@ class ComputedNode<T> implements ReactiveNode {
       this._hasError = true;
       this._error = e;
       this._initialized = true;
+      // Throwing is an observable change: bump the version so downstream
+      // computeds and effects re-read (and rethrow) instead of treating
+      // their cached value as current.
+      this._version++;
       throw e;
     } finally {
       if (__DEV__) setInsideComputed(false);
@@ -107,11 +114,22 @@ class ComputedNode<T> implements ReactiveNode {
    * property deps aren't versioned, so their presence forces a re-run.
    */
   _update(): boolean {
-    if (!this._initialized || this._hasPropertyDeps) return this._recompute();
+    // A cached error is retried whenever we're dirty: a source may have
+    // recovered to the same version-less state it had before throwing.
+    if (!this._initialized || this._hasPropertyDeps || this._hasError) {
+      return this._recompute();
+    }
     const sources = this._sources;
     const versions = this._sourceVersions;
     for (let i = 0; i < sources.length; i++) {
-      sources[i]!._revalidate?.();
+      try {
+        sources[i]!._revalidate?.();
+      } catch {
+        // An upstream computed threw. Re-run `fn` so the error is read
+        // through our own getter and cached here; returning early would
+        // leave this node serving its pre-error value on the next read.
+        return this._recompute();
+      }
     }
     if (sources.length !== versions.length) return this._recompute();
     for (let i = 0; i < sources.length; i++) {

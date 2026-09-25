@@ -358,6 +358,57 @@ describe('<Form>', () => {
       container.remove();
     });
 
+    it('leaves the SPA for a cross-origin redirect instead of pushing it into history', async () => {
+      fetchMock.mockResolvedValue(
+        mockJsonResponse({ redirect: { url: 'https://accounts.example.com/oauth', status: 303 } }),
+      );
+      // jsdom can't navigate; it reports the attempt on the console, which
+      // is the observable proof that `location.assign` ran.
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const handle = mountForm();
+      try {
+        const form = await waitForForm(handle.container);
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        await waitUntil(() =>
+          errorSpy.mock.calls.some((args) => String(args[0]).includes('navigation')),
+        );
+        expect(handle.router.route().path).toBe('/');
+      } finally {
+        errorSpy.mockRestore();
+        handle.dispose();
+      }
+    });
+
+    it('surfaces a non-OK response the server did not describe (e.g. CSRF 403)', async () => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ loaderData: {}, actionData: {} }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+      let read!: () => unknown;
+      const handle = mountForm({}, (useAction) => {
+        read = useAction<() => unknown>() as () => unknown;
+        return document.createComment('probe');
+      });
+      try {
+        const form = await waitForForm(handle.container);
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        const message = () => {
+          try {
+            read();
+            return '';
+          } catch (err) {
+            return (err as Error).message;
+          }
+        };
+        await waitUntil(() => message() !== '');
+        expect(message()).toBe('Form submission failed with status 403');
+      } finally {
+        handle.dispose();
+      }
+    });
+
     it('reports fetch failures via actionStore.setError for the leaf route', async () => {
       fetchMock.mockRejectedValue(new Error('offline'));
 

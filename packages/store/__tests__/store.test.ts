@@ -8,6 +8,9 @@ import {
   createSelector,
   invalidateTag,
   invalidateTags,
+  readHydratedData,
+  setHydrationGlobal,
+  stableStringify,
 } from '../src/index';
 import { _resetTagRegistry } from '../src/query';
 
@@ -148,6 +151,77 @@ describe('createQuery', () => {
     // Wait a bit to ensure no fetch
     await new Promise((r) => setTimeout(r, 50));
     expect(mockFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('createQuery staleTime and retries', () => {
+  it('reuses fresh data when a key becomes active again within staleTime', async () => {
+    const [id, setId] = signal('a');
+    const fn = vi.fn(async (key: string) => `data:${key}`);
+    const query = createQuery({ key: id, fn, retry: false, staleTime: 60_000 });
+    await vi.waitFor(() => expect(query.data()).toBe('data:a'));
+    setId('b');
+    await vi.waitFor(() => expect(query.data()).toBe('data:b'));
+    setId('a');
+    await vi.waitFor(() => expect(query.data()).toBe('data:a'));
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(query.isFetching()).toBe(false);
+  });
+
+  it('refetches a key that returns after staleTime has passed', async () => {
+    const [id, setId] = signal('a');
+    const fn = vi.fn(async (key: string) => `data:${key}`);
+    const query = createQuery({ key: id, fn, retry: false });
+    await vi.waitFor(() => expect(query.data()).toBe('data:a'));
+    setId('b');
+    await vi.waitFor(() => expect(query.data()).toBe('data:b'));
+    setId('a');
+    await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(3));
+  });
+
+  it('gives a manual refetch the full retry budget after an exhausted failure', async () => {
+    let calls = 0;
+    const query = createQuery({
+      key: () => 'flaky',
+      fn: async () => {
+        calls++;
+        throw new Error('down');
+      },
+      retry: 1,
+      retryDelay: 0,
+    });
+    await vi.waitFor(() => expect(query.status()).toBe('error'));
+    expect(calls).toBe(2);
+    await query.refetch();
+    expect(calls).toBe(4);
+  });
+});
+
+describe('readHydratedData', () => {
+  it('serves a key during hydration and drops it afterwards', async () => {
+    const key = stableStringify('user:9');
+    (globalThis as Record<string, unknown>).__MIKATA_STATE__ = { [key]: { name: 'Ada' } };
+    try {
+      expect(readHydratedData('user:9')).toEqual({ name: 'Ada' });
+      // Same synchronous pass: a second instance still sees it.
+      expect(readHydratedData('user:9')).toEqual({ name: 'Ada' });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(readHydratedData('user:9')).toBeUndefined();
+    } finally {
+      delete (globalThis as Record<string, unknown>).__MIKATA_STATE__;
+    }
+  });
+
+  it('reads a custom global set with setHydrationGlobal', () => {
+    const key = stableStringify('k');
+    (globalThis as Record<string, unknown>).__APP_STATE__ = { [key]: 1 };
+    setHydrationGlobal('__APP_STATE__');
+    try {
+      expect(readHydratedData('k')).toBe(1);
+    } finally {
+      setHydrationGlobal('__MIKATA_STATE__');
+      delete (globalThis as Record<string, unknown>).__APP_STATE__;
+    }
   });
 });
 

@@ -86,6 +86,24 @@ describe('createRequestHandler — SSR path', () => {
     expect(res.body).not.toContain('<!--ssr-outlet-->');
   });
 
+  it('inserts rendered output verbatim even when it contains $ replacement patterns', async () => {
+    const clientDir = await mkClientDir({
+      'index.html':
+        '<html><head><!--mikata-head--></head><body><!--ssr-outlet--><script src="/app.js"></script></body></html>',
+    });
+    const html = "<p>Only $' today, $& and $` too</p>";
+    const serverEntry: ServerEntry = {
+      render: () => ({ html, headTags: '<title>$$ off</title>' }),
+    };
+    const handler = createRequestHandler({ clientDir, serverEntry });
+    const res = makeRes();
+    await handler(makeReq('/'), res as never);
+    await waitFinish(res);
+    expect(res.body).toBe(
+      `<html><head><title>$$ off</title></head><body>${html}<script src="/app.js"></script></body></html>`,
+    );
+  });
+
   it('respects status and custom headers returned from render', async () => {
     const clientDir = await mkClientDir({
       'index.html': '<!--ssr-outlet-->',
@@ -380,6 +398,23 @@ describe('createRequestHandler — static files', () => {
     expect(res.statusCode).toBe(200);
     expect(res._headers['content-type']).toBe('text/javascript; charset=utf-8');
     expect(res.body).toBe('console.log("hi")');
+  });
+
+  it('answers HEAD with headers only', async () => {
+    const clientDir = await mkClientDir({
+      'index.html': '<!--ssr-outlet-->',
+      'assets/app.js': 'console.log("hi")',
+    });
+    const handler = createRequestHandler({
+      clientDir,
+      serverEntry: { render: () => ({ html: '' }) },
+    });
+    const res = makeRes();
+    await handler(makeReq('/assets/app.js', 'HEAD'), res as never);
+    await waitFinish(res);
+    expect(res.statusCode).toBe(200);
+    expect(res._headers['content-length']).toBe('17');
+    expect(res.body).toBe('');
   });
 
   it('applies immutable cache headers for content-hashed filenames', async () => {
