@@ -37,7 +37,10 @@ export async function action({ request }: ActionContext) {
     // Throw so useActionData()'s error path reaches the ErrorBoundary.
     // The thrown Error surfaces on the client identically to a loader
     // throw — same shape, same serialisation.
-    throw new Error('Both a name and a message are required.');
+    // expose: a user-facing validation message, kept in production.
+    throw Object.assign(new Error('Both a name and a message are required.'), {
+      expose: true,
+    });
   }
 
   messages.push({ id: nextId++, name, body });

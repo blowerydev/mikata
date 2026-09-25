@@ -105,7 +105,7 @@ export default function User() {
 }
 ```
 
-`LoadContext` carries `{ params, url, cookies, request? }`. A thrown error surfaces through the nearest `ErrorBoundary`; the first-paint HTML still flushes with status 500.
+`LoadContext` carries `{ params, url, cookies, request? }`. A thrown error surfaces through the nearest `ErrorBoundary`; the first-paint HTML still flushes with status 500. Error messages ship to the browser, so production replaces them with `Internal Server Error` (and logs the original) unless the error has `expose: true`.
 
 ## Actions + `<Form>`
 
@@ -119,7 +119,8 @@ import { redirect, useActionData, type ActionContext } from '@mikata/kit/action'
 export async function action({ request, cookies }: ActionContext) {
   const form = await request.formData();
   const name = String(form.get('name') ?? '').trim();
-  if (!name) throw new Error('Name is required.');
+  // expose: a user-facing message, kept in production builds.
+  if (!name) throw Object.assign(new Error('Name is required.'), { expose: true });
   // ...sign a session cookie, etc.
   return redirect('/');
 }
@@ -138,7 +139,9 @@ export default function Login() {
 }
 ```
 
-`redirect(url, status?)` returns a `Response` with a `Location` header — the adapter converts it to an HTTP 302 (or your chosen status). Action data clears automatically on navigation, so the next page doesn't see a stale submit.
+`redirect(url, status?)` returns a `Response` with a `Location` header — the adapter converts it to an HTTP 302 (or your chosen status). The URL is a real URL, so include the router `base` when the app is mounted under one. Enhanced submits follow in-app targets through the router and other origins with a full navigation. Action data clears automatically on navigation, so the next page doesn't see a stale submit.
+
+If an enhanced submit fails without a per-route result (CSRF `403`, body too large, a crashed render), the failure surfaces as an action error for the current route.
 
 ## API routes
 
@@ -191,6 +194,8 @@ Rotate secrets by passing an array: the first entry signs new cookies, every ent
 ## CSRF
 
 Automatic. On every render, kit issues an HttpOnly `mikata_csrf` cookie and embeds the token both in a window global and in `<Form>`. On any non-GET, the server compares the submitted token (form field `_csrf` or `X-Mikata-CSRF` header) against the cookie — mismatch → 403. No manual wiring.
+
+The cookie is signed. In production set `MIKATA_CSRF_SECRET` (or pass `renderRoute(..., { csrf: { secret } })`) to a value shared by every server instance; otherwise kit uses a per-process random key, and submissions fail after a restart or when they reach a different instance.
 
 Opt out per-form for public webhook endpoints:
 

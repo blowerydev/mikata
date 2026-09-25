@@ -135,7 +135,7 @@ describe('dispatchApiRoute', () => {
     const allow = result!.headers.get('Allow');
     expect(allow).toBeTruthy();
     const verbs = allow!.split(', ').sort();
-    expect(verbs).toEqual(['GET', 'POST']);
+    expect(verbs).toEqual(['GET', 'HEAD', 'POST']);
   });
 
   it('normalises method casing', async () => {

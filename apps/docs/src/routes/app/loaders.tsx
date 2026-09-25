@@ -28,7 +28,8 @@ const errorExample = await highlight(
   const user = await db.users.find(params.id);
 
   if (!user) {
-    throw new Error('User not found');
+    // expose: the message is for the user, so production keeps it.
+    throw Object.assign(new Error('User not found'), { expose: true });
   }
 
   return { user };
@@ -102,6 +103,12 @@ export default function Loaders() {
         If a loader throws, Kit records the failure for that route. The server
         responds with a <code>500</code> status for the rendered request, and
         the client rethrows the rehydrated error when the route reads its data.
+      </p>
+      <p>
+        Error messages are embedded in the page, so production builds replace
+        them with <code>Internal Server Error</code> and log the original on
+        the server. Mark an error with <code>expose: true</code> when its
+        message is meant for the user.
       </p>
       <CodeBlock html={errorExample} />
 

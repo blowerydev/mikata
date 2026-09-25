@@ -195,6 +195,11 @@ export function useActionData<
  * header; kit's adapter recognises it and replies with a 302 (or the
  * supplied status) instead of rendering the page.
  *
+ * `url` is sent as the `Location` header, so it is a real URL: when the
+ * app is mounted under a router `base`, include it (`redirect('/app/posts')`).
+ * Enhanced `<Form>` submits follow the same URL client-side — in-app
+ * targets through the router, anything else with a full navigation.
+ *
  *   export async function action({ request }: ActionContext) {
  *     await db.posts.create(await request.formData());
  *     return redirect('/posts');

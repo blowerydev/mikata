@@ -682,7 +682,9 @@ describe('each() reconciliation', () => {
     }
     dispose();
     expect(live.size).toBe(0);
-  });
+    // 500 reconcile steps take ~5s in jsdom once the full suite runs in
+    // parallel, right at vitest's default timeout.
+  }, 30_000);
 });
 
 describe('switchMatch() case lookup', () => {

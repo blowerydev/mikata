@@ -83,6 +83,10 @@ export default function ApiRoutes() {
             <td>Returns <code>405</code> with an <code>Allow</code> header.</td>
           </tr>
           <tr>
+            <td><code>HEAD</code> without a handler</td>
+            <td>Runs <code>GET</code> and sends its status and headers with no body.</td>
+          </tr>
+          <tr>
             <td>Cookie writes</td>
             <td>Appends queued <code>Set-Cookie</code> headers to the response.</td>
           </tr>

@@ -358,6 +358,29 @@ describe('<Form>', () => {
       container.remove();
     });
 
+    it('strips the router base from a redirect instead of adding it twice', async () => {
+      fetchMock.mockResolvedValue(
+        mockJsonResponse({ redirect: { url: '/app/thanks', status: 303 } }),
+      );
+      const FormPage = () => Form({ method: 'post', action: '/app/', children: [] });
+      const ThanksPage = () => document.createElement('p');
+      const routes = [
+        { path: '/', lazy: async () => ({ default: () => _createComponent(FormPage, {}) }) },
+        { path: '/thanks', lazy: async () => ({ default: () => _createComponent(ThanksPage, {}) }) },
+      ];
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const { dispose, router } = mount(routes, container, { history: 'memory', base: '/app' });
+      try {
+        const form = await waitForForm(container);
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        await waitUntil(() => router.route().path === '/thanks');
+      } finally {
+        dispose();
+        container.remove();
+      }
+    });
+
     it('leaves the SPA for a cross-origin redirect instead of pushing it into history', async () => {
       fetchMock.mockResolvedValue(
         mockJsonResponse({ redirect: { url: 'https://accounts.example.com/oauth', status: 303 } }),

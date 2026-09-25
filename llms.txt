@@ -940,8 +940,8 @@ const user = createQuery({
     const res = await fetch(`/api/users/${id}`, { signal });
     return res.json();
   },
-  staleTime: 30_000,   // ms before data is considered stale
-  retry: 3,            // retry count on failure (default: 3)
+  staleTime: 30_000,   // ms a key's data stays fresh: switching back to it reuses the data
+  retry: 3,            // retry count on failure (default: 3; 0 during SSR collection)
   enabled: () => !!userId(),  // reactive condition
   initialData: undefined,
   tags: ['user', `user:${userId()}`],  // optional - see "Tag invalidation" below
@@ -1089,7 +1089,7 @@ res.end(`<!doctype html>
 ```
 
 Options:
-- `stateGlobal`: name of the window global for the state payload (default `'__MIKATA_STATE__'`)
+- `stateGlobal`: name of the window global for the state payload (default `'__MIKATA_STATE__'`). When overriding it, call `setHydrationGlobal(name)` from `@mikata/store` on the client with the same name.
 - `skipQueryCollection`: skip the `createQuery` await phase; faster but HTML contains loading states
 
 Returns:
@@ -1109,7 +1109,7 @@ hydrate(() => <App />, document.getElementById('root')!);
 
 Hydration uses an adoption cursor: the compiled runtime walks the existing DOM in the same order it would create nodes, attaches event listeners via the shared `_delegate` path, and binds reactive text/attr updates to the adopted nodes. Comment markers emitted by `show`, `each`, `switchMatch`, and `Dynamic` round-trip through SSR so the client can resume at the right boundary without layout shift.
 
-Queries seeded via `window.__MIKATA_STATE__[key]` start in `'success'` state — `fn` is not re-invoked on first mount.
+Queries seeded via `window.__MIKATA_STATE__[key]` start in `'success'` state — `fn` is not re-invoked on first mount. Each key is dropped from the payload after the hydration pass, so a query created later (after a client-side navigation) fetches fresh data.
 
 ### escapeStateScript(json) / renderStateScript(state, globalName)
 
@@ -1117,7 +1117,7 @@ Low-level helpers exported for custom embedding. `escapeStateScript` escapes `<`
 
 ### Query collection
 
-`@mikata/store` exposes `beginCollect()` / `endCollect()` / `collectAll()` so `renderToString` brackets a render with a query registry. Each `createQuery` in the tree registers its `refetch()` promise; `collectAll()` awaits all in-flight promises (loops until the pending set is empty to handle queries spawned in `.then()` callbacks). The settled data lands on the state payload under each query's stable key. On the client, `createQuery` auto-reads `window.__MIKATA_STATE__[key]` as `initialData` — no developer wiring.
+`@mikata/store` exposes `beginCollect()` / `endCollect()` / `collectAll()` so `renderToString` brackets a render with a query registry. Each `createQuery` in the tree registers its `refetch()` promise; `collectAll()` awaits all in-flight promises (loops until the pending set is empty to handle queries spawned in `.then()` callbacks). The settled data lands on the state payload under each query's stable key. Queries sharing a key fetch once and all receive the result. Failed server fetches are not retried unless `retry` is set explicitly, since retries would hold the render lock. On the client, `createQuery` auto-reads `window.__MIKATA_STATE__[key]` as `initialData` — no developer wiring.
 
 ---
 
@@ -1135,7 +1135,7 @@ File-based routing + Vite plugin + dev-mode SSR middleware on top of `@mikata/ro
 - `@mikata/kit/head` — `useMeta()` for per-route `<title>`/`<meta>`/`<link>` tags on both server and client
 - `@mikata/kit/cookies` — per-request cookie handle (read/set/delete) available in loaders + actions
 - `@mikata/kit/session` — signed-cookie sessions with rotation + expiry
-- `@mikata/kit/csrf` / `@mikata/kit/csrf-server` — double-submit CSRF tokens (client hidden input + server verify)
+- `@mikata/kit/csrf` / `@mikata/kit/csrf-server` — double-submit CSRF tokens (client hidden input + server verify). The token cookie is signed: set `MIKATA_CSRF_SECRET` (or `renderRoute({ csrf: { secret } })`) so every instance and deploy accepts the others' tokens.
 - `@mikata/kit/adapter-node` — `createRequestHandler()` for production Node deploys
 - `@mikata/kit/adapter-edge` — `createFetchHandler()` for Cloudflare Workers, Deno Deploy, Vercel Edge, Bun.serve, etc.
 - `@mikata/kit/prerender` — `prerender()` for static-site generation (SSG)
@@ -1195,7 +1195,7 @@ The first argument is the whole manifest namespace (or just `routes` in the lega
 Returns everything `renderToString` does plus a `status` field:
 - `200` when every matched route's `load()` (if any) resolved cleanly.
 - `404` when no route matched. Rendered output is whatever the virtual manifest's `notFound` export produces (see below); with no 404 route configured the outlet renders empty.
-- `500` when at least one matched loader threw. The error is serialised into `stateScript` so the first `useLoaderData()` read on the client rethrows for a parent `ErrorBoundary` to catch — same HTML both sides.
+- `500` when at least one matched loader threw. The error is serialised into `stateScript` so the first `useLoaderData()` read on the client rethrows for a parent `ErrorBoundary` to catch — same HTML both sides. In production the serialised message is `Internal Server Error` (the real error is logged server-side) unless the thrown error has `expose: true`.
 
 The middleware/adapter pick this up and set the HTTP status on the response.
 
@@ -1316,7 +1316,10 @@ export async function action({ request }: ActionContext) {
   }
   const name = String(form.get('name') ?? '');
   const body = String(form.get('body') ?? '');
-  if (!name || !body) throw new Error('Name and message are required.');
+  if (!name || !body) {
+    // expose: user-facing message, kept in production.
+    throw Object.assign(new Error('Name and message are required.'), { expose: true });
+  }
   await db.messages.create({ name, body });
   return { ok: true, savedAt: new Date().toISOString() };
 }
@@ -1341,7 +1344,8 @@ Request flow:
 
 - `renderRoute` sees a non-GET `request` (threaded in by the Node adapter / dev middleware) and invokes the matched leaf route's `action({ request, params, url })` **before** loaders run. This ordering is load-bearing: loaders render against the post-mutation state.
 - `action()` returns either a plain value (serialised to the actionData map) or a `Response`. `redirect(url, status = 302)` returns a `Response` with the given `Location` header. Kit surfaces this as `result.redirect = { url, status }` and skips the render phase entirely.
-- Thrown actions are caught and serialised the same way thrown loaders are — `{ error: { message, name } }` in `actionData`, status bumped to 500. `useActionData()` rethrows the synthesised Error on first read, which a parent `<ErrorBoundary>` can catch.
+- Thrown actions are caught and serialised the same way thrown loaders are — `{ error: { message, name } }` in `actionData`, status bumped to 500. `useActionData()` rethrows the synthesised Error on first read, which a parent `<ErrorBoundary>` can catch. Production redacts the message to `Internal Server Error` unless the error has `expose: true`.
+- Enhanced submits that fail without a per-route result (CSRF `403`, `413`, a crashed render) surface as an action error for the current route.
 - Loaders run after a successful (non-redirect) action so `useLoaderData()` sees the post-mutation state inside the same render. Both maps are JSON-embedded (`__MIKATA_LOADER_DATA__`, `__MIKATA_ACTION_DATA__`) and replayed by `mount()`.
 
 Progressive enhancement:
@@ -1359,7 +1363,7 @@ Progressive enhancement:
 
 Exports from `@mikata/kit/action`:
 - `useActionData<typeof action>()` — `ReadSignal<Awaited<ReturnType<action>> | undefined>`. Rethrows on error so a parent `ErrorBoundary` catches it. Cleared automatically on navigation to a different URL.
-- `redirect(url, status = 302)` — helper that returns a `Response` with the `Location` header set. Recognised by the adapter.
+- `redirect(url, status = 302)` — helper that returns a `Response` with the `Location` header set. Recognised by the adapter. `url` is a real URL: include the router `base` when the app is mounted under one. Enhanced submits follow in-app targets through the router and use a full navigation for other origins or paths outside `base`.
 - `provideActionData(data | store)` — seeds the action-data context; wired automatically by `renderRoute` and `mount`.
 - `createActionStore(initial)` — signal-backed store. Used internally; exposed for custom hosts.
 - `ACTION_DATA_GLOBAL = '__MIKATA_ACTION_DATA__'`, `ActionContext`, `Action<T>`, `ActionData`, `ActionStore`, `ActionEntry` — types.
@@ -2337,7 +2341,8 @@ function UserPage() {
 - `defineRoutes()` - type-inferred route definitions (not JSX)
 - `routeOutlet()` - function-based (like `show()`), not a component
 - **Typed search params** - `searchParam.string()`, `.number()`, `.boolean()`, `.json()`, `.enum()` with defaults
-- **Guards** - return `true` to allow, `false` to block, `'/path'` to redirect. Two types: per-route + `useGuard()` (component-scoped)
+- **Guards** - return `true` to allow, `false` to block, `'/path'` to redirect. Two types: per-route + `useGuard()` (component-scoped). Guards also run on back/forward; a blocked move is undone with `history.go()`. When async guards overlap, the latest navigation wins.
+- **`<Link preload>`** - `'hover'`/`true` (hover or focus) or `'visible'` warms the target's lazy route modules
 - **Nested routes** - layouts persist, only inner outlet swaps
 - **Lazy routes** - `lazy: () => import('./Page')` integrates with `lazy()` from runtime
 - **`useRoute()`** - returns `ReadSignal<RouteMatch | null>` for the route owning the calling component (i.e. matches[depth-1] at the current outlet depth)

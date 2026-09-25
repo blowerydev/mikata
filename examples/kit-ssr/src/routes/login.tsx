@@ -19,7 +19,8 @@ import { session } from '../session';
 export async function action({ request, cookies }: ActionContext) {
   const form = await request.formData();
   const name = String(form.get('name') ?? '').trim();
-  if (!name) throw new Error('Name is required.');
+  // expose: a user-facing validation message, kept in production.
+  if (!name) throw Object.assign(new Error('Name is required.'), { expose: true });
   session.commit({ userId: 'demo', name }, cookies);
   return redirect('/');
 }

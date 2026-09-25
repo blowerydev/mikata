@@ -324,7 +324,7 @@ describe('createRequestHandler — API routes', () => {
     await handler(makeReq('/api/users', 'POST'), res as never);
     await waitFinish(res);
     expect(res.statusCode).toBe(405);
-    expect(res._headers['allow']).toBe('GET');
+    expect(res._headers['allow']).toBe('GET, HEAD');
   });
 
   it('falls through to SSR when no API route matches the URL', async () => {

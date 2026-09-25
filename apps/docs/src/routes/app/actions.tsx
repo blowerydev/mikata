@@ -88,6 +88,25 @@ export default function Actions() {
         writes queued through the action context are appended to the response,
         including redirect responses.
       </p>
+      <p>
+        The URL becomes the <code>Location</code> header, so it is a real URL:
+        when the app is mounted under a router <code>base</code>, include it
+        (<code>redirect('/docs/thanks')</code>). Enhanced submits follow
+        in-app targets through the router and use a full navigation for
+        anything else, such as another origin during an OAuth flow.
+      </p>
+
+      <h2>Errors</h2>
+      <p>
+        A thrown action is recorded for the route and the response status
+        becomes <code>500</code>. In production the browser only receives a
+        generic <code>Internal Server Error</code> message and the real error
+        is logged on the server. To show a message to the user, set
+        <code>expose: true</code> on the error, or return field errors as
+        action data like the example above. Enhanced submits that fail without
+        a per-route result (a CSRF <code>403</code>, an oversized body, a
+        crashed render) surface as an action error too.
+      </p>
 
       <h2>CSRF</h2>
       <p>
@@ -95,6 +114,13 @@ export default function Actions() {
         <code>Form</code> component injects the hidden token and sends the
         matching header for enhanced requests. API routes are separate and
         should apply their own protection when they accept browser credentials.
+      </p>
+      <p>
+        The token cookie is signed. Set <code>MIKATA_CSRF_SECRET</code> (or
+        pass <code>csrf: {'{'} secret {'}'}</code> to <code>renderRoute</code>) in
+        production so every server instance, and the next deploy, accepts
+        tokens issued by the others. Without it Kit falls back to a
+        per-process key and warns once in production.
       </p>
 
       <h2>Where next</h2>

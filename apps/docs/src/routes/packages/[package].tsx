@@ -215,11 +215,11 @@ export default defineConfig({
       'Apps with nested layouts or typed query strings.',
     ],
     apis: [
-      { name: 'createRouter(options)', kind: 'Router', description: 'Creates the router with routes, history mode, base path, guards, and scroll behavior.' },
+      { name: 'createRouter(options)', kind: 'Router', description: 'Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards also run on back/forward; a blocked move is undone.' },
       { name: 'defineRoutes(routes)', kind: 'Routes', description: 'Preserves route definitions and path types.' },
       { name: 'searchParam', kind: 'Search', description: 'Defines typed string, number, boolean, array, enum, and JSON search params.' },
       { name: 'provideRouter, routeOutlet', kind: 'Rendering', description: 'Provide router context and render matched route components.' },
-      { name: 'Link', kind: 'Navigation', description: 'Anchor component with base-aware href, active state, and click interception.' },
+      { name: 'Link', kind: 'Navigation', description: 'Anchor component with base-aware href, active state, click interception, and lazy-route preload on hover or visibility.' },
       { name: 'useParams, useSearchParams, useMatch', kind: 'Hooks', description: 'Read current route state from components.' },
     ],
     example: `import { createRouter, provideRouter, routeOutlet, Link } from '@mikata/router';
@@ -356,7 +356,7 @@ export async function renderPage(url: string) {
       { name: 'createStore(initial)', kind: 'Store', description: 'Creates a reactive object and batched setter.' },
       { name: 'derived(fn)', kind: 'Derived', description: 'Computed helper named for store use cases.' },
       { name: 'createSelector(source)', kind: 'Selectors', description: 'Efficient keyed boolean checks for selected rows/items.' },
-      { name: 'createQuery(options)', kind: 'Async', description: 'Fetch state with cache keys, tags, retry, and hydration support.' },
+      { name: 'createQuery(options)', kind: 'Async', description: 'Fetch state with cache keys, tags, retry, staleTime, and hydration support.' },
       { name: 'createMutation(options)', kind: 'Mutations', description: 'Async write state with success/error callbacks.' },
       { name: 'invalidateTag(s)', kind: 'Cache', description: 'Marks related queries stale and triggers refreshes.' },
     ],

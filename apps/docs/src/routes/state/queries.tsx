@@ -123,8 +123,19 @@ export default function Queries() {
       <p>
         Keys are deterministically stringified for hydration. During server
         rendering, queries register with the SSR registry so the renderer can
-        await the first fetch and embed the data. On the client, matching keys
-        read from <code>window.__MIKATA_STATE__</code> before fetching again.
+        await the first fetch and embed the data. Queries sharing a key fetch
+        once and all render the result. Failed server fetches are not retried
+        by default (retries would hold up the render); the client fetches again
+        with its normal retry policy.
+      </p>
+      <p>
+        On the client, matching keys read from
+        <code>window.__MIKATA_STATE__</code> instead of fetching. That payload
+        only describes the page as served, so each key is dropped after the
+        hydration pass: a query created later, after a client-side navigation,
+        fetches fresh data. If the server uses a custom
+        <code>stateGlobal</code>, call <code>setHydrationGlobal()</code> with
+        the same name on the client.
       </p>
 
       <h2>Mutations and tags</h2>
@@ -151,6 +162,11 @@ export default function Queries() {
         <li>
           Use <code>retry: false</code> for validation-style requests that should
           fail immediately.
+        </li>
+        <li>
+          Use <code>staleTime</code> to reuse data when a key comes back while
+          it is still fresh, such as switching tabs back and forth. Explicit
+          <code>refetch()</code> and tag invalidation always fetch.
         </li>
       </ul>
 

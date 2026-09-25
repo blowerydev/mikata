@@ -331,23 +331,46 @@ async function enhancedSubmit(
 }
 
 /**
- * Same-origin targets stay in the SPA router; anything else (an OAuth
- * provider, another app) needs a real navigation — `history.pushState`
- * throws on cross-origin URLs.
+ * Follow an action's redirect the way the browser would follow its
+ * `Location` header on a native submit, but without a full page load when
+ * the target is inside this app.
+ *
+ * The URL is a real URL, so under a router `base` it already carries the
+ * base (`redirect('/app/thanks')`, which is also what a no-JS submit
+ * needs). Strip it before `router.navigate()`, which adds it back. Targets
+ * outside the app — another origin (an OAuth provider) or a same-origin
+ * path outside `base` — get a real navigation; `history.pushState` can't
+ * reach them.
  */
 async function followRedirect(
   router: FormContextValue['router'],
   url: string,
 ): Promise<void> {
   const target = new URL(url, window.location.href);
-  if (target.origin !== window.location.origin) {
+  const path =
+    target.origin === window.location.origin
+      ? stripRouterBase(router, target.pathname)
+      : null;
+  if (path === null) {
     window.location.assign(target.href);
     return;
   }
-  // Relative targets pass through unchanged (the router applies its base);
-  // absolute same-origin URLs are reduced to their path.
-  const isRelative = !/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//');
-  await router.navigate(isRelative ? url : target.pathname + target.search + target.hash);
+  await router.navigate(path + target.search + target.hash);
+}
+
+/** App-relative path for `pathname`, or null when it's outside `base`. */
+function stripRouterBase(
+  router: FormContextValue['router'],
+  pathname: string,
+): string | null {
+  // Same normalization as the router's own context: no trailing slash,
+  // and '' / '/' both mean "no base".
+  const raw = (router as { _options?: { base?: string } })._options?.base ?? '';
+  const base = raw && raw !== '/' ? raw.replace(/\/+$/, '') : '';
+  if (!base) return pathname;
+  if (pathname === base) return '/';
+  if (pathname.startsWith(base + '/')) return pathname.slice(base.length);
+  return null;
 }
 
 function appendChildren(

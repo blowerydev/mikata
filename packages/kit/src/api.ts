@@ -225,5 +225,8 @@ const ALL_VERBS: readonly HttpMethod[] = [
 ];
 
 function listVerbs(mod: ApiModule): HttpMethod[] {
-  return ALL_VERBS.filter((v) => typeof mod[v] === 'function');
+  // GET implies HEAD: dispatch answers HEAD through the GET handler.
+  return ALL_VERBS.filter(
+    (v) => typeof mod[v] === 'function' || (v === 'HEAD' && typeof mod.GET === 'function'),
+  );
 }

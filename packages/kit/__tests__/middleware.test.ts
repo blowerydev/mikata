@@ -519,7 +519,7 @@ describe('createSsrMiddleware', () => {
     );
 
     expect(res.statusCode).toBe(405);
-    expect(res._headers['allow']).toBe('GET');
+    expect(res._headers['allow']).toBe('GET, HEAD');
   });
 
   it('forwards cookieHeader into render and echoes setCookies on the response', async () => {

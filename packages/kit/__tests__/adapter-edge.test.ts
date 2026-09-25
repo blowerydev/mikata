@@ -348,7 +348,7 @@ describe('createFetchHandler — API routes', () => {
     ]);
     const res = await handler(makeReq('/api/users', { method: 'POST' }));
     expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
   });
 
   it('falls through to SSR when no API route matches the URL', async () => {
