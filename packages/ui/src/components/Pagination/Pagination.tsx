@@ -1,7 +1,9 @@
 import { getCurrentScope, onCleanup, renderEffect, untrack } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { PaginationProps } from './Pagination.types';
+import { useProps } from '../../theme/component-defaults';
 import './Pagination.css';
 
 function range(start: number, end: number): number[] {
@@ -40,7 +42,7 @@ function getPaginationRange(total: number, current: number, siblings: number, bo
 }
 
 export function Pagination(userProps: PaginationProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as PaginationProps;
+  const props = useProps<PaginationProps>('Pagination', userProps);
 
   const total = props.total;
   const siblings = props.siblings ?? 1;
@@ -155,10 +157,6 @@ export function Pagination(userProps: PaginationProps): HTMLElement {
       });
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(nav);
-      else (ref as { current: HTMLElement | null }).current = nav;
-    }
+    assignRef(props.ref, nav);
   });
 }

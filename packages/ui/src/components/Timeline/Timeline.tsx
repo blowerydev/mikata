@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { TimelineProps } from './Timeline.types';
+import { useProps } from '../../theme/component-defaults';
 import './Timeline.css';
 
 export function Timeline(userProps: TimelineProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as TimelineProps;
+  const props = useProps<TimelineProps>('Timeline', userProps);
 
   const items = props.items;
   const reverseActive = props.reverseActive;
@@ -84,10 +86,6 @@ export function Timeline(userProps: TimelineProps): HTMLElement {
       });
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

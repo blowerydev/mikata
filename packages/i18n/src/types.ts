@@ -1,7 +1,5 @@
 import type { ReadSignal } from '@mikata/reactivity';
 
-declare const __DEV__: boolean;
-
 // --- Recursive dot-path key extraction ---
 
 type Prev = [never, 0, 1, 2, 3];

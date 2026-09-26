@@ -4,8 +4,6 @@ import { createTranslateFunction } from './translate';
 import { createPluralFunction } from './plural';
 import { createFormatters } from './formatters';
 
-declare const __DEV__: boolean;
-
 /**
  * Create an i18n instance with reactive locale and translation support.
  *

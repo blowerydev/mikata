@@ -1,11 +1,8 @@
-import { defineConfig } from 'tsup';
+import { libraryConfig } from '../../scripts/tsup-dev';
 
-export default defineConfig({
+export default libraryConfig({
   entry: ['src/index.ts', 'src/styles.ts'],
-  format: ['esm', 'cjs'],
   dts: { entry: 'src/index.ts' },
-  clean: true,
-  treeshake: true,
   esbuildOptions(options) {
     options.bundle = true;
   },

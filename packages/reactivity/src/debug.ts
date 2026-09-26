@@ -9,8 +9,6 @@
 import type { ReactiveNode } from './tracking';
 import { getCurrentScope, type Scope } from './scope';
 
-declare const __DEV__: boolean;
-
 // ---------------------------------------------------------------------------
 // Node metadata
 // ---------------------------------------------------------------------------

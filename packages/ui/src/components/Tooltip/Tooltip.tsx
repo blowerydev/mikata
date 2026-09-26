@@ -1,13 +1,15 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { uniqueId } from '../../utils/unique-id';
+import { assignRef } from '../../utils/merge-refs';
 import type { TooltipProps } from './Tooltip.types';
+import { useProps } from '../../theme/component-defaults';
 import './Tooltip.css';
 
 export function Tooltip(userProps: TooltipProps): HTMLSpanElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as TooltipProps;
+  const props = useProps<TooltipProps>('Tooltip', userProps);
 
   // `children` is structural. `label`, `position`, `delay`, `disabled`
   // are read each time the tooltip is shown so they stay current.
@@ -75,10 +77,6 @@ export function Tooltip(userProps: TooltipProps): HTMLSpanElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(wrapper);
-      else (ref as { current: HTMLSpanElement | null }).current = wrapper;
-    }
+    assignRef(props.ref, wrapper);
   });
 }

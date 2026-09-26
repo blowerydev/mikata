@@ -32,78 +32,24 @@ import { promises as fs, createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import * as path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { spliceHead } from './splice-head';
-import { dispatchApiRoute, type ApiRouteDefinition } from './api';
-import { buildRequestUrl } from './request-url';
+import {
+  ASSET_EXT_RE,
+  DEFAULT_MAX_BODY_BYTES,
+  serveNodeRequest,
+  type NodeRenderContext,
+} from './node-http';
+import {
+  DEFAULT_HEAD_MARKER,
+  DEFAULT_OUTLET,
+  type ServerEntryModule,
+  type ServerRenderResult,
+} from './render-reply';
 
-export interface AdapterRenderContext {
-  url: string;
-  req: IncomingMessage;
-  /**
-   * Pre-built Fetch `Request` mirroring the inbound `req`. Present only
-   * for mutating methods (POST/PUT/PATCH/DELETE) — GET/HEAD leave it
-   * undefined so the cheap path doesn't pay for body buffering. Pass it
-   * straight through to `renderRoute({ request })` to run actions.
-   */
-  request?: Request;
-  /**
-   * Raw inbound `Cookie:` header value (or `null` when the request had
-   * none). Forward to `renderRoute({ cookieHeader })` so loaders /
-   * actions receive a cookie handle that reads against the same snapshot.
-   */
-  cookieHeader?: string | null;
-}
+export type AdapterRenderContext = NodeRenderContext;
 
-export interface AdapterRenderResult {
-  html: string;
-  stateScript?: string;
-  /** HTTP status the response should use. Defaults to 200. */
-  status?: number;
-  /** Extra response headers — for e.g. cache control. */
-  headers?: Record<string, string>;
-  /**
-   * Serialised `<head>` tags to splice into the template. Empty string
-   * is equivalent to omission.
-   */
-  headTags?: string;
-  /**
-   * When a matched action returned a Response with a `Location` header
-   * (typically from `redirect()`), this carries the target URL + status.
-   * The adapter responds with an HTTP redirect instead of rendering.
-   */
-  redirect?: { url: string; status: number };
-  /**
-   * Loader results keyed by route `fullPath`. The adapter echoes these
-   * as part of the JSON reply to enhanced form submissions so the client
-   * form handler can refresh `useLoaderData()` without a navigation.
-   */
-  loaderData?: Record<string, unknown>;
-  /**
-   * Action results keyed by route `fullPath`. Same shape as `loaderData`
-   * — forwarded in the enhanced-submit JSON reply.
-   */
-  actionData?: Record<string, unknown>;
-  /**
-   * Serialized `Set-Cookie` header values queued during the render
-   * (typically by a session-commit inside `action()`). Each entry is
-   * emitted as its own `Set-Cookie` header — Node supports an array for
-   * the Set-Cookie name and the adapter forwards it verbatim.
-   */
-  setCookies?: readonly string[];
-}
+export type AdapterRenderResult = ServerRenderResult;
 
-export interface ServerEntry {
-  render(ctx: AdapterRenderContext): Promise<AdapterRenderResult> | AdapterRenderResult;
-  /**
-   * Flat list of API-route definitions, typically re-exported from the
-   * `virtual:mikata-routes` module that the kit plugin emits. When
-   * present, the adapter tries API dispatch before SSR so URL patterns
-   * like `/api/users/:id` resolve to the handler's `Response` without
-   * touching the renderer. Optional — a server entry without API
-   * routes just sets this to `undefined` (or omits it).
-   */
-  apiRoutes?: readonly ApiRouteDefinition[];
-}
+export type ServerEntry = ServerEntryModule<AdapterRenderContext>;
 
 export interface CreateRequestHandlerOptions {
   /**
@@ -154,17 +100,6 @@ export type RequestHandler = (
   req: IncomingMessage,
   res: ServerResponse,
 ) => Promise<void>;
-
-// URLs that look like a hashed Vite asset (`.js`, `.css`, etc.) are
-// served from disk directly rather than treated as page routes.
-const ASSET_EXT_RE = /\.[a-z0-9]+(?:\?|$)/i;
-
-const DEFAULT_OUTLET = '<!--ssr-outlet-->';
-const DEFAULT_HEAD_MARKER = '<!--mikata-head-->';
-const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
-
-/** Request header that marks a fetch-enhanced form submit — see `form.ts`. */
-const FORM_SUBMIT_HEADER = 'x-mikata-form';
 
 /**
  * Build a `(req, res) => Promise<void>` handler suitable for
@@ -227,132 +162,16 @@ export function createRequestHandler(
     }
 
     try {
-      const apiRoutes = options.serverEntry.apiRoutes;
-      const hasApi = !!(apiRoutes && apiRoutes.length > 0);
-
-      // Build a fetch `Request` for methods that carry a body so route
-      // actions can read `request.formData()` / `.json()` directly.
-      // GET/HEAD normally skip this — the cost (buffering + Request
-      // construction) isn't worth it on the hot read path. But when
-      // API routes are registered we need a Request for every method
-      // so `dispatchApiRoute()` can hand it to the verb handler.
-      let request: Request | undefined;
-      if (method !== 'GET' && method !== 'HEAD') {
-        request = await buildFetchRequest(req, { trustProxy, maxBodyBytes });
-      } else if (hasApi) {
-        request = await buildFetchRequest(req, { trustProxy, maxBodyBytes });
-      }
-
-      // Try API dispatch first. A matching handler short-circuits the
-      // SSR path entirely — its `Response` flows straight to the Node
-      // socket. A `null` return means no API route matched the URL, so
-      // we fall through to the page renderer as usual.
-      if (hasApi && request) {
-        const apiResponse = await dispatchApiRoute(
-          rawUrl,
-          method,
-          apiRoutes!,
-          request,
-        );
-        if (apiResponse) {
-          await sendFetchResponse(res, apiResponse);
-          return;
-        }
-      }
-
-      const isEnhancedSubmit =
-        request !== undefined && req.headers[FORM_SUBMIT_HEADER] !== undefined;
-
-      // Don't pass a GET Request into the renderer — `renderRoute`
-      // inspects `request.method` to decide whether to run actions, and
-      // while it'd guard correctly, leaving `request` undefined on GET
-      // keeps the SSR contract with the renderer unchanged and preserves
-      // the cheap read path for page-route rendering.
-      const renderRequest =
-        method !== 'GET' && method !== 'HEAD' ? request : undefined;
-
-      // Node coerces a missing cookie header to undefined; renderRoute
-      // accepts `null` as "no cookie", so normalize here to keep both
-      // sides honest.
-      const rawCookieHeader = req.headers.cookie;
-      const cookieHeader =
-        typeof rawCookieHeader === 'string' ? rawCookieHeader : null;
-
-      const rendered = await Promise.resolve(
-        options.serverEntry.render({
-          url: rawUrl,
-          req,
-          request: renderRequest,
-          cookieHeader,
-        }),
-      );
-
-      const {
-        html,
-        stateScript = '',
-        status = 200,
-        headers,
-        headTags = '',
-        redirect,
-        loaderData,
-        actionData,
-        setCookies,
-      } = rendered;
-
-      // Flush any Set-Cookie headers the render queued. Node allows an
-      // array for the Set-Cookie name and emits one header per entry,
-      // which matches the RFC 6265 "multiple headers, one cookie per
-      // header" shape. Runs before the three response paths below so
-      // redirects, enhanced submits, and HTML all see the same cookies.
-      if (setCookies && setCookies.length > 0) {
-        res.setHeader('Set-Cookie', [...setCookies]);
-      }
-
-      // Redirect short-circuit: the action returned a Response with a
-      // Location header. For a native (no-JS) submit respond with a real
-      // HTTP redirect; for an enhanced submit reply with JSON so the
-      // client-side form handler can call `router.navigate()` without
-      // a full-page reload.
-      if (redirect) {
-        if (isEnhancedSubmit) {
-          sendJson(res, redirect.status, { redirect, loaderData, actionData });
-        } else {
-          res.statusCode = redirect.status;
-          res.setHeader('Location', redirect.url);
-          if (headers) {
-            for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
-          }
-          res.end();
-        }
-        return;
-      }
-
-      // Enhanced submits never want an HTML page back — the client is
-      // going to merge the JSON into its stores in place.
-      if (isEnhancedSubmit) {
-        sendJson(res, status, { loaderData, actionData });
-        return;
-      }
-
-      const template = await readTemplate();
-      const withHead = spliceHead(template, headTags, headMarker);
-      // Function replacer: a string replacement would expand `$&`, `$'`
-      // and `$`` found in rendered user content.
-      const full = withHead.replace(outletMarker, () => html + stateScript);
-
-      res.statusCode = status;
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      if (headers) {
-        for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
-      }
-      res.end(full);
+      await serveNodeRequest(req, res, {
+        entry: options.serverEntry,
+        trustProxy,
+        maxBodyBytes,
+        outletMarker,
+        headMarker,
+        template: readTemplate,
+        renderHead: true,
+      });
     } catch (err) {
-      if (err instanceof BodyTooLargeError) {
-        res.statusCode = 413;
-        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-        res.end('Payload Too Large');
-        return;
-      }
       // Fail loudly to stderr so the deploy's log pipeline catches it;
       // respond with a terse 500 so we don't leak stack traces to users.
       // eslint-disable-next-line no-console
@@ -362,117 +181,6 @@ export function createRequestHandler(
       res.end('Internal Server Error');
     }
   };
-}
-
-// ---------------------------------------------------------------------------
-// IncomingMessage → fetch Request
-// ---------------------------------------------------------------------------
-
-/**
- * Buffer the request body and wrap it in a Fetch `Request` object.
- * We buffer (rather than stream) because route actions are written
- * against the Fetch API — `.formData()` / `.json()` expect a body that
- * can be read as a whole. The buffering is bounded by whatever the HTTP
- * server already accepted; no explicit cap is imposed here because real
- * deployments should front this with a reverse proxy that enforces one.
- */
-async function buildFetchRequest(
-  req: IncomingMessage,
-  options: { trustProxy?: boolean; maxBodyBytes?: number } = {},
-): Promise<Request> {
-  const chunks: Buffer[] = [];
-  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-  let size = 0;
-  for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buf.byteLength;
-    if (size > maxBodyBytes) {
-      throw new BodyTooLargeError(maxBodyBytes);
-    }
-    chunks.push(buf);
-  }
-  const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
-
-  // Build an absolute URL so `new Request()` accepts it. Forwarded
-  // headers are honoured only with explicit opt-in; see
-  // `resolveRequestOrigin` for the trust model.
-  const url = buildRequestUrl(req, { trustProxy: options.trustProxy });
-
-  // Mirror node headers into fetch Headers. Skip undefined and host
-  // pseudo-headers; duplicate headers (set-cookie-ish) come through as
-  // arrays and are joined with commas — Fetch Headers handles that for
-  // us via `append`.
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) {
-      for (const v of value) headers.append(name, v);
-    } else {
-      headers.set(name, value);
-    }
-  }
-
-  return new Request(url, {
-    method: req.method,
-    headers,
-    body: body ? new Uint8Array(body) : undefined,
-    // Node's undici Request requires `duplex: 'half'` when a body is
-    // present on the request side — the 'half' value matches the
-    // single-read-then-done pattern actions use.
-    ...(body ? { duplex: 'half' } : {}),
-  } as RequestInit);
-}
-
-class BodyTooLargeError extends Error {
-  constructor(readonly limit: number) {
-    super(`Request body exceeded ${limit} bytes`);
-    this.name = 'BodyTooLargeError';
-  }
-}
-
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(body));
-}
-
-/**
- * Copy a Fetch `Response` into a Node `ServerResponse`. Status, headers
- * and body are all forwarded; a null body (e.g. 204/304/redirect) ends
- * the response empty. The body is read in one go rather than streamed —
- * API handlers typically produce modest JSON payloads, and buffering
- * avoids the complexity of pumping a web ReadableStream into a Node
- * Writable. If larger payloads become a concern later, swap this for
- * `Readable.fromWeb(response.body).pipe(res)`.
- */
-async function sendFetchResponse(
-  res: ServerResponse,
-  response: Response,
-): Promise<void> {
-  res.statusCode = response.status;
-  const setCookies = getSetCookieHeaders(response.headers);
-  response.headers.forEach((value, key) => {
-    if (key.toLowerCase() === 'set-cookie') return;
-    res.setHeader(key, value);
-  });
-  if (setCookies.length > 0) {
-    res.setHeader('set-cookie', setCookies);
-  }
-  if (response.body === null) {
-    res.end();
-    return;
-  }
-  const buf = Buffer.from(await response.arrayBuffer());
-  res.end(buf);
-}
-
-function getSetCookieHeaders(headers: Headers): string[] {
-  const withGetter = headers as Headers & { getSetCookie?: () => string[] };
-  if (typeof withGetter.getSetCookie === 'function') {
-    return withGetter.getSetCookie();
-  }
-  const value = headers.get('set-cookie');
-  return value ? [value] : [];
 }
 
 // ---------------------------------------------------------------------------

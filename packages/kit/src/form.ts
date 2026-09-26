@@ -26,8 +26,6 @@ import type { ActionStore } from './action';
 import type { LoaderStore } from './loader';
 import { useCsrfToken, CSRF_FORM_FIELD, CSRF_HEADER } from './csrf';
 
-declare const __DEV__: boolean;
-
 export type FormMethod = 'post' | 'put' | 'patch' | 'delete';
 
 export interface FormProps {

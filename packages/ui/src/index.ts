@@ -14,7 +14,11 @@ export type {
 // Types
 export type { MikataSize, MikataColor, BuiltInColor, ClassNamesInput, MikataBaseProps } from './types';
 
-// Utilities
+// Utilities. Naming: `create*` owns state and returns signals / controls,
+// `on*` registers a side effect that is torn down with the scope, `use*`
+// reads from context. One-shot listeners/timers/observers without state
+// live in @mikata/runtime (`useEventListener`, `useInterval`, ...), and
+// the `on*` helpers here build on them.
 export { mergeClasses } from './utils/class-merge';
 export { uniqueId } from './utils/unique-id';
 export { createDisclosure } from './utils/create-disclosure';
@@ -69,9 +73,9 @@ export { useFocusTrap } from './utils/on-focus-trap';
 /** @deprecated Use `onScrollLock` instead. */
 export { useScrollLock } from './utils/on-scroll-lock';
 /** @deprecated Use `createMediaQuery` instead. */
-export { useMediaQuery } from './utils/use-media-query';
+export { useMediaQuery } from './utils/create-media-query';
 /** @deprecated Use `createLocalStorage` instead. */
-export { useLocalStorage } from './utils/use-local-storage';
+export { useLocalStorage } from './utils/create-local-storage';
 
 // Layout
 export { Box } from './components/Box';

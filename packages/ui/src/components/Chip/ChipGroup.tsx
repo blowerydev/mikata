@@ -1,8 +1,10 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { uniqueId } from '../../utils/unique-id';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ChipGroupProps } from './ChipGroup.types';
+import { useProps } from '../../theme/component-defaults';
 
 const sizeMap: Record<string, string> = {
   xs: 'var(--mkt-space-1)',
@@ -13,7 +15,7 @@ const sizeMap: Record<string, string> = {
 };
 
 export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as ChipGroupProps;
+  const props = useProps<ChipGroupProps>('ChipGroup', userProps);
 
   // `multiple`, `value`/`defaultValue`, `children`, `onChange` are structural -
   // they decide name/role, initial selection, and chip wiring at setup.
@@ -85,10 +87,6 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
       else appendOne(children);
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

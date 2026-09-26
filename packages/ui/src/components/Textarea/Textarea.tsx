@@ -1,17 +1,16 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { TextareaProps } from './Textarea.types';
 import './Textarea.css';
 
 export function Textarea(userProps: TextareaProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<TextareaProps>('Textarea') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as TextareaProps;
+  const props = useProps<TextareaProps>('Textarea', userProps);
 
   const id = uniqueId('textarea');
   const autosize = !!props.autosize;
@@ -45,18 +44,9 @@ export function Textarea(userProps: TextareaProps = {}): HTMLDivElement {
       else textarea.removeAttribute('placeholder');
     });
     renderEffect(() => { textarea.disabled = !!props.disabled; });
-    renderEffect(() => {
-      if (props.required) textarea.setAttribute('aria-required', 'true');
-      else textarea.removeAttribute('aria-required');
-    });
+    bindAriaRequired(textarea, props);
 
-    renderEffect(() => {
-      const parts: string[] = [];
-      if (props.description) parts.push(`${id}-description`);
-      if (hasError(props.error)) parts.push(`${id}-error`);
-      if (parts.length) textarea.setAttribute('aria-describedby', parts.join(' '));
-      else textarea.removeAttribute('aria-describedby');
-    });
+    bindAriaDescribedBy(textarea, id, props);
     renderEffect(() => {
       if (hasError(props.error)) {
         textarea.setAttribute('aria-errormessage', `${id}-error`);
@@ -83,11 +73,7 @@ export function Textarea(userProps: TextareaProps = {}): HTMLDivElement {
     const onBlur = props.onBlur;
     if (onBlur) textarea.addEventListener('blur', onBlur as EventListener);
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(textarea as unknown as HTMLElement);
-      else (ref as { current: HTMLTextAreaElement | null }).current = textarea;
-    }
+    assignRef(props.ref, textarea as unknown as HTMLElement);
   });
 
   return InputWrapper({
@@ -103,11 +89,3 @@ export function Textarea(userProps: TextareaProps = {}): HTMLDivElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

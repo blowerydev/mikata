@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { BurgerProps } from './Burger.types';
+import { useProps } from '../../theme/component-defaults';
 import './Burger.css';
 
 export function Burger(userProps: BurgerProps = {}): HTMLButtonElement {
-  const props = _mergeProps(userProps as Record<string, unknown>) as BurgerProps;
+  const props = useProps<BurgerProps>('Burger', userProps);
 
   return adoptElement<HTMLButtonElement>('button', (btn) => {
     btn.setAttribute('type', 'button');
@@ -42,10 +44,6 @@ export function Burger(userProps: BurgerProps = {}): HTMLButtonElement {
     const onClick = props.onClick;
     if (onClick) btn.addEventListener('click', (e) => onClick(e as MouseEvent));
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(btn);
-      else (ref as { current: HTMLButtonElement | null }).current = btn;
-    }
+    assignRef(props.ref, btn);
   });
 }

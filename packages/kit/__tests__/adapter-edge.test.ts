@@ -205,6 +205,29 @@ describe('createFetchHandler — SSR path', () => {
     expect(payload.loaderData['/contact'].data.hi).toBe(1);
   });
 
+  it('renders HTML for a GET that carries the form header', async () => {
+    // Enhanced submits always use a mutating method; a GET with the
+    // header is a plain page load, same as on the Node hosts.
+    const handler = createFetchHandler({
+      template: '<!--ssr-outlet-->',
+      serverEntry: { render: () => ({ html: '<p>page</p>' }) },
+    });
+    const res = await handler(makeReq('/contact', { headers: { 'x-mikata-form': '1' } }));
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(await res.text()).toBe('<p>page</p>');
+  });
+
+  it('lets render headers override the default content type', async () => {
+    const handler = createFetchHandler({
+      template: '<!--ssr-outlet-->',
+      serverEntry: {
+        render: () => ({ html: 'x', headers: { 'content-type': 'text/plain' } }),
+      },
+    });
+    const res = await handler(makeReq('/'));
+    expect(res.headers.get('content-type')).toBe('text/plain');
+  });
+
   it('replies with JSON redirect for enhanced submits', async () => {
     const handler = createFetchHandler({
       template: '<!--ssr-outlet-->',

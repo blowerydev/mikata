@@ -1,16 +1,15 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, hasError } from '../_internal/field-aria';
 import type { SwitchProps } from './Switch.types';
 import './Switch.css';
 
 export function Switch(userProps: SwitchProps = {}): HTMLLabelElement {
-  const props = _mergeProps(
-    useComponentDefaults<SwitchProps>('Switch') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as SwitchProps;
+  const props = useProps<SwitchProps>('Switch', userProps);
 
   const id = uniqueId('switch');
 
@@ -48,21 +47,11 @@ export function Switch(userProps: SwitchProps = {}): HTMLLabelElement {
           input.removeAttribute('aria-errormessage');
         }
       });
-      renderEffect(() => {
-        const parts: string[] = [];
-        if (props.description) parts.push(`${id}-description`);
-        if (hasError(props.error)) parts.push(`${id}-error`);
-        if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-        else input.removeAttribute('aria-describedby');
-      });
+      bindAriaDescribedBy(input, id, props);
       const onChange = props.onChange;
       if (onChange) input.addEventListener('change', onChange as EventListener);
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input);
     });
 
     adoptElement<HTMLDivElement>('div', (track) => {
@@ -122,6 +111,3 @@ export function Switch(userProps: SwitchProps = {}): HTMLLabelElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  return err != null && err !== false && err !== '';
-}

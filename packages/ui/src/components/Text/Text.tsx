@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { TextProps } from './Text.types';
 import './Text.css';
 
 export function Text(userProps: TextProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<TextProps>('Text') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as TextProps;
+  const props = useProps<TextProps>('Text', userProps);
 
   return adoptElement<HTMLElement>(props.component ?? 'p', (el) => {
     renderEffect(() => {
@@ -55,10 +53,6 @@ export function Text(userProps: TextProps = {}): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { IndicatorProps } from './Indicator.types';
+import { useProps } from '../../theme/component-defaults';
 import './Indicator.css';
 
 export function Indicator(userProps: IndicatorProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as IndicatorProps;
+  const props = useProps<IndicatorProps>('Indicator', userProps);
 
   const disabled = props.disabled;
   const label = props.label;
@@ -62,10 +64,6 @@ export function Indicator(userProps: IndicatorProps = {}): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

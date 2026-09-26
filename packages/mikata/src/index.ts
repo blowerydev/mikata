@@ -1,9 +1,16 @@
 // Re-export everything from sub-packages for convenient single-import usage
 // import { signal, render, createStore, show } from 'mikata';
+//
+// Rule: every public export of the sub-packages below is re-exported here,
+// except the categories listed in `__tests__/exports.test.ts` (SSR and
+// hydration plumbing, devtools introspection, testing helpers, low-level
+// message formatting, built-in icon nodes). That test fails when a sub-package gains a value
+// export that is neither re-exported nor deliberately excluded.
 
 // Reactivity
 export {
   signal,
+  subscribe,
   isSignal,
   computed,
   reactive,
@@ -15,9 +22,12 @@ export {
   batch,
   on,
   createScope,
+  createLazyScope,
   onCleanup,
   getCurrentScope,
   runWithOwner,
+  handleError,
+  createSelector,
   flushSync,
 } from '@mikata/reactivity';
 
@@ -33,6 +43,8 @@ export type {
 export {
   render,
   hydrate,
+  // Compiler helpers - kept for existing imports; compiled output
+  // imports them from @mikata/runtime directly.
   _createElement,
   _setProp,
   _insert,
@@ -51,24 +63,66 @@ export {
   switchMatch,
   Dynamic,
   RawHTML,
+  createDerivedSignal,
+  transition,
+  transitionGroup,
   portal,
   model,
+  useEventListener,
+  useInterval,
+  useTimeout,
+  useSubscription,
+  useResizeObserver,
+  useMutationObserver,
+  useIntersectionObserver,
   createContext,
   provide,
   inject,
   ErrorBoundary,
+  Suspense,
+  lazy,
+  whenStylesheetsReady,
+  whenLoad,
+  whenIdle,
   installErrorOverlay,
   uninstallErrorOverlay,
   reportOverlayError,
+  installDevTools,
+  isSSR,
 } from '@mikata/runtime';
 
-export type { Context, Ref, RenderOptions } from '@mikata/runtime';
+export type {
+  Context,
+  Ref,
+  RenderOptions,
+  HydrateOptions,
+  HydrateDeferStrategy,
+  EachOptions,
+  RawHTMLProps,
+  TransitionOptions,
+  SuspenseProps,
+  SuspenseBoundary,
+  LazyOptions,
+  JSX,
+  HTMLAttributes,
+  DOMEventHandlers,
+  AriaAttributes,
+  SVGAttributes,
+  AnchorHTMLAttributes,
+  ButtonHTMLAttributes,
+  FormHTMLAttributes,
+  ImgHTMLAttributes,
+  InputHTMLAttributes,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+  VideoHTMLAttributes,
+  AudioHTMLAttributes,
+} from '@mikata/runtime';
 
 // Store
 export {
   createStore,
   derived,
-  createSelector,
   createQuery,
   createMutation,
   invalidateTag,
@@ -103,6 +157,7 @@ export type {
 // Form
 export {
   createForm,
+  createFieldArray,
   getPath,
   setPath,
 } from '@mikata/form';
@@ -119,6 +174,9 @@ export type {
   GetInputPropsOptions,
   InputProps,
   MikataForm,
+  FormScope,
+  FieldArrayHandle,
+  FieldArrayEntry,
 } from '@mikata/form';
 
 // Icons
@@ -135,7 +193,11 @@ export type {
 // Router
 export {
   createRouter,
+  createBrowserHistory,
+  createHashHistory,
+  createMemoryHistory,
   defineRoutes,
+  joinPaths,
   searchParam,
   provideRouter,
   routeOutlet,
@@ -145,6 +207,7 @@ export {
   useSearchParams,
   useGuard,
   useMatch,
+  useRoute,
 } from '@mikata/router';
 
 export type {
@@ -152,7 +215,17 @@ export type {
   RouterOptions,
   Router,
   MatchedRoute,
+  RouteMatch,
   NavigateTarget,
+  NavigateOptions,
   RouteGuard,
+  GuardResult,
   SearchParamDef,
+  ScrollBehaviorOption,
+  HistoryAdapter,
+  HistoryLocation,
+  LinkProps,
+  ExtractParams,
+  PathParams,
+  InferSearchSchema,
 } from '@mikata/router';

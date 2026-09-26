@@ -1,17 +1,13 @@
 import { createIcon, Close } from '../../internal/icons';
-import { _mergeProps } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { ActionIcon } from '../ActionIcon';
 import type { CloseButtonProps } from './CloseButton.types';
 import './CloseButton.css';
 
 export function CloseButton(userProps: CloseButtonProps = {}): HTMLButtonElement {
-  const props = _mergeProps(
-    useComponentDefaults<CloseButtonProps>('CloseButton') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as CloseButtonProps;
+  const props = useProps<CloseButtonProps>('CloseButton', userProps);
 
   const labels = useUILabels();
   const svg = createIcon(Close, { strokeWidth: 1.5 });

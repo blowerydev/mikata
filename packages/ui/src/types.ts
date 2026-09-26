@@ -29,4 +29,3 @@ export interface MikataBaseProps {
   ref?: Ref<HTMLElement> | ((el: HTMLElement) => void);
 }
 
-declare const __DEV__: boolean;

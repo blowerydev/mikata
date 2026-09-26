@@ -1,7 +1,9 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { SimpleGridProps } from './SimpleGrid.types';
+import { useProps } from '../../theme/component-defaults';
 import './SimpleGrid.css';
 
 const sizeMap: Record<string, string> = {
@@ -17,7 +19,8 @@ function resolveGap(value: string | undefined): string | undefined {
   return sizeMap[value] ?? value;
 }
 
-export function SimpleGrid(props: SimpleGridProps = {}): HTMLElement {
+export function SimpleGrid(userProps: SimpleGridProps = {}): HTMLElement {
+  const props = useProps<SimpleGridProps>('SimpleGrid', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-simple-grid', props.class, props.classNames?.root);
@@ -41,10 +44,6 @@ export function SimpleGrid(props: SimpleGridProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

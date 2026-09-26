@@ -1,7 +1,8 @@
-import { onCleanup } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 /**
  * Attach an event listener to `window`, cleaned up on scope disposal.
+ * Typed shorthand for `useEventListener(window, ...)`.
  *
  * Usage:
  *   onWindowEvent('resize', () => ...);
@@ -11,8 +12,5 @@ export function onWindowEvent<K extends keyof WindowEventMap>(
   handler: (event: WindowEventMap[K]) => void,
   options?: boolean | AddEventListenerOptions
 ): void {
-  window.addEventListener(event, handler as EventListener, options);
-  onCleanup(() => {
-    window.removeEventListener(event, handler as EventListener, options);
-  });
+  useEventListener(window, event, handler, options);
 }

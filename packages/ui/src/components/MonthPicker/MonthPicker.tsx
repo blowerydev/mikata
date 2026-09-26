@@ -1,19 +1,17 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { createIcon, ChevronLeft, ChevronRight } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
 import { getMonthLabels, isBefore, isAfter } from '../_internal/dates';
+import { assignRef } from '../../utils/merge-refs';
 import type { MonthPickerProps } from './MonthPicker.types';
 import './MonthPicker.css';
 import '../Calendar/Calendar.css';
 
 export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<MonthPickerProps>('MonthPicker') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as MonthPickerProps;
+  const props = useProps<MonthPickerProps>('MonthPicker', userProps);
 
   const value = props.value;
   const defaultValue = props.defaultValue ?? null;
@@ -214,10 +212,6 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

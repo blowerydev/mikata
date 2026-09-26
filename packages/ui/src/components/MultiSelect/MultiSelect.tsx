@@ -1,5 +1,5 @@
 import { createIcon, Close } from '../../internal/icons';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { effect, getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
@@ -7,14 +7,18 @@ import { useUILabels } from '../../utils/use-i18n-optional';
 import { createAsyncDataController } from '../../utils/async-data';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired } from '../_internal/field-aria';
+import { stepActiveIndex } from '../_internal/combobox';
 import type { MultiSelectProps, MultiSelectOption, MultiSelectFetcher } from './MultiSelect.types';
+import { useProps } from '../../theme/component-defaults';
 import './MultiSelect.css';
 
 const normalize = (data: (string | MultiSelectOption)[]): MultiSelectOption[] =>
   data.map((d) => (typeof d === 'string' ? { value: d, label: d } : d));
 
 export function MultiSelect(userProps: MultiSelectProps): HTMLDivElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as MultiSelectProps;
+  const props = useProps<MultiSelectProps>('MultiSelect', userProps);
 
   const id = uniqueId('multi-select');
   const listId = `${id}-list`;
@@ -288,21 +292,9 @@ export function MultiSelect(userProps: MultiSelectProps): HTMLDivElement {
           });
           renderEffect(() => { input.disabled = !!props.disabled; });
           if (!searchable) input.readOnly = true;
-          renderEffect(() => {
-            if (props.required) input.setAttribute('aria-required', 'true');
-            else input.removeAttribute('aria-required');
-          });
-          renderEffect(() => {
-            if (props.error) input.setAttribute('aria-invalid', 'true');
-            else input.removeAttribute('aria-invalid');
-          });
-          renderEffect(() => {
-            const parts: string[] = [];
-            if (props.description) parts.push(`${id}-description`);
-            if (props.error) parts.push(`${id}-error`);
-            if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-            else input.removeAttribute('aria-describedby');
-          });
+          bindAriaRequired(input, props);
+          bindAriaInvalid(input, props);
+          bindAriaDescribedBy(input, id, props);
 
           input.addEventListener('focus', () => {
             if (asyncController) asyncController.request(input.value);
@@ -327,12 +319,12 @@ export function MultiSelect(userProps: MultiSelectProps): HTMLDivElement {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!currentFiltered.length) return;
-              activeIdx = (activeIdx + 1) % currentFiltered.length;
+              activeIdx = stepActiveIndex(activeIdx, 1, currentFiltered.length);
               renderDropdown();
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               if (!currentFiltered.length) return;
-              activeIdx = (activeIdx - 1 + currentFiltered.length) % currentFiltered.length;
+              activeIdx = stepActiveIndex(activeIdx, -1, currentFiltered.length);
               renderDropdown();
             } else if (e.key === 'Enter') {
               if (activeIdx >= 0 && currentFiltered[activeIdx]) {
@@ -347,11 +339,7 @@ export function MultiSelect(userProps: MultiSelectProps): HTMLDivElement {
             }
           });
 
-          const ref = props.ref;
-          if (ref) {
-            if (typeof ref === 'function') ref(input as unknown as HTMLElement);
-            else (ref as { current: HTMLInputElement | null }).current = input;
-          }
+          assignRef(props.ref, input as unknown as HTMLElement);
         });
 
         if (clearable) {

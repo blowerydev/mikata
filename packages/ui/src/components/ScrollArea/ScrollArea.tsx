@@ -1,7 +1,9 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ScrollAreaProps } from './ScrollArea.types';
+import { useProps } from '../../theme/component-defaults';
 import './ScrollArea.css';
 
 function resolveSize(v: string | number | undefined): string | undefined {
@@ -10,7 +12,7 @@ function resolveSize(v: string | number | undefined): string | undefined {
 }
 
 export function ScrollArea(userProps: ScrollAreaProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as ScrollAreaProps;
+  const props = useProps<ScrollAreaProps>('ScrollArea', userProps);
 
   return adoptElement<HTMLElement>('div', (root) => {
     renderEffect(() => {
@@ -57,10 +59,6 @@ export function ScrollArea(userProps: ScrollAreaProps): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

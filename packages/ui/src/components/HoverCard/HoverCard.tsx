@@ -1,12 +1,14 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { clampFloatingElement } from '../../utils/clamp-floating';
+import { assignRef } from '../../utils/merge-refs';
 import type { HoverCardProps } from './HoverCard.types';
+import { useProps } from '../../theme/component-defaults';
 import './HoverCard.css';
 
 export function HoverCard(userProps: HoverCardProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as HoverCardProps;
+  const props = useProps<HoverCardProps>('HoverCard', userProps);
 
   const target = props.target;
   const children = props.children;
@@ -80,10 +82,6 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(wrapper);
-      else (ref as { current: HTMLElement | null }).current = wrapper;
-    }
+    assignRef(props.ref, wrapper);
   });
 }

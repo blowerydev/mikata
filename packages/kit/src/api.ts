@@ -25,7 +25,9 @@
  * list, which the adapter feeds into `dispatchApiRoute()`.
  */
 
+import { compilePattern, execPattern } from '@mikata/router';
 import { createCookies, type Cookies } from './cookies';
+import { extractPathname } from './request-url';
 
 export interface ApiContext {
   /** The inbound `Request`. Use `.json()` / `.formData()` / `.text()` etc. */
@@ -104,24 +106,11 @@ export async function dispatchApiRoute(
   const upper = method.toUpperCase() as HttpMethod;
 
   for (const route of apiRoutes) {
-    const compiled = compilePath(route.path);
-    const m = compiled.regex.exec(pathname);
-    if (!m) continue;
-
-    const params: Record<string, string> = {};
-    let decodeFailed = false;
-    for (let i = 0; i < compiled.paramNames.length; i++) {
-      try {
-        params[compiled.paramNames[i]!] = decodeURIComponent(m[i + 1]!);
-      } catch {
-        // Malformed percent-encoding in a path segment is a bad
-        // request, not a server error - skip the route and let the
-        // outer dispatcher return a 404.
-        decodeFailed = true;
-        break;
-      }
-    }
-    if (decodeFailed) continue;
+    // `null` for no match, and for malformed percent-encoding in a
+    // param - a bad request, not a server error, so the outer
+    // dispatcher returns a 404.
+    const params = execPattern(compilePattern(route.path), pathname);
+    if (!params) continue;
 
     const mod = await route.lazy();
     // HEAD falls back to GET (RFC 9110): same headers, body dropped below.
@@ -167,52 +156,8 @@ export async function dispatchApiRoute(
 }
 
 // ---------------------------------------------------------------------------
-// internal: path compilation
+// internal: verbs
 // ---------------------------------------------------------------------------
-
-/**
- * Compile a kit path pattern to a regex + captured-param names. Mirrors
- * `@mikata/router`'s matcher (`:param` captures a single segment, `*`
- * captures the rest) but kept local so API dispatch stays independent
- * of the page router.
- */
-function compilePath(path: string): { regex: RegExp; paramNames: string[] } {
-  const paramNames: string[] = [];
-  const parts = path.split('/').filter(Boolean);
-
-  let pattern = '^';
-  for (const part of parts) {
-    if (part === '*' || part === '**') {
-      paramNames.push('*');
-      pattern += '/(.+)';
-    } else if (part.startsWith(':')) {
-      paramNames.push(part.slice(1));
-      pattern += '/([^/]+)';
-    } else {
-      pattern += '/' + escapeRegex(part);
-    }
-  }
-  if (pattern === '^') pattern = '^/';
-  pattern += '/?$';
-
-  return { regex: new RegExp(pattern), paramNames };
-}
-
-function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function extractPathname(url: string): string {
-  if (url.startsWith('/')) {
-    const qIdx = url.indexOf('?');
-    return qIdx >= 0 ? url.slice(0, qIdx) : url;
-  }
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
-}
 
 const ALL_VERBS: readonly HttpMethod[] = [
   'GET',

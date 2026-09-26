@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { ThemeIconProps } from './ThemeIcon.types';
 import './ThemeIcon.css';
 
 export function ThemeIcon(userProps: ThemeIconProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<ThemeIconProps>('ThemeIcon') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as ThemeIconProps;
+  const props = useProps<ThemeIconProps>('ThemeIcon', userProps);
 
   return adoptElement<HTMLElement>('span', (el) => {
     renderEffect(() => {
@@ -48,10 +46,6 @@ export function ThemeIcon(userProps: ThemeIconProps = {}): HTMLElement {
     const children = props.children;
     if (children && children.parentNode !== el) el.appendChild(children);
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

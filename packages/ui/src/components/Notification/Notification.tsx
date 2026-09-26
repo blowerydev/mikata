@@ -1,18 +1,16 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { Loader } from '../Loader';
+import { assignRef } from '../../utils/merge-refs';
 import type { NotificationProps } from './Notification.types';
 import './Notification.css';
 
 export function Notification(userProps: NotificationProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<NotificationProps>('Notification') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as NotificationProps;
+  const props = useProps<NotificationProps>('Notification', userProps);
 
   const loading = props.loading;
   const icon = props.icon;
@@ -98,10 +96,6 @@ export function Notification(userProps: NotificationProps = {}): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

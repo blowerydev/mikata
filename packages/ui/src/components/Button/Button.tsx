@@ -1,15 +1,16 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { Loader } from '../Loader';
+import { assignRef } from '../../utils/merge-refs';
 import type { ButtonProps } from './Button.types';
 import './Button.css';
 
 // Pilot component for the lazy-props + hydration-aware pattern:
 //   - Never destructure `props`; every read goes through `props.foo` so
 //     getters (JSX compilation, i18n, signal-backed values) stay live.
-//   - Merge defaults with `_mergeProps` — it preserves getter descriptors.
+//   - Resolve props with `useProps` — it preserves getter descriptors.
 //   - DOM writes that mirror a prop wrap in `renderEffect` so they re-run
 //     when the prop's underlying signal changes.
 //   - `adoptElement` pulls the server-rendered element out of the
@@ -19,10 +20,7 @@ import './Button.css';
 //     and auto-attach. No `appendChild` calls are needed - the helper
 //     handles attachment for both paths.
 export function Button(userProps: ButtonProps = {}): HTMLButtonElement {
-  const props = _mergeProps(
-    useComponentDefaults<ButtonProps>('Button') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as ButtonProps;
+  const props = useProps<ButtonProps>('Button', userProps);
 
   return adoptElement<HTMLButtonElement>('button', (el) => {
     renderEffect(() => {
@@ -53,11 +51,7 @@ export function Button(userProps: ButtonProps = {}): HTMLButtonElement {
 
     if (props.onClick) el.addEventListener('click', props.onClick as EventListener);
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLButtonElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
 
     // Left icon slot: wrapper is created once; the icon node itself
     // may be swapped reactively if the user supplies a getter-backed prop.

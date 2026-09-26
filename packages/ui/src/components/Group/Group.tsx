@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { GroupProps } from './Group.types';
+import { useProps } from '../../theme/component-defaults';
 import './Group.css';
 
-export function Group(props: GroupProps = {}): HTMLElement {
+export function Group(userProps: GroupProps = {}): HTMLElement {
+  const props = useProps<GroupProps>('Group', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-group', props.classNames?.root, props.class);
@@ -34,10 +37,6 @@ export function Group(props: GroupProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

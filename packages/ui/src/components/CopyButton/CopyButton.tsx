@@ -1,13 +1,14 @@
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { copyText } from '../../utils/create-clipboard';
 import type { CopyButtonProps } from './CopyButton.types';
+import { useProps } from '../../theme/component-defaults';
 
 /**
  * Render-prop wrapper that provides a `copy` function and a `copied`
  * flag. Swaps its child when `copied` toggles.
  */
 export function CopyButton(userProps: CopyButtonProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as CopyButtonProps;
+  const props = useProps<CopyButtonProps>('CopyButton', userProps);
   const children = props.children;
 
   let copied = false;

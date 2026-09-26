@@ -26,8 +26,6 @@ import {
 } from './adopt';
 import { isMktSlot } from './dom';
 
-declare const __DEV__: boolean;
-
 const DOCUMENT_FRAGMENT = 11;
 
 /**

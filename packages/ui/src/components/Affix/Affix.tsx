@@ -1,8 +1,10 @@
-import { onCleanup, _mergeProps } from '@mikata/runtime';
+import { onCleanup } from '@mikata/runtime';
 import { renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
+import { assignRef } from '../../utils/merge-refs';
 import type { AffixProps } from './Affix.types';
+import { useProps } from '../../theme/component-defaults';
 import './Affix.css';
 
 function resolveCss(v: number | string | undefined): string | undefined {
@@ -11,7 +13,7 @@ function resolveCss(v: number | string | undefined): string | undefined {
 }
 
 export function Affix(userProps: AffixProps = {}): Comment {
-  const props = _mergeProps(userProps as Record<string, unknown>) as AffixProps;
+  const props = useProps<AffixProps>('Affix', userProps);
 
   // Portaled element: attaches to document.body, no hydration adopt.
   // Doesn't go through `adoptElement` because there is no SSR-
@@ -45,11 +47,7 @@ export function Affix(userProps: AffixProps = {}): Comment {
 
   document.body.appendChild(el);
 
-  const ref = props.ref;
-  if (ref) {
-    if (typeof ref === 'function') ref(el);
-    else (ref as { current: HTMLElement | null }).current = el;
-  }
+  assignRef(props.ref, el);
 
   onCleanup(() => { el.remove(); });
 

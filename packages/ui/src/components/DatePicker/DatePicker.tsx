@@ -1,8 +1,8 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { createIcon, ChevronLeft, ChevronRight } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
 import {
   startOfMonth, addMonths, addDays, isSameDay, isSameMonth,
@@ -10,6 +10,7 @@ import {
   getMonthMatrix, getMonthLabels, getWeekdayLabels, getFirstDayOfWeek,
   getDecadeRange,
 } from '../_internal/dates';
+import { assignRef } from '../../utils/merge-refs';
 import type { DatePickerProps } from './DatePicker.types';
 import '../Calendar/Calendar.css';
 import '../MonthPicker/MonthPicker.css';
@@ -19,10 +20,7 @@ type Level = 'day' | 'month' | 'year';
 type Value = Date | Date[] | [Date | null, Date | null] | null;
 
 export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<DatePickerProps>('DatePicker') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as DatePickerProps;
+  const props = useProps<DatePickerProps>('DatePicker', userProps);
 
   const type = props.type ?? 'default';
   const value = props.value;
@@ -488,10 +486,6 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

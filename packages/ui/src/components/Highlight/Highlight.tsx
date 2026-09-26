@@ -1,14 +1,16 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { HighlightProps } from './Highlight.types';
+import { useProps } from '../../theme/component-defaults';
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function Highlight(userProps: HighlightProps): HTMLSpanElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as HighlightProps;
+  const props = useProps<HighlightProps>('Highlight', userProps);
 
   // `children`, `highlight`, `color` are structural - the split/mark
   // tree is built once at setup. On hydration the adopted span already
@@ -49,10 +51,6 @@ export function Highlight(userProps: HighlightProps): HTMLSpanElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLSpanElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

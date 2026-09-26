@@ -28,6 +28,7 @@ import {
   provideRouter,
   routeOutlet,
   createMemoryHistory,
+  compilePattern,
   joinPaths,
   type RouteDefinition,
   type RouterOptions,
@@ -60,6 +61,7 @@ import { resolveManifestArgument } from './client';
 export type { NotFoundModuleLoader, RouteManifestModule };
 
 import { _getVerifyHydration } from './verify-flag';
+import { extractPathname } from './request-url';
 // Re-export for backwards compatibility — call sites that want to flip
 // the flag should import from `./verify-flag` directly (zero transitive
 // runtime deps) but the setter is safe to re-export here.
@@ -566,35 +568,7 @@ async function resolveRoute(
  * boundary. When in doubt, pre-load.
  */
 function pathMightMatch(pathname: string, fullPath: string): boolean {
-  if (fullPath === '/' || fullPath === '') return true;
-  // Convert :param / * segments into regex wildcards.
-  const re = new RegExp(
-    '^' +
-      fullPath
-        .split('/')
-        .map((seg) => {
-          if (!seg) return '';
-          if (seg === '*' || seg === '**') return '/.+';
-          if (seg.startsWith(':')) return '/[^/]+';
-          return '/' + seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        })
-        .join('') +
-      '(?:/|$)',
-  );
-  return re.test(pathname);
-}
-
-function extractPathname(url: string): string {
-  // Accept both absolute URLs and bare paths.
-  if (url.startsWith('/')) {
-    const qIdx = url.indexOf('?');
-    return qIdx >= 0 ? url.slice(0, qIdx) : url;
-  }
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url;
-  }
+  return compilePattern(fullPath, { prefix: true }).regex.test(pathname);
 }
 
 /**

@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { ProgressProps } from './Progress.types';
 import './Progress.css';
 
 export function Progress(userProps: ProgressProps): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<ProgressProps>('Progress') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as ProgressProps;
+  const props = useProps<ProgressProps>('Progress', userProps);
 
   const hasLabel = props.label != null;
 
@@ -52,10 +50,6 @@ export function Progress(userProps: ProgressProps): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

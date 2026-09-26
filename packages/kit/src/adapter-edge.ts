@@ -31,8 +31,17 @@
  * A single built `entry-server.js` feeds both adapters.
  */
 
-import { spliceHead } from './splice-head';
-import { dispatchApiRoute, type ApiRouteDefinition } from './api';
+import { dispatchApiRoute } from './api';
+import {
+  buildPageReply,
+  DEFAULT_HEAD_MARKER,
+  DEFAULT_OUTLET,
+  FORM_SUBMIT_HEADER,
+  isEnhancedSubmit,
+  replyToResponse,
+  type ServerEntryModule,
+  type ServerRenderResult,
+} from './render-reply';
 
 export interface EdgeRenderContext {
   /** Full request URL pathname + search + hash (no origin). */
@@ -53,48 +62,9 @@ export interface EdgeRenderContext {
   cookieHeader: string | null;
 }
 
-export interface EdgeRenderResult {
-  html: string;
-  stateScript?: string;
-  /** HTTP status. Defaults to 200. */
-  status?: number;
-  /** Extra response headers — for cache control etc. */
-  headers?: Record<string, string>;
-  /**
-   * Serialised `<head>` tags to splice into the template. Empty string
-   * is treated as omission.
-   */
-  headTags?: string;
-  /**
-   * Set by `renderRoute` when a matched action returned a Response with
-   * a `Location` header. The adapter sends an HTTP redirect instead of
-   * rendering HTML.
-   */
-  redirect?: { url: string; status: number };
-  /** Loader results keyed by route `fullPath` — echoed on enhanced submits. */
-  loaderData?: Record<string, unknown>;
-  /** Action results keyed by route `fullPath` — echoed on enhanced submits. */
-  actionData?: Record<string, unknown>;
-  /**
-   * Set-Cookie header values queued during the render. Each entry is
-   * appended as its own `set-cookie` header on the outgoing Response so
-   * the runtime emits them as separate HTTP headers (per RFC 6265).
-   */
-  setCookies?: readonly string[];
-}
+export type EdgeRenderResult = ServerRenderResult;
 
-export interface EdgeServerEntry {
-  render(
-    ctx: EdgeRenderContext,
-  ): Promise<EdgeRenderResult> | EdgeRenderResult;
-  /**
-   * Flat list of API-route definitions, typically re-exported from the
-   * `virtual:mikata-routes` module. When present, the adapter tries API
-   * dispatch before SSR so URL patterns like `/api/users/:id` resolve
-   * to the handler's `Response` without touching the renderer.
-   */
-  apiRoutes?: readonly ApiRouteDefinition[];
-}
+export type EdgeServerEntry = ServerEntryModule<EdgeRenderContext>;
 
 export interface CreateFetchHandlerOptions {
   /**
@@ -121,12 +91,6 @@ export interface CreateFetchHandlerOptions {
    */
   headMarker?: string;
 }
-
-const DEFAULT_OUTLET = '<!--ssr-outlet-->';
-const DEFAULT_HEAD_MARKER = '<!--mikata-head-->';
-
-/** Request header that marks a fetch-enhanced form submit — see `form.ts`. */
-const FORM_SUBMIT_HEADER = 'x-mikata-form';
 
 /**
  * Build a `(request: Request) => Promise<Response>` handler.
@@ -164,59 +128,14 @@ export function createFetchHandler(
         if (apiResponse) return apiResponse;
       }
 
-      const isEnhancedSubmit = request.headers.get(FORM_SUBMIT_HEADER) !== null;
-
-      const rendered = await Promise.resolve(
-        options.serverEntry.render({ url, request, cookieHeader }),
-      );
-
-      const {
-        html,
-        stateScript = '',
-        status = 200,
-        headers,
-        headTags = '',
-        redirect,
-        loaderData,
-        actionData,
-        setCookies,
-      } = rendered;
-
-      // Redirect short-circuit. For a native submit respond with a real
-      // HTTP redirect; for an enhanced submit reply with JSON so the
-      // client-side form handler can call `router.navigate()` without a
-      // full-page reload. Cookies queued during the render (typically a
-      // session commit) ride along in both cases.
-      if (redirect) {
-        if (isEnhancedSubmit) {
-          return jsonResponse(
-            redirect.status,
-            { redirect, loaderData, actionData },
-            { headers, setCookies },
-          );
-        }
-        const h = buildHeaders({ headers, setCookies });
-        h.set('Location', redirect.url);
-        return new Response(null, { status: redirect.status, headers: h });
-      }
-
-      // Enhanced submits never want HTML back — the client merges the
-      // JSON into its stores in place.
-      if (isEnhancedSubmit) {
-        return jsonResponse(
-          status,
-          { loaderData, actionData },
-          { headers, setCookies },
-        );
-      }
-
-      const withHead = spliceHead(template, headTags, headMarker);
-      // Function replacer: a string replacement would expand `$&`, `$'`
-      // and `$`` found in rendered user content.
-      const full = withHead.replace(outletMarker, () => html + stateScript);
-      const h = buildHeaders({ headers, setCookies });
-      h.set('Content-Type', 'text/html; charset=utf-8');
-      return new Response(full, { status, headers: h });
+      const rendered = await options.serverEntry.render({ url, request, cookieHeader });
+      const reply = await buildPageReply(rendered, {
+        enhancedSubmit: isEnhancedSubmit(method, request.headers.get(FORM_SUBMIT_HEADER)),
+        template: () => template,
+        outletMarker,
+        headMarker,
+      });
+      return replyToResponse(reply);
     } catch (err) {
       // Fail loudly to the platform's log pipeline; respond with a terse
       // 500 so we don't leak stack traces to users. Matches adapter-node.
@@ -228,34 +147,4 @@ export function createFetchHandler(
       });
     }
   };
-}
-
-function jsonResponse(
-  status: number,
-  body: unknown,
-  extra: { headers?: Record<string, string>; setCookies?: readonly string[] },
-): Response {
-  const h = buildHeaders(extra);
-  h.set('Content-Type', 'application/json; charset=utf-8');
-  return new Response(JSON.stringify(body), { status, headers: h });
-}
-
-/**
- * Build a Headers object from the optional map + Set-Cookie list. Each
- * `setCookies` entry is appended (not set) so the runtime emits them as
- * separate `Set-Cookie` headers — matching the RFC 6265 shape Node's
- * `res.setHeader('Set-Cookie', [...])` produces in `adapter-node`.
- */
-function buildHeaders(opts: {
-  headers?: Record<string, string>;
-  setCookies?: readonly string[];
-}): Headers {
-  const h = new Headers();
-  if (opts.headers) {
-    for (const [k, v] of Object.entries(opts.headers)) h.set(k, v);
-  }
-  if (opts.setCookies && opts.setCookies.length > 0) {
-    for (const cookie of opts.setCookies) h.append('set-cookie', cookie);
-  }
-  return h;
 }

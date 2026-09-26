@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { BackgroundImageProps } from './BackgroundImage.types';
+import { useProps } from '../../theme/component-defaults';
 import './BackgroundImage.css';
 
 export function BackgroundImage(userProps: BackgroundImageProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as BackgroundImageProps;
+  const props = useProps<BackgroundImageProps>('BackgroundImage', userProps);
 
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
@@ -38,10 +40,6 @@ export function BackgroundImage(userProps: BackgroundImageProps): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

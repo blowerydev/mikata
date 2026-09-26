@@ -29,6 +29,13 @@ import { isValidProjectName } from './validate.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEMPLATES = resolve(__dirname, '..', 'templates');
 
+// Mikata packages are released together. Templates list them as
+// `workspace:^`; generated apps get this scaffolder's own version.
+const MIKATA_RANGE = `^${
+  (JSON.parse(readFileSync(resolve(__dirname, '..', 'package.json'), 'utf8')) as { version: string })
+    .version
+}`;
+
 // Names we silently ignore when deciding whether a target directory is "empty".
 const IGNORABLE_ENTRIES = new Set(['.DS_Store', 'Thumbs.db', '.git']);
 
@@ -168,9 +175,22 @@ function writeProject(cfg: ResolvedConfig, targetDir: string): void {
     mergeDeps(pkg, 'devDependencies', manifest.devDeps, feat, depVersions);
     if (manifest.scripts) Object.assign((pkg.scripts ??= {}), manifest.scripts);
   }
-  pkg.dependencies = sortKeys(pkg.dependencies);
-  pkg.devDependencies = sortKeys(pkg.devDependencies);
+  pkg.dependencies = sortKeys(fillMikataVersions(pkg.dependencies, MIKATA_RANGE));
+  pkg.devDependencies = sortKeys(fillMikataVersions(pkg.devDependencies, MIKATA_RANGE));
   writeFileSync(join(targetDir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+}
+
+/** Replace the templates' `workspace:^` placeholders with `range`. */
+export function fillMikataVersions(
+  deps: Record<string, string> | undefined,
+  range: string
+): Record<string, string> | undefined {
+  if (!deps) return deps;
+  const out: Record<string, string> = {};
+  for (const [name, version] of Object.entries(deps)) {
+    out[name] = version === 'workspace:^' ? range : version;
+  }
+  return out;
 }
 
 /**

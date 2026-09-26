@@ -1,16 +1,14 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
+import { assignRef } from '../../utils/merge-refs';
 import type { SliderProps } from './Slider.types';
 import './Slider.css';
 
 export function Slider(userProps: SliderProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<SliderProps>('Slider') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as SliderProps;
+  const props = useProps<SliderProps>('Slider', userProps);
 
   const id = uniqueId('slider');
   const initialMin = props.min ?? 0;
@@ -90,11 +88,7 @@ export function Slider(userProps: SliderProps = {}): HTMLDivElement {
         if (updateLabel) updateLabel(num);
       });
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input as unknown as HTMLElement);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input as unknown as HTMLElement);
     });
   });
 }

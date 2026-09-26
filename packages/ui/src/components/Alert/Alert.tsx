@@ -1,16 +1,14 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { AlertProps } from './Alert.types';
 import './Alert.css';
 
 export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<AlertProps>('Alert') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as AlertProps;
+  const props = useProps<AlertProps>('Alert', userProps);
 
   // `icon`, presence of `title`/`children`, and `closable` are
   // structural - they decide which sub-elements exist. Content inside
@@ -88,10 +86,6 @@ export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

@@ -24,8 +24,6 @@ import { registerNode, unregisterNode } from './debug';
 import type { ReadSignal } from './signal';
 import { SIGNAL_BRAND } from './brand';
 
-declare const __DEV__: boolean;
-
 /**
  * State and behavior of one computed. Methods live on the prototype rather
  * than as per-instance closures: a chain of computeds revalidates through

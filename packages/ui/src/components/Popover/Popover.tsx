@@ -1,13 +1,15 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement, createRef } from '@mikata/runtime';
+import { adoptElement, createRef } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { onClickOutside } from '../../utils/on-click-outside';
+import { assignRef } from '../../utils/merge-refs';
 import type { PopoverProps } from './Popover.types';
+import { useProps } from '../../theme/component-defaults';
 import './Popover.css';
 
 export function Popover(userProps: PopoverProps): HTMLSpanElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as PopoverProps;
+  const props = useProps<PopoverProps>('Popover', userProps);
 
   const target = props.target;
   const children = props.children;
@@ -65,10 +67,6 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(wrapper);
-      else (ref as { current: HTMLSpanElement | null }).current = wrapper;
-    }
+    assignRef(props.ref, wrapper);
   });
 }

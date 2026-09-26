@@ -7,8 +7,6 @@
 
 import { reactive, batch } from '@mikata/reactivity';
 
-declare const __DEV__: boolean;
-
 export type SetStoreFunction<T extends object> = {
   (updater: Partial<T> | ((draft: T) => void)): void;
 };

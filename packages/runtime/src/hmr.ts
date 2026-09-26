@@ -14,8 +14,6 @@
 import { createScope, type Scope } from '@mikata/reactivity';
 import { _createComponent, disposeComponent } from './component';
 
-declare const __DEV__: boolean;
-
 /**
  * A tracked component instance that can be re-rendered on HMR.
  */

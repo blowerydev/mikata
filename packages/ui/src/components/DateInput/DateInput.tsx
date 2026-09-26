@@ -1,21 +1,20 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
-import { _mergeProps, createRef, adoptElement } from '@mikata/runtime';
+import { createRef, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { onClickOutside } from '../../utils/on-click-outside';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { InputWrapper } from '../_internal/InputWrapper';
 import { DatePicker } from '../DatePicker';
 import { formatISODate, parseISODate, formatDisplayDate, isBefore, isAfter } from '../_internal/dates';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { DateInputProps } from './DateInput.types';
 import './DateInput.css';
 
 export function DateInput(userProps: DateInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<DateInputProps>('DateInput') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as DateInputProps;
+  const props = useProps<DateInputProps>('DateInput', userProps);
 
   const value = props.value;
   const defaultValue = props.defaultValue ?? null;
@@ -95,17 +94,8 @@ export function DateInput(userProps: DateInputProps = {}): HTMLDivElement {
         input.autocomplete = 'off';
         renderEffect(() => { input.placeholder = props.placeholder ?? ''; });
         renderEffect(() => { input.disabled = !!props.disabled; });
-        renderEffect(() => {
-          if (props.required) input.setAttribute('aria-required', 'true');
-          else input.removeAttribute('aria-required');
-        });
-        renderEffect(() => {
-          const parts: string[] = [];
-          if (props.description) parts.push(`${id}-description`);
-          if (hasError(props.error)) parts.push(`${id}-error`);
-          if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-          else input.removeAttribute('aria-describedby');
-        });
+        bindAriaRequired(input, props);
+        bindAriaDescribedBy(input, id, props);
         renderEffect(() => {
           if (hasError(props.error)) {
             input.setAttribute('aria-invalid', 'true');
@@ -170,11 +160,7 @@ export function DateInput(userProps: DateInputProps = {}): HTMLDivElement {
         onCleanup(() => disposeClamp?.());
       }
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(container as unknown as HTMLInputElement);
-        else (ref as { current: HTMLElement | null }).current = container;
-      }
+      assignRef(props.ref, container as unknown as HTMLInputElement);
     });
 
   return InputWrapper({
@@ -195,11 +181,3 @@ function isSameNullableDate(a: Date | null | undefined, b: Date | null): boolean
   return a.getTime() === b.getTime();
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

@@ -1,7 +1,9 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { RingProgressProps, RingProgressSection } from './RingProgress.types';
+import { useProps } from '../../theme/component-defaults';
 import './RingProgress.css';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -14,7 +16,7 @@ function resolveColor(c: string | undefined): string {
 }
 
 export function RingProgress(userProps: RingProgressProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as RingProgressProps;
+  const props = useProps<RingProgressProps>('RingProgress', userProps);
 
   const label = props.label;
 
@@ -118,10 +120,6 @@ export function RingProgress(userProps: RingProgressProps = {}): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

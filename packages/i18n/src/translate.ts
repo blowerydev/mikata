@@ -1,7 +1,5 @@
 import { formatIcu, looksLikeIcu } from './icu';
 
-declare const __DEV__: boolean;
-
 /**
  * Resolve a dot-path key on a nested object.
  * Returns the value at that path, or undefined if not found.

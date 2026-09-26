@@ -9,6 +9,8 @@
  * actually touch — not a full HTML5 DOM.
  */
 
+import { escapeAttr, escapeComment, escapeText } from './serialize';
+
 export const ELEMENT_NODE = 1;
 export const TEXT_NODE = 3;
 export const COMMENT_NODE = 8;
@@ -710,7 +712,7 @@ function createShim(): ActiveShim {
 // We implement exactly that; anything richer goes through user `innerHTML`
 // which the runtime warns about and doesn't walk over.
 
-const VOID_ELEMENTS = new Set([
+export const VOID_ELEMENTS = new Set([
   'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
   'link', 'meta', 'source', 'track', 'wbr',
 ]);
@@ -879,19 +881,4 @@ function serializeForInner(node: SNode): string {
     return out;
   }
   return '';
-}
-
-function escapeText(s: string): string {
-  return s.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]!));
-}
-
-function escapeAttr(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;');
-}
-
-function escapeComment(data: string): string {
-  return data.replace(/--/g, '- -').replace(/-$/g, '- ');
 }

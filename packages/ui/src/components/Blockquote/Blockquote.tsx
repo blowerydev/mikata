@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { BlockquoteProps } from './Blockquote.types';
+import { useProps } from '../../theme/component-defaults';
 import './Blockquote.css';
 
-export function Blockquote(props: BlockquoteProps = {}): HTMLElement {
+export function Blockquote(userProps: BlockquoteProps = {}): HTMLElement {
+  const props = useProps<BlockquoteProps>('Blockquote', userProps);
   return adoptElement<HTMLElement>('blockquote', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-blockquote', props.class, props.classNames?.root);
@@ -53,10 +56,6 @@ export function Blockquote(props: BlockquoteProps = {}): HTMLElement {
       });
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

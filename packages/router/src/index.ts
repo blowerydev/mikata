@@ -14,7 +14,9 @@ export type { TestRouterOptions } from './testing';
 
 // Route definition
 export { defineRoutes } from './route-definition';
-export { joinPaths } from './path';
+export { joinPaths, fillParams } from './path';
+export { compilePattern, execPattern } from './pattern';
+export type { CompiledPattern, CompileOptions } from './pattern';
 export { searchParam } from './search-params';
 
 // Rendering

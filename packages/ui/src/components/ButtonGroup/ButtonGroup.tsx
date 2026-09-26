@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ButtonGroupProps } from './ButtonGroup.types';
+import { useProps } from '../../theme/component-defaults';
 import './ButtonGroup.css';
 
 export function ButtonGroup(userProps: ButtonGroupProps = {}): HTMLDivElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as ButtonGroupProps;
+  const props = useProps<ButtonGroupProps>('ButtonGroup', userProps);
 
   return adoptElement<HTMLDivElement>('div', (el) => {
     renderEffect(() => {
@@ -23,10 +25,6 @@ export function ButtonGroup(userProps: ButtonGroupProps = {}): HTMLDivElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLDivElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

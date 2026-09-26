@@ -8,7 +8,7 @@
  * `window.__MIKATA_ERROR_OVERLAY__ = false` before `render` runs.
  */
 
-declare const __DEV__: boolean;
+import { escapeHtml } from './devtools/format';
 
 interface ErrorEntry {
   title: string;
@@ -119,13 +119,6 @@ function ensureHost(): void {
   document.body.appendChild(host);
 }
 
-function escape(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 function render(): void {
   if (!listEl) return;
   if (entries.length === 0) {
@@ -142,12 +135,12 @@ function render(): void {
     el.innerHTML = [
       '<div class="header">',
       '<span class="brand">Mikata</span>',
-      `<span class="title">${escape(entry.title)}</span>`,
+      `<span class="title">${escapeHtml(entry.title)}</span>`,
       entry.count > 1 ? `<span class="count">×${entry.count}</span>` : '',
       '<button class="dismiss" aria-label="Dismiss">×</button>',
       '</div>',
-      `<div class="message">${escape(entry.message)}</div>`,
-      entry.stack ? `<pre class="stack">${escape(entry.stack)}</pre>` : '',
+      `<div class="message">${escapeHtml(entry.message)}</div>`,
+      entry.stack ? `<pre class="stack">${escapeHtml(entry.stack)}</pre>` : '',
     ].join('');
     const btn = el.querySelector('.dismiss') as HTMLButtonElement;
     btn.addEventListener('click', () => {

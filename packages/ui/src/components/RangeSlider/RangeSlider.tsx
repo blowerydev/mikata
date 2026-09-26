@@ -1,12 +1,14 @@
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
 import { useDirection } from '../../theme';
+import { assignRef } from '../../utils/merge-refs';
 import type { RangeSliderProps } from './RangeSlider.types';
+import { useProps } from '../../theme/component-defaults';
 import './RangeSlider.css';
 
 export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as Record<string, unknown>) as RangeSliderProps;
+  const props = useProps<RangeSliderProps>('RangeSlider', userProps);
   const direction = useDirection();
 
   const min = props.min ?? 0;
@@ -265,11 +267,7 @@ export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }
 

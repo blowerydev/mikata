@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { OverlayProps } from './Overlay.types';
+import { useProps } from '../../theme/component-defaults';
 import './Overlay.css';
 
 export function Overlay(userProps: OverlayProps = {}): HTMLDivElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as OverlayProps;
+  const props = useProps<OverlayProps>('Overlay', userProps);
 
   const children = props.children;
   const onClick = props.onClick;
@@ -45,10 +47,6 @@ export function Overlay(userProps: OverlayProps = {}): HTMLDivElement {
 
     if (onClick) el.addEventListener('click', (e) => onClick(e as MouseEvent));
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLDivElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

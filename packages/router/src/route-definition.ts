@@ -4,7 +4,7 @@
  */
 
 import type { RouteDefinition, NormalizedRoute } from './types';
-import { parseSegments, compilePath } from './matching';
+import { parseSegments, compilePattern } from './pattern';
 import { joinPaths } from './path';
 
 // ---------------------------------------------------------------------------
@@ -41,7 +41,7 @@ export function normalizeRoutes(
 ): NormalizedRoute[] {
   return routes.map((route) => {
     const fullPath = joinPaths(parentPath, route.path);
-    const { regex, paramNames } = compilePath(fullPath);
+    const { regex, paramNames } = compilePattern(fullPath);
 
     const normalized: NormalizedRoute = {
       fullPath,

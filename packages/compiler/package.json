@@ -49,6 +49,10 @@
     "@babel/types": "^7.26.0"
   },
   "peerDependencies": {
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "@mikata/runtime": "workspace:^"
+  },
+  "devDependencies": {
+    "@mikata/runtime": "workspace:*"
   }
 }

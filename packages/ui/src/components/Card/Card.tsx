@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { CardProps } from './Card.types';
 import './Card.css';
 
 export function Card(userProps: CardProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<CardProps>('Card') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as CardProps;
+  const props = useProps<CardProps>('Card', userProps);
 
   // `header` / `footer` are immutable props read once at render; the
   // subtree shape is fixed per instance, so SSR and client agree on
@@ -68,10 +66,6 @@ export function Card(userProps: CardProps = {}): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ContainerProps } from './Container.types';
+import { useProps } from '../../theme/component-defaults';
 import './Container.css';
 
-export function Container(props: ContainerProps = {}): HTMLElement {
+export function Container(userProps: ContainerProps = {}): HTMLElement {
+  const props = useProps<ContainerProps>('Container', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-container', props.class);
@@ -29,10 +32,6 @@ export function Container(props: ContainerProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

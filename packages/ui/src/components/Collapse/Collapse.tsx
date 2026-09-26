@@ -1,11 +1,13 @@
 import { effect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { CollapseProps } from './Collapse.types';
+import { useProps } from '../../theme/component-defaults';
 import './Collapse.css';
 
 export function Collapse(userProps: CollapseProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as CollapseProps;
+  const props = useProps<CollapseProps>('Collapse', userProps);
 
   const children = props.children;
   const duration = props.duration ?? 200;
@@ -75,10 +77,6 @@ export function Collapse(userProps: CollapseProps): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

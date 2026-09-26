@@ -20,9 +20,19 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { Connect, ViteDevServer } from 'vite';
-import { spliceHead } from './splice-head';
-import { dispatchApiRoute, type ApiRouteDefinition } from './api';
-import { buildRequestUrl } from './request-url';
+import { escapeText } from '@mikata/server';
+import {
+  ASSET_EXT_RE,
+  DEFAULT_MAX_BODY_BYTES,
+  serveNodeRequest,
+  type NodeRenderContext,
+} from './node-http';
+import {
+  DEFAULT_HEAD_MARKER,
+  DEFAULT_OUTLET,
+  type ServerEntryModule,
+  type ServerRenderResult,
+} from './render-reply';
 
 export interface SsrMiddlewareOptions {
   /** Project root (usually `config.root`). */
@@ -60,72 +70,14 @@ export interface SsrMiddlewareOptions {
 
 const DEFAULT_ENTRY = 'src/entry-server';
 const ENTRY_EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'] as const;
-const DEFAULT_OUTLET = '<!--ssr-outlet-->';
-const DEFAULT_HEAD_MARKER = '<!--mikata-head-->';
-const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 
-// URLs that look like a static asset get skipped — Vite's static-file
-// middleware handles those, and we don't want to render HTML for a CSS
-// request. `?` lets query strings come along for the ride.
-const ASSET_EXT_RE = /\.[a-z0-9]+(?:\?|$)/i;
-
-/** Request header that marks a fetch-enhanced form submit — see `form.ts`. */
-const FORM_SUBMIT_HEADER = 'x-mikata-form';
-
-export interface RenderContext {
-  url: string;
+export interface RenderContext extends NodeRenderContext {
   req: Connect.IncomingMessage;
-  /**
-   * Pre-built Fetch `Request` mirroring `req`. Present only for mutating
-   * methods (POST/PUT/PATCH/DELETE). Forward it to
-   * `renderRoute({ request })` so route actions can read the body.
-   */
-  request?: Request;
-  /**
-   * Raw inbound `Cookie:` header value, or `null` when there is none.
-   * Forward to `renderRoute({ cookieHeader })` so loaders / actions see
-   * the same snapshot the request arrived with.
-   */
-  cookieHeader?: string | null;
 }
 
-export interface RenderResult {
-  html: string;
-  stateScript?: string;
-  /** HTTP status — defaults to 200 if the user entry omits it. */
-  status?: number;
-  /**
-   * Serialised `<head>` tags to splice into the template. Empty string
-   * is treated the same as omission.
-   */
-  headTags?: string;
-  /**
-   * Populated when a matched action returned a Response with a
-   * `Location` header. Middleware responds with an HTTP redirect
-   * instead of rendering the HTML.
-   */
-  redirect?: { url: string; status: number };
-  /** Loader results keyed by route `fullPath` — echoed on enhanced submits. */
-  loaderData?: Record<string, unknown>;
-  /** Action results keyed by route `fullPath` — echoed on enhanced submits. */
-  actionData?: Record<string, unknown>;
-  /**
-   * Set-Cookie header values queued by the render (typically a session
-   * commit inside an action). Each entry is flushed as a separate
-   * Set-Cookie header on the response.
-   */
-  setCookies?: readonly string[];
-}
+export type RenderResult = ServerRenderResult;
 
-interface UserEntry {
-  render(ctx: RenderContext): RenderResult | Promise<RenderResult>;
-  /**
-   * Optional flat list of API routes, typically re-exported from the
-   * `virtual:mikata-routes` module. When present, the middleware tries
-   * API dispatch before SSR rendering.
-   */
-  apiRoutes?: readonly ApiRouteDefinition[];
-}
+type UserEntry = ServerEntryModule<RenderContext>;
 
 export function createSsrMiddleware(
   server: ViteDevServer,
@@ -139,15 +91,8 @@ export function createSsrMiddleware(
   const indexHtmlPath = path.resolve(options.projectRoot, 'index.html');
 
   return async function mikataSsrMiddleware(req, res, next) {
-    if (!req.url) return next();
-    const method = req.method ?? 'GET';
-    const isHead = method === 'HEAD';
-    // Treat HEAD like GET for read-side request shape, but bypass page
-    // SSR (HEAD responses MUST NOT carry a body). HEAD still flows
-    // through API dispatch below so registered HEAD handlers - and
-    // health checks against them - work in dev the same way they do
-    // in production.
-    const isMutation = method !== 'GET' && !isHead;
+    const url = req.url;
+    if (!url) return next();
     // Accept: "*/*", "text/html" etc. — but an HMR ping or a JS import
     // comes through with application/javascript preferences; skip those.
     // Form submits set Accept: application/json — let those through too.
@@ -160,7 +105,7 @@ export function createSsrMiddleware(
     ) {
       return next();
     }
-    if (ASSET_EXT_RE.test(req.url)) return next();
+    if (ASSET_EXT_RE.test(url)) return next();
 
     try {
       const entryAbs = await resolveEntry(options.projectRoot, entryRel);
@@ -177,103 +122,23 @@ export function createSsrMiddleware(
         );
       }
 
-      const apiRoutes = mod.apiRoutes;
-      const hasApi = !!(apiRoutes && apiRoutes.length > 0);
-
-      // Buffer body + build a Request for mutating methods. GET stays on
-      // the cheap read path — unless there are API routes registered,
-      // in which case we need a Request for every method so
-      // `dispatchApiRoute()` can hand it to the verb handler.
-      const request = isMutation
-        ? await buildFetchRequest(req, { trustProxy, maxBodyBytes })
-        : hasApi
-          ? await buildFetchRequest(req, { trustProxy, maxBodyBytes })
-          : undefined;
-
-      // API dispatch before SSR — a matching handler's `Response` is
-      // forwarded to the Node socket and we're done. `null` means no
-      // API route matched so we fall through to page rendering.
-      if (hasApi && request) {
-        const apiResponse = await dispatchApiRoute(
-          req.url,
-          method,
-          apiRoutes!,
-          request,
-        );
-        if (apiResponse) {
-          await sendFetchResponse(res, apiResponse);
-          return;
-        }
-      }
-
-      // HEAD doesn't get an SSR body (HEAD responses must be empty per
-      // RFC 7231). If no API route matched, hand back to Vite so static
-      // assets and HMR endpoints still respond correctly.
-      if (isHead) return next();
-
-      const isEnhancedSubmit =
-        request !== undefined && req.headers[FORM_SUBMIT_HEADER] !== undefined;
-
-      const rawCookieHeader = req.headers.cookie;
-      const cookieHeader =
-        typeof rawCookieHeader === 'string' ? rawCookieHeader : null;
-
-      const rendered = await mod.render({
-        url: req.url,
-        req,
-        request: isMutation ? request : undefined,
-        cookieHeader,
+      // HEAD still flows through API dispatch so registered HEAD
+      // handlers - and health checks against them - work in dev the same
+      // way they do in production. It doesn't get an SSR body (HEAD
+      // responses must be empty per RFC 7231): if no API route matched,
+      // hand back to Vite so static assets and HMR endpoints respond.
+      const handled = await serveNodeRequest(req, res, {
+        entry: mod as UserEntry,
+        trustProxy,
+        maxBodyBytes,
+        outletMarker,
+        headMarker,
+        template: async () =>
+          server.transformIndexHtml(url, await fs.readFile(indexHtmlPath, 'utf-8')),
+        renderHead: false,
       });
-      const {
-        html,
-        stateScript = '',
-        status = 200,
-        headTags = '',
-        redirect,
-        loaderData,
-        actionData,
-        setCookies,
-      } = rendered;
-
-      // Flush cookies before any of the three response paths so
-      // redirects, enhanced submits, and HTML responses all carry them.
-      if (setCookies && setCookies.length > 0) {
-        res.setHeader('Set-Cookie', [...setCookies]);
-      }
-
-      // Redirect short-circuit (see adapter-node.ts for the full rationale).
-      if (redirect) {
-        if (isEnhancedSubmit) {
-          sendJson(res, redirect.status, { redirect, loaderData, actionData });
-        } else {
-          res.statusCode = redirect.status;
-          res.setHeader('Location', redirect.url);
-          res.end();
-        }
-        return;
-      }
-
-      if (isEnhancedSubmit) {
-        sendJson(res, status, { loaderData, actionData });
-        return;
-      }
-
-      const template = await fs.readFile(indexHtmlPath, 'utf-8');
-      const transformed = await server.transformIndexHtml(req.url, template);
-      const withHead = spliceHead(transformed, headTags, headMarker);
-      // Function replacer: a string replacement would expand `$&`, `$'`
-      // and `$`` found in rendered user content.
-      const full = withHead.replace(outletMarker, () => html + stateScript);
-      res.statusCode = status;
-      res.setHeader('Content-Type', 'text/html');
-      res.end(full);
+      if (!handled) return next();
     } catch (err) {
-      if (err instanceof BodyTooLargeError) {
-        res.statusCode = 413;
-        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-        res.end('Payload Too Large');
-        return;
-      }
       if (!(err instanceof Error)) {
         return next(err);
       }
@@ -314,8 +179,8 @@ export function createSsrMiddleware(
  * handle rendering.
  */
 function renderErrorPage(err: Error): string {
-  const message = escapeHtml(err.message || 'SSR error');
-  const stack = escapeHtml(err.stack ?? '');
+  const message = escapeText(err.message || 'SSR error');
+  const stack = escapeText(err.stack ?? '');
   return (
     '<!doctype html><html><head>' +
     '<meta charset="utf-8">' +
@@ -332,106 +197,6 @@ function renderErrorPage(err: Error): string {
     `<pre>${stack}</pre>` +
     '</body></html>'
   );
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * Buffer a Node `IncomingMessage` body and wrap it in a Fetch `Request`.
- * Matches the adapter-node helper — dev and prod must give actions the
- * same `request` shape so `request.formData()` works in both modes.
- */
-async function buildFetchRequest(
-  req: Connect.IncomingMessage,
-  options: { trustProxy?: boolean; maxBodyBytes?: number } = {},
-): Promise<Request> {
-  const chunks: Buffer[] = [];
-  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-  let size = 0;
-  for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buf.byteLength;
-    if (size > maxBodyBytes) {
-      throw new BodyTooLargeError(maxBodyBytes);
-    }
-    chunks.push(buf);
-  }
-  const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
-
-  // Use the shared origin-resolution helper. Forwarded headers are
-  // ignored unless `trustProxy` is set; see `request-url.ts`.
-  const url = buildRequestUrl(req, { trustProxy: options.trustProxy });
-
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) {
-      for (const v of value) headers.append(name, v);
-    } else {
-      headers.set(name, value);
-    }
-  }
-
-  return new Request(url, {
-    method: req.method,
-    headers,
-    body: body ? new Uint8Array(body) : undefined,
-    ...(body ? { duplex: 'half' } : {}),
-  } as RequestInit);
-}
-
-class BodyTooLargeError extends Error {
-  constructor(readonly limit: number) {
-    super(`Request body exceeded ${limit} bytes`);
-    this.name = 'BodyTooLargeError';
-  }
-}
-
-function sendJson(res: import('node:http').ServerResponse, status: number, body: unknown): void {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.end(JSON.stringify(body));
-}
-
-/**
- * Forward a Fetch `Response` to the Node socket, mirroring the prod
- * adapter so API handlers behave identically in dev and in production.
- */
-async function sendFetchResponse(
-  res: import('node:http').ServerResponse,
-  response: Response,
-): Promise<void> {
-  res.statusCode = response.status;
-  const setCookies = getSetCookieHeaders(response.headers);
-  response.headers.forEach((value, key) => {
-    if (key.toLowerCase() === 'set-cookie') return;
-    res.setHeader(key, value);
-  });
-  if (setCookies.length > 0) {
-    res.setHeader('set-cookie', setCookies);
-  }
-  if (response.body === null) {
-    res.end();
-    return;
-  }
-  const buf = Buffer.from(await response.arrayBuffer());
-  res.end(buf);
-}
-
-function getSetCookieHeaders(headers: Headers): string[] {
-  const withGetter = headers as Headers & { getSetCookie?: () => string[] };
-  if (typeof withGetter.getSetCookie === 'function') {
-    return withGetter.getSetCookie();
-  }
-  const value = headers.get('set-cookie');
-  return value ? [value] : [];
 }
 
 async function resolveEntry(

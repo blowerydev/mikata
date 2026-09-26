@@ -1,17 +1,16 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { TextInputProps } from './TextInput.types';
 import './TextInput.css';
 
 export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<TextInputProps>('TextInput') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as TextInputProps;
+  const props = useProps<TextInputProps>('TextInput', userProps);
 
   const id = uniqueId('text-input');
 
@@ -71,18 +70,9 @@ export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
         else input.removeAttribute('placeholder');
       });
       renderEffect(() => { input.disabled = !!props.disabled; });
-      renderEffect(() => {
-        if (props.required) input.setAttribute('aria-required', 'true');
-        else input.removeAttribute('aria-required');
-      });
+      bindAriaRequired(input, props);
 
-      renderEffect(() => {
-        const parts: string[] = [];
-        if (props.description) parts.push(`${id}-description`);
-        if (hasError(props.error)) parts.push(`${id}-error`);
-        if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-        else input.removeAttribute('aria-describedby');
-      });
+      bindAriaDescribedBy(input, id, props);
       renderEffect(() => {
         if (hasError(props.error)) {
           input.setAttribute('aria-errormessage', `${id}-error`);
@@ -115,11 +105,7 @@ export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
         }
       }
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input);
     });
 
     if (rightSection) {
@@ -143,11 +129,3 @@ export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

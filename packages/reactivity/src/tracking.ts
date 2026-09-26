@@ -44,8 +44,6 @@ export interface ReactiveNode {
   _dispose(): void;
 }
 
-declare const __DEV__: boolean;
-
 let currentSubscriber: ReactiveNode | null = null;
 let currentTrackEpoch = 0;
 let nextTrackEpoch = 1;

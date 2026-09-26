@@ -24,8 +24,6 @@ import {
 } from '@mikata/runtime';
 import type { Router, RouterOptions, NormalizedRoute, TransitionOptions } from './types';
 
-declare const __DEV__: boolean;
-
 // ---------------------------------------------------------------------------
 // Contexts
 // ---------------------------------------------------------------------------

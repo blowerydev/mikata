@@ -1,18 +1,16 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { directionalArrowKeys } from '../../utils/direction';
 import { useDirection } from '../../theme';
+import { assignRef } from '../../utils/merge-refs';
 import type { TabsProps } from './Tabs.types';
 import './Tabs.css';
 
 export function Tabs(userProps: TabsProps): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<TabsProps>('Tabs') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as TabsProps;
+  const props = useProps<TabsProps>('Tabs', userProps);
 
   const items = props.items;
   const orientation = props.orientation ?? 'horizontal';
@@ -177,10 +175,6 @@ export function Tabs(userProps: TabsProps): HTMLElement {
       if (nextIndex >= 0) activate(nextIndex, false);
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

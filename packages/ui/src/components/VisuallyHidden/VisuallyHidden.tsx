@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { VisuallyHiddenProps } from './VisuallyHidden.types';
+import { useProps } from '../../theme/component-defaults';
 import './VisuallyHidden.css';
 
 export function VisuallyHidden(userProps: VisuallyHiddenProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as VisuallyHiddenProps;
+  const props = useProps<VisuallyHiddenProps>('VisuallyHidden', userProps);
 
   return adoptElement<HTMLElement>('span', (el) => {
     renderEffect(() => {
@@ -23,10 +25,6 @@ export function VisuallyHidden(userProps: VisuallyHiddenProps = {}): HTMLElement
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

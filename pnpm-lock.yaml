@@ -148,6 +148,10 @@ importers:
       vite:
         specifier: ^6.0.0
         version: 6.4.2(@types/node@22.19.17)(tsx@4.21.0)
+    devDependencies:
+      '@mikata/runtime':
+        specifier: workspace:*
+        version: link:../runtime
 
   packages/create-mikata:
     dependencies:

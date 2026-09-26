@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { DividerProps } from './Divider.types';
+import { useProps } from '../../theme/component-defaults';
 import './Divider.css';
 
-export function Divider(props: DividerProps = {}): HTMLElement {
+export function Divider(userProps: DividerProps = {}): HTMLElement {
+  const props = useProps<DividerProps>('Divider', userProps);
   // Tag choice (hr vs div) and the labeled-vs-plain structure are set
   // at setup — `orientation` and `label` presence read once. `label`
   // text itself is reactive once we're in the labeled branch.
@@ -41,11 +44,7 @@ export function Divider(props: DividerProps = {}): HTMLElement {
         });
       });
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(el);
-        else (ref as { current: HTMLElement | null }).current = el;
-      }
+      assignRef(props.ref, el);
     });
   }
 
@@ -65,11 +64,7 @@ export function Divider(props: DividerProps = {}): HTMLElement {
         else el.style.borderLeftColor = c;
       });
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(el);
-        else (ref as { current: HTMLElement | null }).current = el;
-      }
+      assignRef(props.ref, el);
     },
   );
 }

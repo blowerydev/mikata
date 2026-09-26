@@ -5,11 +5,11 @@ export {
   _insert,
   _createFragment,
   _spread,
-  _mergeProps,
-  _template,
-  _delegate,
   adoptElement,
 } from './dom';
+export { _template } from './template';
+export { _delegate } from './events';
+export { _mergeProps } from './props';
 
 // Public prop helpers. `mergeProps` is the user-facing alias of
 // `_mergeProps`; `reactiveProps` wraps a getter map into a props object
@@ -17,7 +17,7 @@ export {
 // JSX (where the compiler handles getters automatically). `splitProps`
 // is the inverse of mergeProps - extracts a typed subset while keeping
 // getters live on both halves.
-export { mergeProps, reactiveProps, splitProps } from './dom';
+export { mergeProps, reactiveProps, splitProps } from './props';
 
 // Component model
 export {

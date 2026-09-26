@@ -1,8 +1,10 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
+import { assignRef } from '../../utils/merge-refs';
 import type { SegmentedControlProps, SegmentedControlItem } from './SegmentedControl.types';
+import { useProps } from '../../theme/component-defaults';
 import './SegmentedControl.css';
 
 function normalizeItem(item: string | SegmentedControlItem): SegmentedControlItem {
@@ -23,7 +25,7 @@ function normalizeItem(item: string | SegmentedControlItem): SegmentedControlIte
  * the pill at width:0 or off-screen until first user click.
  */
 export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as SegmentedControlProps;
+  const props = useProps<SegmentedControlProps>('SegmentedControl', userProps);
 
   const id = uniqueId('segmented');
   // `data` defines the button set and is read once - reactive item
@@ -165,10 +167,6 @@ export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement 
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

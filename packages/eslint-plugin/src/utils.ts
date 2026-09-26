@@ -22,6 +22,25 @@ export function isFunctionNode(node: Node | null | undefined): node is FunctionN
 }
 
 /**
+ * Call `fn` for every direct child AST node of `node`. Skips the
+ * `parent` back-reference ESLint adds and the `loc` / `range` metadata.
+ */
+export function forEachChildNode(node: Node, fn: (child: Node) => void): void {
+  for (const key of Object.keys(node)) {
+    if (key === 'parent' || key === 'loc' || key === 'range') continue;
+    const child = (node as unknown as Record<string, unknown>)[key];
+    if (!child || typeof child !== 'object') continue;
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        if (item && typeof item === 'object' && 'type' in item) fn(item as Node);
+      }
+    } else if ('type' in child) {
+      fn(child as Node);
+    }
+  }
+}
+
+/**
  * Get a best-effort name for a function node by looking at its own name,
  * its enclosing variable/property declaration, or its export.
  */

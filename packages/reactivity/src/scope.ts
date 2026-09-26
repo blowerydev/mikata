@@ -7,8 +7,6 @@
 
 import { notifyOnCleanupCalled } from './leak-detector';
 
-declare const __DEV__: boolean;
-
 export interface Disposable {
   _dispose(): void;
   /** Position in the owning scope's `children`, for O(1) detach. */

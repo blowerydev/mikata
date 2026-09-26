@@ -1,16 +1,20 @@
 import { createIcon, Close } from '../../internal/icons';
 import { effect, getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired } from '../_internal/field-aria';
+import { stepActiveIndex } from '../_internal/combobox';
 import type { TagsInputProps } from './TagsInput.types';
+import { useProps } from '../../theme/component-defaults';
 import './TagsInput.css';
 
 export function TagsInput(userProps: TagsInputProps): HTMLDivElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as TagsInputProps;
+  const props = useProps<TagsInputProps>('TagsInput', userProps);
 
   const id = uniqueId('tags-input');
   const data = props.data;
@@ -173,21 +177,9 @@ export function TagsInput(userProps: TagsInputProps): HTMLDivElement {
             else input.removeAttribute('placeholder');
           });
           renderEffect(() => { input.disabled = !!props.disabled; });
-          renderEffect(() => {
-            if (props.required) input.setAttribute('aria-required', 'true');
-            else input.removeAttribute('aria-required');
-          });
-          renderEffect(() => {
-            if (props.error) input.setAttribute('aria-invalid', 'true');
-            else input.removeAttribute('aria-invalid');
-          });
-          renderEffect(() => {
-            const parts: string[] = [];
-            if (props.description) parts.push(`${id}-description`);
-            if (props.error) parts.push(`${id}-error`);
-            if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-            else input.removeAttribute('aria-describedby');
-          });
+          bindAriaRequired(input, props);
+          bindAriaInvalid(input, props);
+          bindAriaDescribedBy(input, id, props);
           if (listId) {
             input.setAttribute('role', 'combobox');
             input.setAttribute('aria-autocomplete', 'list');
@@ -213,12 +205,12 @@ export function TagsInput(userProps: TagsInputProps): HTMLDivElement {
                 e.preventDefault();
                 if (dropdownEl.hidden) renderDropdown();
                 else {
-                  activeIdx = (activeIdx + 1) % filtered.length;
+                  activeIdx = stepActiveIndex(activeIdx, 1, filtered.length);
                   renderDropdown();
                 }
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
-                activeIdx = (activeIdx - 1 + filtered.length) % filtered.length;
+                activeIdx = stepActiveIndex(activeIdx, -1, filtered.length);
                 renderDropdown();
               } else if (e.key === 'Escape') {
                 closeDropdown();
@@ -235,11 +227,7 @@ export function TagsInput(userProps: TagsInputProps): HTMLDivElement {
             input.addEventListener('blur', () => setTimeout(closeDropdown, 120));
           }
 
-          const ref = props.ref;
-          if (ref) {
-            if (typeof ref === 'function') ref(input as unknown as HTMLElement);
-            else (ref as { current: HTMLInputElement | null }).current = input;
-          }
+          assignRef(props.ref, input as unknown as HTMLElement);
         });
       });
 

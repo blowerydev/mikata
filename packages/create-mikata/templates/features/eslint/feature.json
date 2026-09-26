@@ -1,6 +1,6 @@
 {
   "devDeps": {
-    "@mikata/eslint-plugin": "^0.1.0",
+    "@mikata/eslint-plugin": "workspace:^",
     "eslint": "^9.0.0",
     "typescript-eslint": "^8.0.0"
   },

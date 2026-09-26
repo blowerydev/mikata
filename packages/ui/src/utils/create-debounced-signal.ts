@@ -19,6 +19,7 @@ export function createDebouncedSignal<T>(
   effect(() => {
     const value = source();
     if (timer !== null) clearTimeout(timer);
+    // eslint-disable-next-line @mikata/require-effect-cleanup -- cleared by the onCleanup below
     timer = setTimeout(() => {
       timer = null;
       setDebounced(() => value);

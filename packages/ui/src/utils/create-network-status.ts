@@ -1,4 +1,5 @@
-import { signal, onCleanup, type ReadSignal } from '@mikata/reactivity';
+import { signal, type ReadSignal } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 /**
  * Track `navigator.onLine`. Updates when the browser fires online/offline.
@@ -11,11 +12,7 @@ export function createNetworkStatus(): ReadSignal<boolean> {
   const [online, setOnline] = signal(navigator.onLine);
   const onUp = () => setOnline(true);
   const onDown = () => setOnline(false);
-  window.addEventListener('online', onUp);
-  window.addEventListener('offline', onDown);
-  onCleanup(() => {
-    window.removeEventListener('online', onUp);
-    window.removeEventListener('offline', onDown);
-  });
+  useEventListener(window, 'online', onUp);
+  useEventListener(window, 'offline', onDown);
   return online;
 }

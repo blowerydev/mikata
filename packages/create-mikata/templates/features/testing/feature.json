@@ -1,6 +1,6 @@
 {
   "devDeps": {
-    "@mikata/testing": "^0.1.0",
+    "@mikata/testing": "workspace:^",
     "vitest": "^3.0.0",
     "jsdom": "^29.0.0"
   },

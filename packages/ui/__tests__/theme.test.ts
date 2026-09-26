@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createScope } from '@mikata/reactivity';
 import { createTheme, defaultTheme, darkTheme, ThemeProvider, flattenTheme, useComponentDefaults } from '../src/theme';
+import { Stack } from '../src/components/Stack';
 
 describe('createTheme', () => {
   it('returns empty structured theme when no overrides', () => {
@@ -299,6 +300,21 @@ describe('ThemeProvider', () => {
       captured = useComponentDefaults('Button');
     });
     expect(captured).toEqual({ variant: 'light', size: 'lg' });
+  });
+
+  it('applies theme.components defaults to components, caller props winning', () => {
+    let stack!: HTMLElement;
+    let explicit!: HTMLElement;
+    createScope(() => {
+      const el = ThemeProvider({
+        theme: { components: { Stack: { gap: 'xl' } } },
+      }) as HTMLElement;
+      container.appendChild(el);
+      stack = Stack({});
+      explicit = Stack({ gap: 'xs' });
+    });
+    expect(stack.dataset.gap).toBe('xl');
+    expect(explicit.dataset.gap).toBe('xs');
   });
 
   it('emits custom-palette CSS rules for registered components', () => {

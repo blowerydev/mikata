@@ -32,8 +32,6 @@ import {
 import { registerNode, recordEffectRun, unregisterNode } from './debug';
 import { beginLeakFrame, endLeakFrame } from './leak-detector';
 
-declare const __DEV__: boolean;
-
 /**
  * One effect or render effect. Methods live on the prototype rather than
  * as per-instance closures: compiled templates create an effect per

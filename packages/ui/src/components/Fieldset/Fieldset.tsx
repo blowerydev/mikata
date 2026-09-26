@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { FieldsetProps } from './Fieldset.types';
+import { useProps } from '../../theme/component-defaults';
 import './Fieldset.css';
 
 export function Fieldset(userProps: FieldsetProps = {}): HTMLFieldSetElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as FieldsetProps;
+  const props = useProps<FieldsetProps>('Fieldset', userProps);
 
   const legend = props.legend;
 
@@ -38,10 +40,6 @@ export function Fieldset(userProps: FieldsetProps = {}): HTMLFieldSetElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLFieldSetElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

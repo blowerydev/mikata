@@ -1,10 +1,5 @@
-import { defineConfig } from 'tsup';
+import { libraryConfig } from '../../scripts/tsup-dev';
 
-export default defineConfig({
-  entry: ['src/index.ts'],
-  format: ['esm', 'cjs'],
-  dts: true,
-  clean: true,
-  treeshake: true,
+export default libraryConfig({
   external: ['vite', '@babel/core'],
 });

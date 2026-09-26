@@ -1,5 +1,9 @@
 /**
- * Dev-flag handling for package builds.
+ * Shared tsup configs for the packages: `libraryConfig()` for a plain
+ * ESM + CJS library with type declarations, and `devFlagConfig()` for
+ * packages that read `__DEV__`.
+ *
+ * Dev-flag handling:
  *
  * Every package that reads `__DEV__` is built three times, selected by
  * export conditions:
@@ -32,7 +36,8 @@ type FlagMode = 'inline' | 'shared' | 'production';
 
 const DEV_EXPRESSION = "(process.env.NODE_ENV !== 'production')";
 const FLAG_MODULE = 'mikata:dev-flag';
-// Skip the `declare const __DEV__: boolean;` ambient declarations.
+// Packages declare the flag once in `src/dev-flag.d.ts` (esbuild never loads
+// it); skip any inline `declare const __DEV__: boolean;` all the same.
 const DEV_READ = /(?<!declare const )\b__DEV__\b/g;
 const DEV_DECLARE = /^\s*declare const __DEV__: boolean;\s*$/gm;
 
@@ -61,6 +66,21 @@ export function devFlagPlugin(mode: FlagMode): Plugin {
         return { contents, loader: args.path.endsWith('.tsx') ? 'tsx' : 'ts' };
       });
     },
+  };
+}
+
+/**
+ * tsup config for a package that doesn't read `__DEV__`: one ESM + CJS
+ * build of `src/index.ts` with type declarations. `options` overrides.
+ */
+export function libraryConfig(options: Options = {}): Options {
+  return {
+    entry: ['src/index.ts'],
+    format: ['esm', 'cjs'],
+    dts: true,
+    clean: true,
+    treeshake: true,
+    ...options,
   };
 }
 

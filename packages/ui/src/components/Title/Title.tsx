@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { TitleProps } from './Title.types';
 import './Title.css';
 
 export function Title(userProps: TitleProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<TitleProps>('Title') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as TitleProps;
+  const props = useProps<TitleProps>('Title', userProps);
 
   // `order` is read once: the HTML tag is fixed at setup.
   const order = props.order ?? 1;
@@ -30,10 +28,6 @@ export function Title(userProps: TitleProps = {}): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

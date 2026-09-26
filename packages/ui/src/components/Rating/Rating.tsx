@@ -1,10 +1,12 @@
 import { createIcon } from '../../internal/icons';
+import { assignRef } from '../../utils/merge-refs';
 import type { IconNode } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import type { RatingProps } from './Rating.types';
+import { useProps } from '../../theme/component-defaults';
 import './Rating.css';
 
 const STAR_NODE: IconNode = [
@@ -22,7 +24,7 @@ const STAR_NODE: IconNode = [
 const createStar = () => createIcon(STAR_NODE);
 
 export function Rating(userProps: RatingProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as Record<string, unknown>) as RatingProps;
+  const props = useProps<RatingProps>('Rating', userProps);
 
   const count = props.count ?? 5;
   const fractions = props.fractions ?? 1;
@@ -176,10 +178,6 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

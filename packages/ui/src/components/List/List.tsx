@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ListProps, ListItemProps } from './List.types';
+import { useProps } from '../../theme/component-defaults';
 import './List.css';
 
 export function ListItem(userProps: ListItemProps = {}): HTMLLIElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as ListItemProps;
+  const props = useProps<ListItemProps>('ListItem', userProps);
 
   const icon = props.icon;
 
@@ -36,16 +38,12 @@ export function ListItem(userProps: ListItemProps = {}): HTMLLIElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(li);
-      else (ref as { current: HTMLLIElement | null }).current = li;
-    }
+    assignRef(props.ref, li);
   });
 }
 
 export function List(userProps: ListProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as ListProps;
+  const props = useProps<ListProps>('List', userProps);
 
   const type = props.type ?? 'unordered';
   const icon = props.icon;
@@ -84,11 +82,7 @@ export function List(userProps: ListProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }
 

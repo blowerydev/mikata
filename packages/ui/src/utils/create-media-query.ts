@@ -1,4 +1,5 @@
-import { signal, onCleanup, type ReadSignal } from '@mikata/reactivity';
+import { signal, type ReadSignal } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 /**
  * Reactive wrapper around `matchMedia`.
@@ -13,8 +14,7 @@ export function createMediaQuery(query: string): ReadSignal<boolean> {
   const [matches, setMatches] = signal(mql.matches);
 
   const handler = (e: MediaQueryListEvent) => setMatches(e.matches);
-  mql.addEventListener('change', handler);
-  onCleanup(() => mql.removeEventListener('change', handler));
+  useEventListener(mql, 'change', handler as EventListener);
 
   return matches;
 }

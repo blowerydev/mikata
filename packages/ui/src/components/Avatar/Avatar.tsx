@@ -1,9 +1,11 @@
 import { createIcon } from '../../internal/icons';
+import { assignRef } from '../../utils/merge-refs';
 import type { IconNode } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import type { AvatarProps, AvatarGroupProps } from './Avatar.types';
+import { useProps } from '../../theme/component-defaults';
 import './Avatar.css';
 
 const UserSilhouette: IconNode = [
@@ -19,7 +21,7 @@ function getInitials(name: string): string {
 }
 
 export function Avatar(userProps: AvatarProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as AvatarProps;
+  const props = useProps<AvatarProps>('Avatar', userProps);
 
   // `src`, `name` are structural - `src` presence decides img vs
   // placeholder child. SSR and client see the same initial `src`
@@ -82,16 +84,12 @@ export function Avatar(userProps: AvatarProps = {}): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }
 
 export function AvatarGroup(userProps: AvatarGroupProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as AvatarGroupProps;
+  const props = useProps<AvatarGroupProps>('AvatarGroup', userProps);
 
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
@@ -103,10 +101,6 @@ export function AvatarGroup(userProps: AvatarGroupProps): HTMLElement {
       if (child.parentNode !== el) el.appendChild(child);
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

@@ -16,8 +16,6 @@ import {
 } from '@mikata/reactivity';
 import { registerSSRQuery, readHydratedData, stableStringify } from './ssr-registry';
 
-declare const __DEV__: boolean;
-
 /**
  * Wire-compatible with `@mikata/runtime`'s `SUSPENSE_CONTEXT_KEY`. Uses
  * `Symbol.for` so both packages resolve to the same key without @mikata/store

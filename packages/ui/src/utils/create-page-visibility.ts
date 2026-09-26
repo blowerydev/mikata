@@ -1,4 +1,5 @@
-import { signal, onCleanup, type ReadSignal } from '@mikata/reactivity';
+import { signal, type ReadSignal } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 /**
  * Track whether the document is currently visible to the user.
@@ -11,7 +12,6 @@ import { signal, onCleanup, type ReadSignal } from '@mikata/reactivity';
 export function createPageVisibility(): ReadSignal<boolean> {
   const [visible, setVisible] = signal(!document.hidden);
   const handler = () => setVisible(!document.hidden);
-  document.addEventListener('visibilitychange', handler);
-  onCleanup(() => document.removeEventListener('visibilitychange', handler));
+  useEventListener(document, 'visibilitychange', handler);
   return visible;
 }

@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { LoaderProps } from './Loader.types';
 import './Loader.css';
 
 export function Loader(userProps: LoaderProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<LoaderProps>('Loader') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as LoaderProps;
+  const props = useProps<LoaderProps>('Loader', userProps);
 
   return adoptElement<HTMLElement>('span', (el) => {
     renderEffect(() => {
@@ -27,10 +25,6 @@ export function Loader(userProps: LoaderProps = {}): HTMLElement {
       srText.textContent = 'Loading...';
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

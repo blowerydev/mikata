@@ -1,8 +1,8 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
-import { _mergeProps, createRef, adoptElement } from '@mikata/runtime';
+import { createRef, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { onClickOutside } from '../../utils/on-click-outside';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { clampFloatingElement } from '../../utils/clamp-floating';
@@ -12,6 +12,8 @@ import { DatePicker } from '../DatePicker';
 import { MonthPicker } from '../MonthPicker';
 import { YearPicker } from '../YearPicker';
 import { formatDisplayDate } from '../_internal/dates';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired } from '../_internal/field-aria';
 import type {
   DatePickerInputProps, MonthPickerInputProps, YearPickerInputProps,
 } from './DatePickerInput.types';
@@ -105,21 +107,9 @@ function createPickerInputShell<TValue>({
         renderEffect(() => { trigger.dataset.size = props.size ?? 'md'; });
         renderEffect(() => { trigger.disabled = !!props.disabled; });
         trigger.setAttribute('aria-haspopup', 'dialog');
-        renderEffect(() => {
-          if (props.required) trigger.setAttribute('aria-required', 'true');
-          else trigger.removeAttribute('aria-required');
-        });
-        renderEffect(() => {
-          if (props.error) trigger.setAttribute('aria-invalid', 'true');
-          else trigger.removeAttribute('aria-invalid');
-        });
-        renderEffect(() => {
-          const parts: string[] = [];
-          if (props.description) parts.push(`${id}-description`);
-          if (props.error) parts.push(`${id}-error`);
-          if (parts.length) trigger.setAttribute('aria-describedby', parts.join(' '));
-          else trigger.removeAttribute('aria-describedby');
-        });
+        bindAriaRequired(trigger, props);
+        bindAriaInvalid(trigger, props);
+        bindAriaDescribedBy(trigger, id, props);
         trigger.addEventListener('click', () => { if (!props.disabled) setOpenState(!open()); });
 
         effect(() => {
@@ -176,11 +166,7 @@ function createPickerInputShell<TValue>({
         onCleanup(() => disposeClamp?.());
       }
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(container);
-        else (ref as { current: HTMLElement | null }).current = container;
-      }
+      assignRef(props.ref, container);
     });
 
   return InputWrapper({
@@ -201,10 +187,7 @@ function createPickerInputShell<TValue>({
  * `type` modes as DatePicker (default / multiple / range).
  */
 export function DatePickerInput(userProps: DatePickerInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<DatePickerInputProps>('DatePickerInput') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as DatePickerInputProps;
+  const props = useProps<DatePickerInputProps>('DatePickerInput', userProps);
 
   const type = props.type ?? 'default';
   const value = props.value;
@@ -252,10 +235,7 @@ export function DatePickerInput(userProps: DatePickerInputProps = {}): HTMLDivEl
 
 /** Button trigger + MonthPicker dropdown. */
 export function MonthPickerInput(userProps: MonthPickerInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<MonthPickerInputProps>('MonthPickerInput') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as MonthPickerInputProps;
+  const props = useProps<MonthPickerInputProps>('MonthPickerInput', userProps);
 
   const value = props.value;
   const defaultValue = props.defaultValue ?? null;
@@ -297,10 +277,7 @@ export function MonthPickerInput(userProps: MonthPickerInputProps = {}): HTMLDiv
 
 /** Button trigger + YearPicker dropdown. */
 export function YearPickerInput(userProps: YearPickerInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<YearPickerInputProps>('YearPickerInput') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as YearPickerInputProps;
+  const props = useProps<YearPickerInputProps>('YearPickerInput', userProps);
 
   const value = props.value;
   const defaultValue = props.defaultValue ?? null;

@@ -1,17 +1,15 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { createIcon, Check } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
+import { assignRef } from '../../utils/merge-refs';
 import type { ChipProps } from './Chip.types';
 import './Chip.css';
 
 export function Chip(userProps: ChipProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<ChipProps>('Chip') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as ChipProps;
+  const props = useProps<ChipProps>('Chip', userProps);
 
   const id = uniqueId('chip');
 
@@ -76,10 +74,6 @@ export function Chip(userProps: ChipProps = {}): HTMLElement {
       });
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

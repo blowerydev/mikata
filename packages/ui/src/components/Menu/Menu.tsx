@@ -1,13 +1,15 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import { clampFloatingElement } from '../../utils/clamp-floating';
+import { assignRef } from '../../utils/merge-refs';
 import type { MenuProps, MenuItem, MenuItemDef } from './Menu.types';
+import { useProps } from '../../theme/component-defaults';
 import './Menu.css';
 
 export function Menu(userProps: MenuProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as MenuProps;
+  const props = useProps<MenuProps>('Menu', userProps);
 
   const target = props.target;
   const items = props.items;
@@ -218,10 +220,6 @@ export function Menu(userProps: MenuProps): HTMLElement {
       onCleanup(() => disposeClamp?.());
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

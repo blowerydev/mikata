@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ImageProps } from './Image.types';
+import { useProps } from '../../theme/component-defaults';
 import './Image.css';
 
 export function Image(userProps: ImageProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as ImageProps;
+  const props = useProps<ImageProps>('Image', userProps);
 
   const src = props.src;
   const fallback = props.fallback;
@@ -75,10 +77,6 @@ export function Image(userProps: ImageProps = {}): HTMLElement {
       root.dataset.failed = '';
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

@@ -13,8 +13,6 @@ import {
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 
-declare const __DEV__: boolean;
-
 const REACTIVE_BRAND = Symbol('mikata:reactive');
 const RAW_SYMBOL = Symbol('mikata:raw');
 

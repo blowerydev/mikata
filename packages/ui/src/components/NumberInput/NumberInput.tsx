@@ -1,17 +1,16 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { NumberInputProps } from './NumberInput.types';
 import './NumberInput.css';
 
 export function NumberInput(userProps: NumberInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<NumberInputProps>('NumberInput') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as NumberInputProps;
+  const props = useProps<NumberInputProps>('NumberInput', userProps);
 
   const id = uniqueId('number-input');
   // Holds the underlying `<input>` so the up/down buttons can read and
@@ -85,10 +84,7 @@ export function NumberInput(userProps: NumberInputProps = {}): HTMLDivElement {
         else input.removeAttribute('max');
       });
       renderEffect(() => { input.setAttribute('step', String(props.step ?? 1)); });
-      renderEffect(() => {
-        if (props.required) input.setAttribute('aria-required', 'true');
-        else input.removeAttribute('aria-required');
-      });
+      bindAriaRequired(input, props);
       renderEffect(() => {
         if (hasError(props.error)) {
           input.setAttribute('aria-invalid', 'true');
@@ -98,13 +94,7 @@ export function NumberInput(userProps: NumberInputProps = {}): HTMLDivElement {
           input.removeAttribute('aria-errormessage');
         }
       });
-      renderEffect(() => {
-        const parts: string[] = [];
-        if (props.description) parts.push(`${id}-description`);
-        if (hasError(props.error)) parts.push(`${id}-error`);
-        if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-        else input.removeAttribute('aria-describedby');
-      });
+      bindAriaDescribedBy(input, id, props);
 
       const onInput = props.onInput;
       if (onInput) input.addEventListener('input', onInput as EventListener);
@@ -119,11 +109,7 @@ export function NumberInput(userProps: NumberInputProps = {}): HTMLDivElement {
         props.onValueChange?.(clamped);
       });
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input as unknown as HTMLElement);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input as unknown as HTMLElement);
     });
 
     adoptElement<HTMLDivElement>('div', (controls) => {
@@ -175,11 +161,3 @@ export function NumberInput(userProps: NumberInputProps = {}): HTMLDivElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

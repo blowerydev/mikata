@@ -6,129 +6,18 @@
 import type {
   NormalizedRoute,
   RouteMatch,
-  RouteSegment,
 } from './types';
-
-// ---------------------------------------------------------------------------
-// Parse path into segments
-// ---------------------------------------------------------------------------
-
-export function parseSegments(path: string): RouteSegment[] {
-  const parts = path.split('/').filter(Boolean);
-  return parts.map((part) => {
-    if (part === '*' || part === '**') {
-      return { type: 'wildcard', value: 'wild' };
-    }
-    if (part.startsWith(':')) {
-      return { type: 'param', value: part.slice(1) };
-    }
-    return { type: 'static', value: part };
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Compile a path pattern into a RegExp + param names
-// ---------------------------------------------------------------------------
-
-export function compilePath(path: string): { regex: RegExp; paramNames: string[] } {
-  const paramNames: string[] = [];
-  const parts = path.split('/').filter(Boolean);
-
-  let pattern = '^';
-  for (const part of parts) {
-    if (part === '*' || part === '**') {
-      paramNames.push('*');
-      pattern += '/(.+)';
-    } else if (part.startsWith(':')) {
-      paramNames.push(part.slice(1));
-      pattern += '/([^/]+)';
-    } else {
-      pattern += '/' + escapeRegex(part);
-    }
-  }
-
-  // Match exact path or with trailing slash
-  if (pattern === '^') pattern = '^/';
-  pattern += '/?$';
-
-  return { regex: new RegExp(pattern), paramNames };
-}
-
-/**
- * Compile a path as a prefix (no end anchor) for parent route matching.
- */
-function compilePrefixPath(path: string): { regex: RegExp; paramNames: string[] } {
-  const paramNames: string[] = [];
-  const parts = path.split('/').filter(Boolean);
-
-  let pattern = '^';
-  for (const part of parts) {
-    if (part === '*' || part === '**') {
-      paramNames.push('*');
-      pattern += '/(.+)';
-    } else if (part.startsWith(':')) {
-      paramNames.push(part.slice(1));
-      pattern += '/([^/]+)';
-    } else {
-      pattern += '/' + escapeRegex(part);
-    }
-  }
-
-  return { regex: new RegExp(pattern), paramNames };
-}
-
-function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+import { compilePattern, compileSegments, decodeParams, execPattern } from './pattern';
 
 // ---------------------------------------------------------------------------
 // Match a pathname against a single route (exact match)
 // ---------------------------------------------------------------------------
 
-/**
- * `decodeURIComponent` wrapper that returns `null` on `URIError`.
- * Malformed percent-encoding in the URL (a stray `%` or `%G0` from a
- * crawler / fuzzer) would otherwise throw straight through the matcher
- * into framework-level 500 handling. Returning null lets the caller
- * treat the URL as no-match (the right answer: malformed input is a
- * 404, not a server error).
- */
-function safeDecode(s: string): string | null {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Decode every captured group into `params`, returning `null` if any
- * group has invalid percent-encoding. Bails on the first failure so
- * routes with multiple params aren't half-populated.
- */
-function decodeParams(
-  paramNames: readonly string[],
-  match: RegExpExecArray,
-  out: Record<string, string>,
-): boolean {
-  for (let i = 0; i < paramNames.length; i++) {
-    const decoded = safeDecode(match[i + 1]);
-    if (decoded === null) return false;
-    out[paramNames[i]] = decoded;
-  }
-  return true;
-}
-
 export function matchPath(
   pathname: string,
   route: NormalizedRoute
 ): Record<string, string> | null {
-  const match = route.regex.exec(pathname);
-  if (!match) return null;
-
-  const params: Record<string, string> = {};
-  if (!decodeParams(route.paramNames, match, params)) return null;
-  return params;
+  return execPattern(route, pathname);
 }
 
 // ---------------------------------------------------------------------------
@@ -205,7 +94,7 @@ function matchChildRoute(
 
   if (child.children.length > 0) {
     // Child is also a parent - match as prefix
-    const { regex: prefixRegex, paramNames: prefixParamNames } = compilePrefixSegments(ownPath);
+    const { regex: prefixRegex, paramNames: prefixParamNames } = compileSegments(ownPath, { prefix: true });
     const prefixMatch = prefixRegex.exec(remaining);
     if (!prefixMatch) return null;
 
@@ -243,60 +132,13 @@ function matchChildRoute(
 }
 
 /**
- * Compile RouteSegments into a regex for exact matching.
- */
-function compileSegments(segments: RouteSegment[]): { regex: RegExp; paramNames: string[] } {
-  const paramNames: string[] = [];
-  let pattern = '^';
-
-  for (const seg of segments) {
-    if (seg.type === 'wildcard') {
-      paramNames.push('*');
-      pattern += '/(.+)';
-    } else if (seg.type === 'param') {
-      paramNames.push(seg.value);
-      pattern += '/([^/]+)';
-    } else {
-      pattern += '/' + escapeRegex(seg.value);
-    }
-  }
-
-  if (pattern === '^') pattern = '^/';
-  pattern += '/?$';
-
-  return { regex: new RegExp(pattern), paramNames };
-}
-
-/**
- * Compile RouteSegments into a prefix regex (no end anchor).
- */
-function compilePrefixSegments(segments: RouteSegment[]): { regex: RegExp; paramNames: string[] } {
-  const paramNames: string[] = [];
-  let pattern = '^';
-
-  for (const seg of segments) {
-    if (seg.type === 'wildcard') {
-      paramNames.push('*');
-      pattern += '/(.+)';
-    } else if (seg.type === 'param') {
-      paramNames.push(seg.value);
-      pattern += '/([^/]+)';
-    } else {
-      pattern += '/' + escapeRegex(seg.value);
-    }
-  }
-
-  return { regex: new RegExp(pattern), paramNames };
-}
-
-/**
  * Match a route as a prefix of the pathname.
  */
 function matchAsPrefix(
   pathname: string,
   route: NormalizedRoute
 ): { params: Record<string, string>; remaining: string } | null {
-  const { regex, paramNames } = compilePrefixPath(route.fullPath);
+  const { regex, paramNames } = compilePattern(route.fullPath, { prefix: true });
 
   // For root path routes, everything is remaining
   if (route.fullPath === '/' || route.fullPath === '') {

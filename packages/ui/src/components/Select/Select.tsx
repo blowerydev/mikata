@@ -1,17 +1,16 @@
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired } from '../_internal/field-aria';
 import type { SelectProps, SelectOption, SelectFetcher } from './Select.types';
 import './Select.css';
 
 export function Select(userProps: SelectProps): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<SelectProps>('Select') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as SelectProps;
+  const props = useProps<SelectProps>('Select', userProps);
 
   const id = uniqueId('select');
   // `data`'s shape (sync vs async) is fixed at setup — async requires a
@@ -36,10 +35,7 @@ export function Select(userProps: SelectProps): HTMLDivElement {
       renderEffect(() => { select.dataset.size = props.size ?? 'md'; });
 
       renderEffect(() => { select.disabled = !!props.disabled; });
-      renderEffect(() => {
-        if (props.required) select.setAttribute('aria-required', 'true');
-        else select.removeAttribute('aria-required');
-      });
+      bindAriaRequired(select, props);
       renderEffect(() => {
         if (props.error) {
           select.setAttribute('aria-invalid', 'true');
@@ -49,13 +45,7 @@ export function Select(userProps: SelectProps): HTMLDivElement {
           select.removeAttribute('aria-errormessage');
         }
       });
-      renderEffect(() => {
-        const parts: string[] = [];
-        if (props.description) parts.push(`${id}-description`);
-        if (props.error) parts.push(`${id}-error`);
-        if (parts.length) select.setAttribute('aria-describedby', parts.join(' '));
-        else select.removeAttribute('aria-describedby');
-      });
+      bindAriaDescribedBy(select, id, props);
 
       let placeholderOpt: HTMLOptionElement | null = null;
       function appendPlaceholder(text: string, preselect: boolean) {
@@ -160,11 +150,7 @@ export function Select(userProps: SelectProps): HTMLDivElement {
         }
       }
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(select as unknown as HTMLElement);
-        else (ref as { current: HTMLSelectElement | null }).current = select;
-      }
+      assignRef(props.ref, select as unknown as HTMLElement);
     });
   });
 

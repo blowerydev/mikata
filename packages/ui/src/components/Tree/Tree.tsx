@@ -1,13 +1,15 @@
 import { createIcon, ChevronRight } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useDirection } from '../../theme';
+import { assignRef } from '../../utils/merge-refs';
 import type { TreeProps, TreeNode } from './Tree.types';
+import { useProps } from '../../theme/component-defaults';
 import './Tree.css';
 
 export function Tree(userProps: TreeProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as TreeProps;
+  const props = useProps<TreeProps>('Tree', userProps);
   const direction = useDirection();
 
   const data = props.data;
@@ -200,10 +202,6 @@ export function Tree(userProps: TreeProps): HTMLElement {
 
     syncTabStop();
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

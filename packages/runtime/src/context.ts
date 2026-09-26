@@ -68,4 +68,3 @@ export function inject<T>(context: Context<T>): T {
 }
 
 // Declare __DEV__ for TypeScript
-declare const __DEV__: boolean;

@@ -36,7 +36,7 @@
 
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { joinPaths, type RouteDefinition } from '@mikata/router';
+import { compilePattern, fillParams, joinPaths, type RouteDefinition } from '@mikata/router';
 import { installShim } from '@mikata/server';
 import {
   createFetchHandler,
@@ -370,30 +370,14 @@ async function runPrerender(
 }
 
 /**
- * Test whether `url` is a concrete instance of `pattern`. Segments that
- * are `:name` in the pattern match anything up to the next slash; `*`
- * matches any suffix. Used to decide whether a user-supplied path in
+ * Test whether `url` is a concrete instance of `pattern`, using the
+ * router's grammar. Used to decide whether a user-supplied path in
  * `options.paths` covers a parametric route's pattern (in which case the
  * route is intentionally-enumerated and the `fallback: 'error'` check
  * should let it through).
  */
 function pathMatchesPattern(url: string, pattern: string): boolean {
-  const regexSource =
-    '^' +
-    pattern
-      .split('/')
-      .map((seg) => {
-        if (seg === '*' || seg === '**') return '.*';
-        if (seg.startsWith(':')) return '[^/]+';
-        return seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      })
-      .join('/') +
-    '$';
-  try {
-    return new RegExp(regexSource).test(url);
-  } catch {
-    return false;
-  }
+  return compilePattern(pattern).regex.test(url);
 }
 
 // ---------------------------------------------------------------------------
@@ -431,8 +415,6 @@ function flattenRoutes(routes: readonly RouteDefinition[]): RouteLeaf[] {
 // Param substitution
 // ---------------------------------------------------------------------------
 
-const PARAM_RE = /:([A-Za-z_$][\w$]*)|\*/g;
-
 /**
  * Replace each `:name` and `*` segment in `pattern` with the corresponding
  * entry from `params`. Values are URL-encoded so user-supplied slugs with
@@ -443,20 +425,18 @@ function substitutePath(
   pattern: string,
   params: Record<string, string>,
 ): string {
-  return pattern.replace(PARAM_RE, (match, name: string | undefined) => {
-    const key = name ?? '*';
-    const value = params[key];
-    if (value === undefined) {
+  for (const key of compilePattern(pattern).paramNames) {
+    if (params[key] === undefined) {
       throw new Error(
         `[mikata/kit prerender] getStaticPaths() for ${pattern} is missing the "${key}" param`,
       );
     }
-    return encodeURIComponent(value);
-  });
+  }
+  return fillParams(pattern, params);
 }
 
 function hasParams(pattern: string): boolean {
-  return /:[A-Za-z_$]|\*/.test(pattern);
+  return compilePattern(pattern).paramNames.length > 0;
 }
 
 // ---------------------------------------------------------------------------

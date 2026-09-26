@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { PaperProps } from './Paper.types';
+import { useProps } from '../../theme/component-defaults';
 import './Paper.css';
 
-export function Paper(props: PaperProps = {}): HTMLElement {
+export function Paper(userProps: PaperProps = {}): HTMLElement {
+  const props = useProps<PaperProps>('Paper', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses(
@@ -30,10 +33,6 @@ export function Paper(props: PaperProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

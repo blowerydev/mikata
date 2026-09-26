@@ -3,7 +3,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { compilePath, matchPath, matchRouteTree, parseSegments } from '../src/matching';
+import { matchPath, matchRouteTree } from '../src/matching';
+import { compilePattern, execPattern, parseSegments } from '../src/pattern';
+import { fillParams } from '../src/path';
 import { normalizeRoutes } from '../src/route-definition';
 import type { NormalizedRoute } from '../src/types';
 
@@ -37,9 +39,9 @@ describe('parseSegments()', () => {
   });
 });
 
-describe('compilePath()', () => {
+describe('compilePattern()', () => {
   it('compiles static path', () => {
-    const { regex, paramNames } = compilePath('/users');
+    const { regex, paramNames } = compilePattern('/users');
     expect(paramNames).toEqual([]);
     expect(regex.test('/users')).toBe(true);
     expect(regex.test('/users/')).toBe(true);
@@ -47,7 +49,7 @@ describe('compilePath()', () => {
   });
 
   it('compiles path with params', () => {
-    const { regex, paramNames } = compilePath('/users/:id');
+    const { regex, paramNames } = compilePattern('/users/:id');
     expect(paramNames).toEqual(['id']);
     expect(regex.test('/users/42')).toBe(true);
     expect(regex.test('/users/abc')).toBe(true);
@@ -55,21 +57,21 @@ describe('compilePath()', () => {
   });
 
   it('compiles path with multiple params', () => {
-    const { regex, paramNames } = compilePath('/users/:id/posts/:postId');
+    const { regex, paramNames } = compilePattern('/users/:id/posts/:postId');
     expect(paramNames).toEqual(['id', 'postId']);
     expect(regex.test('/users/42/posts/99')).toBe(true);
     expect(regex.test('/users/42')).toBe(false);
   });
 
   it('compiles wildcard path', () => {
-    const { regex, paramNames } = compilePath('/files/*');
+    const { regex, paramNames } = compilePattern('/files/*');
     expect(paramNames).toEqual(['*']);
     expect(regex.test('/files/a/b/c')).toBe(true);
     expect(regex.test('/files/x')).toBe(true);
   });
 
   it('compiles root path', () => {
-    const { regex } = compilePath('/');
+    const { regex } = compilePattern('/');
     expect(regex.test('/')).toBe(true);
   });
 });
@@ -161,7 +163,7 @@ describe('matchRouteTree()', () => {
   });
 
   it('matchPath returns null for malformed percent-encoding', () => {
-    const compiled = compilePath('/users/:id');
+    const compiled = compilePattern('/users/:id');
     const route: NormalizedRoute = {
       path: '/users/:id',
       fullPath: '/users/:id',
@@ -173,5 +175,34 @@ describe('matchRouteTree()', () => {
     };
     expect(matchPath('/users/%', route)).toBeNull();
     expect(matchPath('/users/abc', route)).toEqual({ id: 'abc' });
+  });
+});
+
+describe('shared path patterns', () => {
+  it('prefix patterns stop at a segment boundary', () => {
+    const { regex } = compilePattern('/users', { prefix: true });
+    expect(regex.test('/users')).toBe(true);
+    expect(regex.test('/users/1')).toBe(true);
+    expect(regex.test('/users?tab=1')).toBe(false);
+    expect(regex.test('/usersettings')).toBe(false);
+  });
+
+  it('the root prefix matches every path', () => {
+    const { regex } = compilePattern('/', { prefix: true });
+    expect(regex.test('/')).toBe(true);
+    expect(regex.test('/anything/deep')).toBe(true);
+  });
+
+  it('execPattern decodes params and rejects malformed encoding', () => {
+    const pattern = compilePattern('/files/:name/*');
+    expect(execPattern(pattern, '/files/a%20b/x/y')).toEqual({ name: 'a b', '*': 'x/y' });
+    expect(execPattern(pattern, '/files/%/x')).toBeNull();
+    expect(execPattern(pattern, '/other')).toBeNull();
+  });
+
+  it('fillParams fills params and wildcards, encoding values', () => {
+    expect(fillParams('/docs/:slug/*', { slug: 'a b', '*': 'x/y' })).toBe('/docs/a%20b/x%2Fy');
+    expect(fillParams('/docs/:slug', {})).toBe('/docs/:slug');
+    expect(fillParams('/:id/:idx', { id: 1 })).toBe('/1/:idx');
   });
 });

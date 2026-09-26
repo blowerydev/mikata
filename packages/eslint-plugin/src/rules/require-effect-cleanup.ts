@@ -1,6 +1,7 @@
 import type { Rule } from 'eslint';
 import type { Node, CallExpression, ReturnStatement } from 'estree';
 import {
+  forEachChildNode,
   getCalleeName,
   getFunctionName,
   isComponentLikeFunction,
@@ -83,20 +84,7 @@ export const requireEffectCleanup: Rule.RuleModule = {
           if (ret.argument && isFunctionNode(ret.argument)) hasCleanupReturn = true;
         }
 
-        for (const key of Object.keys(n) as Array<keyof typeof n>) {
-          if (key === 'parent' || key === 'loc' || key === 'range') continue;
-          const child = (n as unknown as Record<string, unknown>)[key as string];
-          if (!child) continue;
-          if (Array.isArray(child)) {
-            for (const item of child) {
-              if (item && typeof item === 'object' && 'type' in item) {
-                visit(item as Node);
-              }
-            }
-          } else if (typeof child === 'object' && 'type' in (child as object)) {
-            visit(child as Node);
-          }
-        }
+        forEachChildNode(n, visit);
       }
 
       visit(body);

@@ -1,7 +1,9 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { FlexProps } from './Flex.types';
+import { useProps } from '../../theme/component-defaults';
 import './Flex.css';
 
 const sizeMap: Record<string, string> = {
@@ -17,7 +19,8 @@ function resolveGap(value: string | undefined): string | undefined {
   return sizeMap[value] ?? value;
 }
 
-export function Flex(props: FlexProps = {}): HTMLElement {
+export function Flex(userProps: FlexProps = {}): HTMLElement {
+  const props = useProps<FlexProps>('Flex', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-flex', props.class, props.classNames?.root);
@@ -43,10 +46,6 @@ export function Flex(props: FlexProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

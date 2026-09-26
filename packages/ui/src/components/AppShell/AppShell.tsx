@@ -1,7 +1,9 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { AppShellProps, AppShellSection } from './AppShell.types';
+import { useProps } from '../../theme/component-defaults';
 import './AppShell.css';
 
 const toSize = (v: number | string | undefined, fallback: string): string => {
@@ -15,7 +17,7 @@ const sectionHidden = (s: AppShellSection | undefined): boolean => {
 };
 
 export function AppShell(userProps: AppShellProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as AppShellProps;
+  const props = useProps<AppShellProps>('AppShell', userProps);
 
   // Section presence/children are structural - read once at setup.
   const header = props.header;
@@ -90,10 +92,6 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

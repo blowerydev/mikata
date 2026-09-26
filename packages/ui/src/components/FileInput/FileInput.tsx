@@ -1,10 +1,13 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { FileInputProps } from './FileInput.types';
+import { useProps } from '../../theme/component-defaults';
 import './FileInput.css';
 
 function defaultFormat(files: File | File[]): string {
@@ -17,7 +20,7 @@ function defaultFormat(files: File | File[]): string {
 }
 
 export function FileInput(userProps: FileInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(userProps as Record<string, unknown>) as FileInputProps;
+  const props = useProps<FileInputProps>('FileInput', userProps);
 
   const id = uniqueId('file-input');
   const multiple = !!props.multiple;
@@ -123,14 +126,8 @@ export function FileInput(userProps: FileInputProps = {}): HTMLDivElement {
       });
       renderEffect(() => { trigger.dataset.size = props.size ?? 'md'; });
       renderEffect(() => { trigger.disabled = !!props.disabled; });
-      renderEffect(() => {
-        if (props.required) trigger.setAttribute('aria-required', 'true');
-        else trigger.removeAttribute('aria-required');
-      });
-      renderEffect(() => {
-        if (props.error) trigger.setAttribute('aria-invalid', 'true');
-        else trigger.removeAttribute('aria-invalid');
-      });
+      bindAriaRequired(trigger, props);
+      bindAriaInvalid(trigger, props);
       renderEffect(() => {
         if (hasError(props.error)) {
           trigger.setAttribute('aria-errormessage', `${id}-error`);
@@ -138,13 +135,7 @@ export function FileInput(userProps: FileInputProps = {}): HTMLDivElement {
           trigger.removeAttribute('aria-errormessage');
         }
       });
-      renderEffect(() => {
-        const parts: string[] = [];
-        if (props.description) parts.push(`${id}-description`);
-        if (hasError(props.error)) parts.push(`${id}-error`);
-        if (parts.length) trigger.setAttribute('aria-describedby', parts.join(' '));
-        else trigger.removeAttribute('aria-describedby');
-      });
+      bindAriaDescribedBy(trigger, id, props);
 
       // Only build the initial display when the trigger is empty.
       // On hydration the server already rendered the value/placeholder.
@@ -161,11 +152,7 @@ export function FileInput(userProps: FileInputProps = {}): HTMLDivElement {
         if (!props.disabled && fileInputEl) fileInputEl.click();
       });
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(trigger);
-        else (ref as { current: HTMLElement | null }).current = trigger;
-      }
+      assignRef(props.ref, trigger);
     });
   });
 
@@ -182,6 +169,3 @@ export function FileInput(userProps: FileInputProps = {}): HTMLDivElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  return err != null && err !== false && err !== '';
-}

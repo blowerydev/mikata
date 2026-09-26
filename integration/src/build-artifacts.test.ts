@@ -42,10 +42,52 @@ describe('package manifests', () => {
         if (!peer.startsWith('@mikata/')) continue;
         // Workspace builds still need the sibling linked locally.
         expect(pkg.devDependencies?.[peer], `${pkg.name} devDependencies.${peer}`).toBeDefined();
+        // Publishes as a caret range, like every other sibling peer.
+        expect(pkg.peerDependencies![peer], `${pkg.name} peerDependencies.${peer}`).toBe(
+          'workspace:^',
+        );
+      }
+    }
+  });
+
+  // Every file an `exports` map points at must exist after `pnpm build`,
+  // so a tsup entry and its export entry can't drift apart.
+  it('points every export condition at a built file', () => {
+    for (const dir of readdirSync(packagesDir)) {
+      const file = path.join(packagesDir, dir, 'package.json');
+      if (!existsSync(file)) continue;
+      const pkg = JSON.parse(readFileSync(file, 'utf8')) as { exports?: unknown };
+      const missing = exportTargets(pkg.exports).filter(
+        (target) => !existsSync(path.join(packagesDir, dir, target)),
+      );
+      expect({ pkg: dir, missing }).toEqual({ pkg: dir, missing: [] });
+    }
+  });
+
+  // Packages that read `__DEV__` ship `dist/prod` and `dist/node` builds;
+  // each export entry must route the `production` and `node` conditions
+  // to them or consumers silently get the slower default build.
+  it('exposes production and node builds for packages that read __DEV__', () => {
+    for (const dir of readdirSync(packagesDir)) {
+      if (!existsSync(path.join(packagesDir, dir, 'src/dev-flag.d.ts'))) continue;
+      const pkg = JSON.parse(
+        readFileSync(path.join(packagesDir, dir, 'package.json'), 'utf8'),
+      ) as { exports: Record<string, unknown> };
+      for (const [subpath, entry] of Object.entries(pkg.exports)) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        expect(Object.keys(entry), `${dir} exports["${subpath}"]`).toEqual(
+          expect.arrayContaining(['production', 'node']),
+        );
       }
     }
   });
 });
+
+function exportTargets(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.values(value).flatMap(exportTargets);
+}
 
 describe('__DEV__ in package builds', () => {
   const requireFromTsup = createRequire(createRequire(import.meta.url).resolve('tsup'));

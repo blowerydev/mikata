@@ -1,4 +1,5 @@
-import { signal, onCleanup, type ReadSignal } from '@mikata/reactivity';
+import { signal, type ReadSignal } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 export interface ViewportSize {
   width: number;
@@ -21,12 +22,8 @@ export function createViewportSize(): ReadSignal<ViewportSize> {
   const [size, setSize] = signal<ViewportSize>(read());
 
   const handler = () => setSize(read());
-  window.addEventListener('resize', handler);
-  window.addEventListener('orientationchange', handler);
-  onCleanup(() => {
-    window.removeEventListener('resize', handler);
-    window.removeEventListener('orientationchange', handler);
-  });
+  useEventListener(window, 'resize', handler);
+  useEventListener(window, 'orientationchange', handler);
 
   return size;
 }

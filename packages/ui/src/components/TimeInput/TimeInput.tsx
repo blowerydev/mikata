@@ -1,9 +1,11 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { TimeInputProps } from './TimeInput.types';
 import '../TextInput/TextInput.css';
 
@@ -14,10 +16,7 @@ import '../TextInput/TextInput.css';
  * seconds field via the `step` attribute.
  */
 export function TimeInput(userProps: TimeInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<TimeInputProps>('TimeInput') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as TimeInputProps;
+  const props = useProps<TimeInputProps>('TimeInput', userProps);
 
   const defaultValue = props.defaultValue;
   const onChange = props.onChange;
@@ -42,17 +41,8 @@ export function TimeInput(userProps: TimeInputProps = {}): HTMLDivElement {
           if (v != null && v !== input.value) input.value = v;
         });
         renderEffect(() => { input.disabled = !!props.disabled; });
-        renderEffect(() => {
-          if (props.required) input.setAttribute('aria-required', 'true');
-          else input.removeAttribute('aria-required');
-        });
-        renderEffect(() => {
-          const parts: string[] = [];
-          if (props.description) parts.push(`${id}-description`);
-          if (hasError(props.error)) parts.push(`${id}-error`);
-          if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-          else input.removeAttribute('aria-describedby');
-        });
+        bindAriaRequired(input, props);
+        bindAriaDescribedBy(input, id, props);
         renderEffect(() => {
           if (hasError(props.error)) {
             input.setAttribute('aria-invalid', 'true');
@@ -76,11 +66,7 @@ export function TimeInput(userProps: TimeInputProps = {}): HTMLDivElement {
           input.addEventListener('input', () => onChange(input.value));
         }
 
-        const ref = props.ref;
-        if (ref) {
-          if (typeof ref === 'function') ref(input as unknown as HTMLDivElement);
-          else (ref as { current: HTMLInputElement | null }).current = input;
-        }
+        assignRef(props.ref, input as unknown as HTMLDivElement);
       });
     });
 
@@ -97,11 +83,3 @@ export function TimeInput(userProps: TimeInputProps = {}): HTMLDivElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

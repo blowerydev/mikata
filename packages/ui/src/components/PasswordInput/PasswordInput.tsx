@@ -1,19 +1,18 @@
 import { createIcon, Eye, EyeOff } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { InputWrapper } from '../_internal/InputWrapper';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { PasswordInputProps } from './PasswordInput.types';
 import './PasswordInput.css';
 
 export function PasswordInput(userProps: PasswordInputProps = {}): HTMLDivElement {
-  const props = _mergeProps(
-    useComponentDefaults<PasswordInputProps>('PasswordInput') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as PasswordInputProps;
+  const props = useProps<PasswordInputProps>('PasswordInput', userProps);
 
   const id = uniqueId('password-input');
   const labels = useUILabels();
@@ -54,18 +53,9 @@ export function PasswordInput(userProps: PasswordInputProps = {}): HTMLDivElemen
         else input.removeAttribute('placeholder');
       });
       renderEffect(() => { input.disabled = !!props.disabled; });
-      renderEffect(() => {
-        if (props.required) input.setAttribute('aria-required', 'true');
-        else input.removeAttribute('aria-required');
-      });
+      bindAriaRequired(input, props);
 
-      renderEffect(() => {
-        const parts: string[] = [];
-        if (props.description) parts.push(`${id}-description`);
-        if (hasError(props.error)) parts.push(`${id}-error`);
-        if (parts.length) input.setAttribute('aria-describedby', parts.join(' '));
-        else input.removeAttribute('aria-describedby');
-      });
+      bindAriaDescribedBy(input, id, props);
       renderEffect(() => {
         if (hasError(props.error)) {
           input.setAttribute('aria-invalid', 'true');
@@ -83,11 +73,7 @@ export function PasswordInput(userProps: PasswordInputProps = {}): HTMLDivElemen
       const onBlur = props.onBlur;
       if (onBlur) input.addEventListener('blur', onBlur as EventListener);
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input as unknown as HTMLElement);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input as unknown as HTMLElement);
     });
 
     adoptElement<HTMLButtonElement>('button', (toggleBtn) => {
@@ -121,11 +107,3 @@ export function PasswordInput(userProps: PasswordInputProps = {}): HTMLDivElemen
   });
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

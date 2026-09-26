@@ -1,11 +1,13 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement, onMount } from '@mikata/runtime';
+import { adoptElement, onMount } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { SpoilerProps } from './Spoiler.types';
+import { useProps } from '../../theme/component-defaults';
 import './Spoiler.css';
 
 export function Spoiler(userProps: SpoilerProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as SpoilerProps;
+  const props = useProps<SpoilerProps>('Spoiler', userProps);
 
   const maxHeight = props.maxHeight ?? 100;
   const showLabel = props.showLabel ?? 'Show more';
@@ -71,10 +73,6 @@ export function Spoiler(userProps: SpoilerProps): HTMLElement {
       onCleanup(() => control.removeEventListener('click', handleControlClick));
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

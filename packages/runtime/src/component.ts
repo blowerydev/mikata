@@ -9,8 +9,6 @@ import { createScope, getCurrentScope, onCleanup, untrack, type Scope } from '@m
 import { trackComponent, untrackComponent } from './devtools';
 import { isSSR } from './env';
 
-declare const __DEV__: boolean;
-
 const SCOPE_KEY = '__mikata_scope';
 
 /**

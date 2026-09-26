@@ -2,10 +2,10 @@
  * Core types for @mikata/router.
  */
 
+import type { ReadSignal } from '@mikata/reactivity';
 import type { TransitionOptions } from '@mikata/runtime';
+export type { ReadSignal } from '@mikata/reactivity';
 export type { TransitionOptions } from '@mikata/runtime';
-
-declare const __DEV__: boolean;
 
 // ---------------------------------------------------------------------------
 // Path param inference
@@ -234,8 +234,6 @@ export interface RouterOptions {
 // ---------------------------------------------------------------------------
 // Router Instance
 // ---------------------------------------------------------------------------
-
-export type ReadSignal<T> = () => T;
 
 export interface Router {
   /** Current matched route (reactive). */

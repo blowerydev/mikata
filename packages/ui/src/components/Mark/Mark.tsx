@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { MarkProps } from './Mark.types';
+import { useProps } from '../../theme/component-defaults';
 import './Mark.css';
 
 export function Mark(userProps: MarkProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as MarkProps;
+  const props = useProps<MarkProps>('Mark', userProps);
 
   return adoptElement<HTMLElement>('mark', (el) => {
     renderEffect(() => {
@@ -22,10 +24,6 @@ export function Mark(userProps: MarkProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

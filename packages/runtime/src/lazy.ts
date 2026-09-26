@@ -27,8 +27,6 @@ import {
 } from '@mikata/reactivity';
 import { _createComponent, disposeComponent } from './component';
 
-declare const __DEV__: boolean;
-
 /**
  * Options for lazy().
  */

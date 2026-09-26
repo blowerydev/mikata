@@ -1,6 +1,55 @@
 import tseslint from 'typescript-eslint';
 import mikata from './packages/eslint-plugin/dist/index.js';
 
+const tsLanguageOptions = {
+  parser: tseslint.parser,
+  parserOptions: {
+    ecmaVersion: 'latest',
+    sourceType: 'module',
+    ecmaFeatures: { jsx: true },
+  },
+};
+
+// @mikata/ui files that still register listeners/timers without an
+// `onCleanup` the rule can see. They lint at `warn` until fixed; every
+// other ui file (including new ones) lints at `error`. Remove entries as
+// they're cleaned up.
+const UI_CLEANUP_BACKLOG = [
+  'packages/ui/src/components/Accordion/Accordion.tsx',
+  'packages/ui/src/components/ActionIcon/ActionIcon.tsx',
+  'packages/ui/src/components/Alert/Alert.tsx',
+  'packages/ui/src/components/Autocomplete/Autocomplete.tsx',
+  'packages/ui/src/components/Avatar/Avatar.tsx',
+  'packages/ui/src/components/Burger/Burger.tsx',
+  'packages/ui/src/components/Button/Button.tsx',
+  'packages/ui/src/components/Chip/Chip.tsx',
+  'packages/ui/src/components/ColorSwatch/ColorSwatch.tsx',
+  'packages/ui/src/components/DateInput/DateInput.tsx',
+  'packages/ui/src/components/DatePickerInput/DatePickerInput.tsx',
+  'packages/ui/src/components/FileButton/FileButton.tsx',
+  'packages/ui/src/components/FileInput/FileInput.tsx',
+  'packages/ui/src/components/Image/Image.tsx',
+  'packages/ui/src/components/Input/Input.tsx',
+  'packages/ui/src/components/MultiSelect/MultiSelect.tsx',
+  'packages/ui/src/components/NavLink/NavLink.tsx',
+  'packages/ui/src/components/Notification/Notification.tsx',
+  'packages/ui/src/components/NumberInput/NumberInput.tsx',
+  'packages/ui/src/components/Overlay/Overlay.tsx',
+  'packages/ui/src/components/PasswordInput/PasswordInput.tsx',
+  'packages/ui/src/components/PinInput/PinInput.tsx',
+  'packages/ui/src/components/Radio/Radio.tsx',
+  'packages/ui/src/components/Rating/Rating.tsx',
+  'packages/ui/src/components/ScrollArea/ScrollArea.tsx',
+  'packages/ui/src/components/Slider/Slider.tsx',
+  'packages/ui/src/components/Stepper/Stepper.tsx',
+  'packages/ui/src/components/Switch/Switch.tsx',
+  'packages/ui/src/components/Tabs/Tabs.tsx',
+  'packages/ui/src/components/TagsInput/TagsInput.tsx',
+  'packages/ui/src/components/Textarea/Textarea.tsx',
+  'packages/ui/src/components/TimeInput/TimeInput.tsx',
+  'packages/ui/src/components/UnstyledButton/UnstyledButton.tsx',
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -11,39 +60,31 @@ export default tseslint.config(
     ],
   },
   {
-    // Start with the docs surface and the UI components cleaned up in CI; the
-    // rest of @mikata/ui still has existing cleanup warnings to burn down
-    // separately.
+    // App code gets the full kit-aware preset users get.
     files: [
-      'apps/docs/src/**/*.{ts,tsx}',
-      'packages/ui/src/components/Calendar/**/*.{ts,tsx}',
-      'packages/ui/src/components/Checkbox/**/*.{ts,tsx}',
-      'packages/ui/src/components/DatePicker/**/*.{ts,tsx}',
-      'packages/ui/src/components/HoverCard/**/*.{ts,tsx}',
-      'packages/ui/src/components/Menu/**/*.{ts,tsx}',
-      'packages/ui/src/components/MonthPicker/**/*.{ts,tsx}',
-      'packages/ui/src/components/Popover/**/*.{ts,tsx}',
-      'packages/ui/src/components/RangeSlider/**/*.{ts,tsx}',
-      'packages/ui/src/components/Select/**/*.{ts,tsx}',
-      'packages/ui/src/components/Spoiler/**/*.{ts,tsx}',
-      'packages/ui/src/components/TextInput/**/*.{ts,tsx}',
-      'packages/ui/src/components/Tooltip/**/*.{ts,tsx}',
-      'packages/ui/src/components/YearPicker/**/*.{ts,tsx}',
-      'packages/ui/src/utils/on-click-outside.ts',
+      'apps/*/src/**/*.{ts,tsx}',
+      'examples/*/src/**/*.{ts,tsx}',
+      'playground/src/**/*.{ts,tsx}',
     ],
-    languageOptions: {
-      parser: tseslint.parser,
-      parserOptions: {
-        ecmaVersion: 'latest',
-        sourceType: 'module',
-        ecmaFeatures: { jsx: true },
-      },
-    },
+    languageOptions: tsLanguageOptions,
+    ...mikata.configs['recommended-kit'],
+  },
+  {
+    // Library code: `rules-of-setup` and friends assume app components,
+    // so @mikata/ui takes only the subscription-cleanup rule.
+    files: ['packages/ui/src/**/*.{ts,tsx}'],
+    languageOptions: tsLanguageOptions,
     plugins: {
       '@mikata': mikata,
     },
     rules: {
       '@mikata/require-effect-cleanup': 'error',
+    },
+  },
+  {
+    files: UI_CLEANUP_BACKLOG,
+    rules: {
+      '@mikata/require-effect-cleanup': 'warn',
     },
   },
 );

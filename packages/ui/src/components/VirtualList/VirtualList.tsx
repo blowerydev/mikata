@@ -7,10 +7,11 @@ import {
   untrack,
   type Scope,
 } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { createVirtualizer } from './virtualizer';
+import { assignRef } from '../../utils/merge-refs';
 import type { VirtualListProps } from './VirtualList.types';
 import './VirtualList.css';
 
@@ -20,10 +21,7 @@ import './VirtualList.css';
  * directly with your own scroll container.
  */
 export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<VirtualListProps<T>>('VirtualList') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as VirtualListProps<T>;
+  const props = useProps<VirtualListProps<T>>('VirtualList', userProps);
 
   const data = props.data;
   const itemSize = props.itemSize;
@@ -126,10 +124,6 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

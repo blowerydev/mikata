@@ -1,17 +1,16 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { createIcon, Check } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
+import { assignRef } from '../../utils/merge-refs';
+import { hasError } from '../_internal/field-aria';
 import type { CheckboxProps } from './Checkbox.types';
 import './Checkbox.css';
 
 export function Checkbox(userProps: CheckboxProps = {}): HTMLLabelElement {
-  const props = _mergeProps(
-    useComponentDefaults<CheckboxProps>('Checkbox') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as CheckboxProps;
+  const props = useProps<CheckboxProps>('Checkbox', userProps);
 
   const id = uniqueId('checkbox');
 
@@ -82,11 +81,7 @@ export function Checkbox(userProps: CheckboxProps = {}): HTMLLabelElement {
         }
       }
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input);
     });
 
     // Custom indicator. The SVG is a one-shot append - it never swaps.
@@ -155,11 +150,3 @@ export function Checkbox(userProps: CheckboxProps = {}): HTMLLabelElement {
   });
 }
 
-function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
-}

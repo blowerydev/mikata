@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { KbdProps } from './Kbd.types';
+import { useProps } from '../../theme/component-defaults';
 import './Kbd.css';
 
-export function Kbd(props: KbdProps = {}): HTMLElement {
+export function Kbd(userProps: KbdProps = {}): HTMLElement {
+  const props = useProps<KbdProps>('Kbd', userProps);
   return adoptElement<HTMLElement>('kbd', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-kbd', props.class);
@@ -18,10 +21,6 @@ export function Kbd(props: KbdProps = {}): HTMLElement {
       else el.replaceChildren(c);
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

@@ -6,6 +6,7 @@ import type {
   Pattern,
   VariableDeclarator,
 } from 'estree';
+import { forEachChildNode, isFunctionNode } from '../utils';
 
 const SIGNAL_CREATORS = new Set([
   'signal',
@@ -141,14 +142,6 @@ export const noStaleSignalReadInEffect: Rule.RuleModule = {
       }
     }
 
-    function isFunctionNode(n: Node): boolean {
-      return (
-        n.type === 'FunctionDeclaration' ||
-        n.type === 'FunctionExpression' ||
-        n.type === 'ArrowFunctionExpression'
-      );
-    }
-
     return {
       Program: enterScope,
       'Program:exit': exitScope,
@@ -220,8 +213,8 @@ export const noStaleSignalReadInEffect: Rule.RuleModule = {
         if (!cb) return;
         if (!isFunctionNode(cb as unknown as Node)) return;
         const cbNode = cb as unknown as Node & { range?: [number, number]; body: Node };
-        const cbRange = cbNode.range;
-        if (!cbRange) return;
+        if (!cbNode.range) return;
+        const [cbStart, cbEnd] = cbNode.range;
 
         // Walk the callback body; stop at nested function boundaries to avoid
         // reporting inner effects twice.
@@ -244,7 +237,6 @@ export const noStaleSignalReadInEffect: Rule.RuleModule = {
             if (cap) {
               // Only flag if the capture declarator is OUTSIDE this callback.
               const [capStart, capEnd] = cap.range;
-              const [cbStart, cbEnd] = cbRange;
               const inside = capStart >= cbStart && capEnd <= cbEnd;
               if (!inside && !seen.has(id.name + ':' + (id as Node & { range?: [number, number] }).range?.[0])) {
                 seen.add(id.name + ':' + (id as Node & { range?: [number, number] }).range?.[0]);
@@ -270,20 +262,7 @@ export const noStaleSignalReadInEffect: Rule.RuleModule = {
             return;
           }
 
-          for (const key of Object.keys(n) as Array<keyof typeof n>) {
-            if (key === 'parent' || key === 'loc' || key === 'range') continue;
-            const child = (n as unknown as Record<string, unknown>)[key as string];
-            if (!child) continue;
-            if (Array.isArray(child)) {
-              for (const item of child) {
-                if (item && typeof item === 'object' && 'type' in item) {
-                  visit(item as Node);
-                }
-              }
-            } else if (typeof child === 'object' && 'type' in (child as object)) {
-              visit(child as Node);
-            }
-          }
+          forEachChildNode(n, visit);
         }
 
         if (cbNode.body) visit(cbNode.body);

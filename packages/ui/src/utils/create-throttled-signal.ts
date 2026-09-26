@@ -34,6 +34,7 @@ export function createThrottledSignal<T>(
       pending = value;
       hasPending = true;
       if (timer === null) {
+        // eslint-disable-next-line @mikata/require-effect-cleanup -- cleared by the onCleanup below
         timer = setTimeout(() => {
           timer = null;
           if (!hasPending) return;

@@ -1,5 +1,3 @@
-declare const __DEV__: boolean;
-
 let warnedNonPlain = false;
 
 /**

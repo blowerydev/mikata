@@ -1,12 +1,14 @@
 import { createIcon, Check } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { StepperProps } from './Stepper.types';
+import { useProps } from '../../theme/component-defaults';
 import './Stepper.css';
 
 export function Stepper(userProps: StepperProps): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as StepperProps;
+  const props = useProps<StepperProps>('Stepper', userProps);
 
   const steps = props.steps;
   const allowStepClick = props.allowStepClick ?? true;
@@ -137,10 +139,6 @@ export function Stepper(userProps: StepperProps): HTMLElement {
       });
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

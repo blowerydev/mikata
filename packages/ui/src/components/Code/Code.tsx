@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { CodeProps } from './Code.types';
+import { useProps } from '../../theme/component-defaults';
 import './Code.css';
 
 export function Code(userProps: CodeProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as CodeProps;
+  const props = useProps<CodeProps>('Code', userProps);
 
   // `block`, `children` are structural - tag choice and content set
   // once at setup. Block mode produces <pre><code>..</code></pre>;
@@ -35,11 +37,7 @@ export function Code(userProps: CodeProps = {}): HTMLElement {
         assignChildren(code);
       });
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(pre);
-        else (ref as { current: HTMLElement | null }).current = pre;
-      }
+      assignRef(props.ref, pre);
     });
   }
 
@@ -53,10 +51,6 @@ export function Code(userProps: CodeProps = {}): HTMLElement {
     });
     assignChildren(el);
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

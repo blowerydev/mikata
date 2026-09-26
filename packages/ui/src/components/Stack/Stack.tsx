@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { StackProps } from './Stack.types';
+import { useProps } from '../../theme/component-defaults';
 import './Stack.css';
 
-export function Stack(props: StackProps = {}): HTMLElement {
+export function Stack(userProps: StackProps = {}): HTMLElement {
+  const props = useProps<StackProps>('Stack', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-stack', props.classNames?.root, props.class);
@@ -34,10 +37,6 @@ export function Stack(props: StackProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

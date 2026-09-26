@@ -9,8 +9,6 @@ import { fillParams } from './path';
 import { matchRouteTree } from './matching';
 import type { NavigateTarget, NormalizedRoute } from './types';
 
-declare const __DEV__: boolean;
-
 // Schemes we consider safe on <a href>. Anything else (javascript:, data:,
 // vbscript:, file:, etc.) is flagged in dev.
 const SAFE_SCHEME = /^(https?:|mailto:|tel:|ftp:|sms:|#|\/|\?|[^:]*$)/i;

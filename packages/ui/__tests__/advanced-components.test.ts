@@ -84,6 +84,17 @@ describe('Modal', () => {
     });
   });
 
+  it('does not invoke onClose for clicks inside the dialog panel', () => {
+    createScope(() => {
+      const onClose = vi.fn();
+      Modal({ children: document.createElement('div'), onClose });
+      const dialog = document.body.querySelector('.mkt-modal [role="dialog"]') as HTMLElement;
+      expect(dialog.parentElement!.classList.contains('mkt-modal__overlay')).toBe(true);
+      dialog.click();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not invoke onClose when closeOnClickOutside=false', () => {
     createScope(() => {
       const onClose = vi.fn();
@@ -138,6 +149,18 @@ describe('Drawer', () => {
       const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
       expect(dialog.dataset.position).toBe('right');
       expect(dialog.style.width).toBe('320px');
+    });
+  });
+
+  it('places the panel beside the overlay and closes on overlay click', () => {
+    createScope(() => {
+      const onClose = vi.fn();
+      Drawer({ children: document.createElement('div'), onClose, title: 'Menu' });
+      const dialog = document.body.querySelector('.mkt-drawer [role="dialog"]') as HTMLElement;
+      expect(dialog.parentElement!.classList.contains('mkt-drawer')).toBe(true);
+      expect(dialog.querySelector('.mkt-drawer__title')!.textContent).toBe('Menu');
+      (document.body.querySelector('.mkt-drawer__overlay') as HTMLElement).click();
+      expect(onClose).toHaveBeenCalled();
     });
   });
 

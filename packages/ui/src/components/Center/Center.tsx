@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { CenterProps } from './Center.types';
+import { useProps } from '../../theme/component-defaults';
 import './Center.css';
 
-export function Center(props: CenterProps = {}): HTMLElement {
+export function Center(userProps: CenterProps = {}): HTMLElement {
+  const props = useProps<CenterProps>('Center', userProps);
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-center', props.class, props.classNames?.root);
@@ -23,10 +26,6 @@ export function Center(props: CenterProps = {}): HTMLElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

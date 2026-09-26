@@ -1,4 +1,5 @@
 import { signal, onCleanup, type ReadSignal } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 const DEFAULT_EVENTS: (keyof DocumentEventMap)[] = [
   'keypress',
@@ -31,15 +32,12 @@ export function createIdle(
   };
 
   for (const ev of events) {
-    document.addEventListener(ev, reset, { passive: true });
+    useEventListener(document, ev, reset, { passive: true });
   }
   reset();
 
   onCleanup(() => {
     if (timer !== null) clearTimeout(timer);
-    for (const ev of events) {
-      document.removeEventListener(ev, reset);
-    }
   });
 
   return idle;

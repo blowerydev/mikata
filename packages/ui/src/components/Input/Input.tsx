@@ -1,11 +1,14 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaRequired } from '../_internal/field-aria';
 import type { InputProps } from './Input.types';
+import { useProps } from '../../theme/component-defaults';
 import './Input.css';
 
 export function Input(userProps: InputProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as InputProps;
+  const props = useProps<InputProps>('Input', userProps);
 
   const leftSection = props.leftSection;
   const rightSection = props.rightSection;
@@ -59,10 +62,7 @@ export function Input(userProps: InputProps = {}): HTMLElement {
         else input.removeAttribute('placeholder');
       });
       renderEffect(() => { input.disabled = !!props.disabled; });
-      renderEffect(() => {
-        if (props.required) input.setAttribute('aria-required', 'true');
-        else input.removeAttribute('aria-required');
-      });
+      bindAriaRequired(input, props);
       renderEffect(() => {
         if (props.invalid) input.setAttribute('aria-invalid', 'true');
         else input.removeAttribute('aria-invalid');
@@ -71,11 +71,7 @@ export function Input(userProps: InputProps = {}): HTMLElement {
       if (onInput) input.addEventListener('input', onInput as EventListener);
       if (onChange) input.addEventListener('change', onChange as EventListener);
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(input);
-        else (ref as { current: HTMLInputElement | null }).current = input;
-      }
+      assignRef(props.ref, input);
     });
 
     if (rightSection) {

@@ -12,8 +12,6 @@
  * gated on `__DEV__`).
  */
 
-declare const __DEV__: boolean;
-
 interface LeakFrame {
   label: string | undefined;
   kind: 'effect' | 'renderEffect';

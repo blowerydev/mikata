@@ -1,15 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { AnchorProps } from './Anchor.types';
 import './Anchor.css';
 
 export function Anchor(userProps: AnchorProps = {}): HTMLAnchorElement {
-  const props = _mergeProps(
-    useComponentDefaults<AnchorProps>('Anchor') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as AnchorProps;
+  const props = useProps<AnchorProps>('Anchor', userProps);
 
   return adoptElement<HTMLAnchorElement>('a', (el) => {
     renderEffect(() => {
@@ -52,10 +50,6 @@ export function Anchor(userProps: AnchorProps = {}): HTMLAnchorElement {
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLAnchorElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

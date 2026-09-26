@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { SkeletonProps } from './Skeleton.types';
+import { useProps } from '../../theme/component-defaults';
 import './Skeleton.css';
 
 export function Skeleton(userProps: SkeletonProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as SkeletonProps;
+  const props = useProps<SkeletonProps>('Skeleton', userProps);
 
   // `visible`, `children`, `circle` are structural - they decide
   // whether the skeleton or the children are shown, and whether the
@@ -15,11 +17,7 @@ export function Skeleton(userProps: SkeletonProps = {}): HTMLElement {
   const circle = props.circle;
 
   if (!visible && children) {
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(children as HTMLElement);
-      else (ref as { current: unknown }).current = children;
-    }
+    assignRef(props.ref, children as HTMLElement);
     return children as HTMLElement;
   }
 
@@ -47,10 +45,6 @@ export function Skeleton(userProps: SkeletonProps = {}): HTMLElement {
       renderEffect(() => { el.dataset.radius = props.radius ?? 'md'; });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

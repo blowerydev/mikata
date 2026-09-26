@@ -1,4 +1,4 @@
-import { onCleanup } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 export type HotkeyHandler = (event: KeyboardEvent) => void;
 export type HotkeyMap = Record<string, HotkeyHandler>;
@@ -92,6 +92,5 @@ export function onHotkeys(
     }
   };
 
-  document.addEventListener('keydown', listener);
-  onCleanup(() => document.removeEventListener('keydown', listener));
+  useEventListener(document, 'keydown', listener);
 }

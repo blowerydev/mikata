@@ -1,6 +1,6 @@
 {
   "deps": {
-    "@mikata/kit": "^0.1.0"
+    "@mikata/kit": "workspace:^"
   },
   "scripts": {
     "build": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",

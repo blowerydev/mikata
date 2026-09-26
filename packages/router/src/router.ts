@@ -26,8 +26,6 @@ import { runGuards } from './guards';
 import { createScrollManager, type ScrollManager } from './scroll';
 import { fillParams } from './path';
 
-declare const __DEV__: boolean;
-
 // ---------------------------------------------------------------------------
 // createRouter
 // ---------------------------------------------------------------------------

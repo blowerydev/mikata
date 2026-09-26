@@ -13,12 +13,6 @@ import { dirname, resolve } from 'node:path';
 const here = dirname(fileURLToPath(import.meta.url));
 const distDir = resolve(here, '..', 'dist');
 
-// The bundled `dist/index.js` has unresolved `__DEV__` references
-// because it's meant to be consumed by a downstream bundler (Vite,
-// esbuild, etc.) that defines the flag. We're running it directly in
-// Node for this build step, so polyfill the flag first.
-globalThis.__DEV__ = false;
-
 // `import()` on Windows rejects plain absolute paths ("protocol 'c:'");
 // convert to a file:// URL explicitly.
 const { flattenTheme } = await import(

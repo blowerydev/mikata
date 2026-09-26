@@ -8,8 +8,6 @@
 import type { ReactiveNode } from './tracking';
 import { handleError, type Scope } from './scope';
 
-declare const __DEV__: boolean;
-
 export type EffectPriority = 'render' | 'user';
 
 const renderEffects: ReactiveNode[] = [];

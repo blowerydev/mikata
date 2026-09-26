@@ -8,16 +8,12 @@ import {
   COMMENT_NODE,
   DOCUMENT_FRAGMENT_NODE,
   isValidAttributeName,
+  VOID_ELEMENTS,
   type SNode,
   type SElement,
   type SText,
   type SComment,
 } from './dom-shim';
-
-const VOID_ELEMENTS = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
-  'link', 'meta', 'source', 'track', 'wbr',
-]);
 
 /** Stringify an S-DOM subtree to HTML, escaping text and attributes. */
 export function serializeNode(node: SNode): string {

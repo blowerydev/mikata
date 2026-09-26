@@ -23,7 +23,9 @@ function walk<Values>(
   errors: FormErrors
 ): void {
   if (typeof spec === 'function') {
-    const result = spec(node, rootValues, pathPrefix);
+    const result: unknown = spec(node, rootValues, pathPrefix);
+    // `false` isn't a valid return per the types, but untyped callers
+    // write `cond || 'Required'`-style validators - treat it as valid.
     if (result != null && result !== false) {
       errors[pathPrefix] = result as FormError;
     }

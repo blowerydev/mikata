@@ -1,9 +1,10 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import type { FileButtonProps } from './FileButton.types';
+import { useProps } from '../../theme/component-defaults';
 
 export function FileButton(userProps: FileButtonProps): DocumentFragment {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as FileButtonProps;
+  const props = useProps<FileButtonProps>('FileButton', userProps);
 
   const children = props.children;
   const multiple = props.multiple;

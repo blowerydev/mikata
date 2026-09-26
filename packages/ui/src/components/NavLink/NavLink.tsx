@@ -1,16 +1,14 @@
 import { createIcon, ChevronRight } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
+import { assignRef } from '../../utils/merge-refs';
 import type { NavLinkProps } from './NavLink.types';
 import './NavLink.css';
 
 export function NavLink(userProps: NavLinkProps): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<NavLinkProps>('NavLink') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as NavLinkProps;
+  const props = useProps<NavLinkProps>('NavLink', userProps);
 
   // Structural props read once: href picks tag, icon/description slot
   // presence, and whether children turn this into a disclosure.
@@ -119,11 +117,7 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
         });
       }
 
-      const ref = props.ref;
-      if (ref) {
-        if (typeof ref === 'function') ref(control);
-        else (ref as { current: HTMLElement | null }).current = control;
-      }
+      assignRef(props.ref, control);
     });
 
   if (!hasChildren) {

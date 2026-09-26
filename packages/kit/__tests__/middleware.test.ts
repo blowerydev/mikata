@@ -111,7 +111,7 @@ describe('createSsrMiddleware', () => {
 
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(200);
-    expect(res._headers['Content-Type']).toBe('text/html');
+    expect(res._headers['Content-Type']).toBe('text/html; charset=utf-8');
     expect(res.body).toContain('<h1>hello</h1>');
     expect(res.body).toContain('window.__MIKATA_STATE__');
     expect(res.body).toContain('/@vite/client'); // transformIndexHtml ran

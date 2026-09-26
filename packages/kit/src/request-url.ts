@@ -86,3 +86,19 @@ export function buildRequestUrl(
   const { scheme, host } = resolveRequestOrigin(req, options);
   return `${scheme}://${host}${req.url ?? '/'}`;
 }
+
+/**
+ * Pathname of a request URL. Accepts both absolute URLs and bare
+ * path-ish strings (`/a/b?x=1`); an unparseable value is returned as-is.
+ */
+export function extractPathname(url: string): string {
+  if (url.startsWith('/')) {
+    const qIdx = url.indexOf('?');
+    return qIdx >= 0 ? url.slice(0, qIdx) : url;
+  }
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}

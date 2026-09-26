@@ -1,16 +1,15 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
+import { assignRef } from '../../utils/merge-refs';
+import { bindAriaInvalid } from '../_internal/field-aria';
 import type { PinInputProps } from './PinInput.types';
 import './PinInput.css';
 
 export function PinInput(userProps: PinInputProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<PinInputProps>('PinInput') as Record<string, unknown>,
-    userProps as Record<string, unknown>,
-  ) as PinInputProps;
+  const props = useProps<PinInputProps>('PinInput', userProps);
 
   const direction = useDirection();
 
@@ -58,10 +57,7 @@ export function PinInput(userProps: PinInputProps = {}): HTMLElement {
           input.className = mergeClasses('mkt-pin-input__input', props.classNames?.input);
         });
         renderEffect(() => { input.dataset.size = props.size ?? 'md'; });
-        renderEffect(() => {
-          if (props.error) input.setAttribute('aria-invalid', 'true');
-          else input.removeAttribute('aria-invalid');
-        });
+        bindAriaInvalid(input, props);
         renderEffect(() => { input.disabled = !!props.disabled; });
         renderEffect(() => {
           const p = props.placeholder ?? '○';
@@ -118,10 +114,6 @@ export function PinInput(userProps: PinInputProps = {}): HTMLElement {
 
     if (autoFocus) requestAnimationFrame(() => inputs[0]?.focus());
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

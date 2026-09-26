@@ -1,8 +1,6 @@
 import { formatMessage, resolveKey } from './translate';
 import type { PluralCategory } from './types';
 
-declare const __DEV__: boolean;
-
 // Cache PluralRules instances per locale
 const pluralRulesCache = new Map<string, Intl.PluralRules>();
 

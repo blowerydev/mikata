@@ -1,4 +1,4 @@
-import { onCleanup } from '@mikata/reactivity';
+import { useEventListener } from '@mikata/runtime';
 
 /**
  * Warn the user before they leave the page. `shouldBlock` is evaluated at
@@ -15,6 +15,5 @@ export function onPageLeave(shouldBlock: () => boolean): void {
     // Legacy requirement for some browsers
     event.returnValue = '';
   };
-  window.addEventListener('beforeunload', handler);
-  onCleanup(() => window.removeEventListener('beforeunload', handler));
+  useEventListener(window, 'beforeunload', handler);
 }

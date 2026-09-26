@@ -1,0 +1,248 @@
+/**
+ * Node `http` plumbing shared by the dev middleware and `adapter-node`:
+ * building a Fetch `Request` from an `IncomingMessage`, writing replies
+ * to a `ServerResponse`, and the API-dispatch → render → reply pipeline.
+ * Dev and prod run the same code so actions, API routes and enhanced
+ * submits behave identically in both.
+ */
+
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { dispatchApiRoute } from './api';
+import {
+  buildPageReply,
+  FORM_SUBMIT_HEADER,
+  isEnhancedSubmit,
+  isMutationMethod,
+  replyBody,
+  replyHeaders,
+  type PageReply,
+  type ServerEntryModule,
+} from './render-reply';
+import { buildRequestUrl } from './request-url';
+
+export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+
+// URLs that look like a static asset (`.js`, `.css`, etc.). `?` lets
+// query strings come along for the ride.
+export const ASSET_EXT_RE = /\.[a-z0-9]+(?:\?|$)/i;
+
+/** What `render()` receives from a Node host. */
+export interface NodeRenderContext {
+  url: string;
+  req: IncomingMessage;
+  /**
+   * Pre-built Fetch `Request` mirroring the inbound `req`. Present only
+   * for mutating methods (POST/PUT/PATCH/DELETE) — GET/HEAD leave it
+   * undefined so the cheap path doesn't pay for body buffering. Pass it
+   * straight through to `renderRoute({ request })` to run actions.
+   */
+  request?: Request;
+  /**
+   * Raw inbound `Cookie:` header value (or `null` when the request had
+   * none). Forward to `renderRoute({ cookieHeader })` so loaders /
+   * actions receive a cookie handle that reads against the same snapshot.
+   */
+  cookieHeader?: string | null;
+}
+
+export class BodyTooLargeError extends Error {
+  constructor(readonly limit: number) {
+    super(`Request body exceeded ${limit} bytes`);
+    this.name = 'BodyTooLargeError';
+  }
+}
+
+export interface NodeRequestOptions {
+  /** See `request-url.ts` for the trust model. */
+  trustProxy?: boolean;
+  /** Maximum bytes buffered from the request body. */
+  maxBodyBytes?: number;
+}
+
+/**
+ * Buffer the request body and wrap it in a Fetch `Request` object.
+ * We buffer (rather than stream) because route actions are written
+ * against the Fetch API — `.formData()` / `.json()` expect a body that
+ * can be read as a whole. Throws `BodyTooLargeError` past `maxBodyBytes`.
+ */
+export async function buildFetchRequest(
+  req: IncomingMessage,
+  options: NodeRequestOptions = {},
+): Promise<Request> {
+  const chunks: Buffer[] = [];
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buf.byteLength;
+    if (size > maxBodyBytes) {
+      throw new BodyTooLargeError(maxBodyBytes);
+    }
+    chunks.push(buf);
+  }
+  const body = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+
+  // Build an absolute URL so `new Request()` accepts it. Forwarded
+  // headers are honoured only with explicit opt-in; see
+  // `resolveRequestOrigin` for the trust model.
+  const url = buildRequestUrl(req, { trustProxy: options.trustProxy });
+
+  // Mirror node headers into fetch Headers. Duplicate headers come
+  // through as arrays and are appended one by one.
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) headers.append(name, v);
+    } else {
+      headers.set(name, value);
+    }
+  }
+
+  return new Request(url, {
+    method: req.method,
+    headers,
+    body: body ? new Uint8Array(body) : undefined,
+    // Node's undici Request requires `duplex: 'half'` when a body is
+    // present on the request side — the 'half' value matches the
+    // single-read-then-done pattern actions use.
+    ...(body ? { duplex: 'half' } : {}),
+  } as RequestInit);
+}
+
+/** Write a page reply to a Node response. */
+export function writeReply(res: ServerResponse, reply: PageReply): void {
+  res.statusCode = reply.status;
+  if (reply.setCookies && reply.setCookies.length > 0) {
+    // Node emits one header per array entry — the RFC 6265 shape.
+    res.setHeader('Set-Cookie', [...reply.setCookies]);
+  }
+  for (const [k, v] of Object.entries(replyHeaders(reply))) res.setHeader(k, v);
+  const body = replyBody(reply);
+  if (body === null) res.end();
+  else res.end(body);
+}
+
+/**
+ * Copy a Fetch `Response` into a Node `ServerResponse`. Status, headers
+ * and body are all forwarded; a null body (e.g. 204/304/redirect) ends
+ * the response empty. The body is read in one go rather than streamed —
+ * API handlers typically produce modest JSON payloads, and buffering
+ * avoids the complexity of pumping a web ReadableStream into a Node
+ * Writable. If larger payloads become a concern later, swap this for
+ * `Readable.fromWeb(response.body).pipe(res)`.
+ */
+export async function sendFetchResponse(
+  res: ServerResponse,
+  response: Response,
+): Promise<void> {
+  res.statusCode = response.status;
+  const setCookies = getSetCookieHeaders(response.headers);
+  response.headers.forEach((value, key) => {
+    if (key.toLowerCase() === 'set-cookie') return;
+    res.setHeader(key, value);
+  });
+  if (setCookies.length > 0) {
+    res.setHeader('set-cookie', setCookies);
+  }
+  if (response.body === null) {
+    res.end();
+    return;
+  }
+  const buf = Buffer.from(await response.arrayBuffer());
+  res.end(buf);
+}
+
+function getSetCookieHeaders(headers: Headers): string[] {
+  const withGetter = headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof withGetter.getSetCookie === 'function') {
+    return withGetter.getSetCookie();
+  }
+  const value = headers.get('set-cookie');
+  return value ? [value] : [];
+}
+
+export interface ServeNodeRequestOptions<Req extends IncomingMessage>
+  extends NodeRequestOptions {
+  entry: ServerEntryModule<NodeRenderContext & { req: Req }>;
+  outletMarker: string;
+  headMarker: string;
+  template: () => Promise<string>;
+  /**
+   * Render a page for HEAD requests (Node drops the body itself). When
+   * `false`, a HEAD that no API route answered is left unhandled.
+   */
+  renderHead: boolean;
+}
+
+/**
+ * Run the shared pipeline for one request: API dispatch, then page
+ * render, then the reply. Returns `false` when the request was left
+ * unhandled (a HEAD with `renderHead: false`) so the host can pass it on.
+ * Answers an oversized body with 413; other errors propagate to the host.
+ */
+export async function serveNodeRequest<Req extends IncomingMessage>(
+  req: Req,
+  res: ServerResponse,
+  options: ServeNodeRequestOptions<Req>,
+): Promise<boolean> {
+  const method = req.method ?? 'GET';
+  const url = req.url ?? '/';
+  const mutation = isMutationMethod(method);
+  const { entry } = options;
+  const apiRoutes = entry.apiRoutes;
+  const hasApi = !!(apiRoutes && apiRoutes.length > 0);
+
+  try {
+    // Build a fetch `Request` for methods that carry a body so route
+    // actions can read `request.formData()` / `.json()` directly.
+    // GET/HEAD normally skip this — the cost (buffering + Request
+    // construction) isn't worth it on the hot read path. But when
+    // API routes are registered we need a Request for every method
+    // so `dispatchApiRoute()` can hand it to the verb handler.
+    const request = mutation || hasApi ? await buildFetchRequest(req, options) : undefined;
+
+    // Try API dispatch first. A matching handler short-circuits the
+    // SSR path entirely — its `Response` flows straight to the Node
+    // socket. A `null` return means no API route matched the URL.
+    if (hasApi && request) {
+      const apiResponse = await dispatchApiRoute(url, method, apiRoutes!, request);
+      if (apiResponse) {
+        await sendFetchResponse(res, apiResponse);
+        return true;
+      }
+    }
+
+    if (method === 'HEAD' && !options.renderHead) return false;
+
+    // Node coerces a missing cookie header to undefined; renderRoute
+    // accepts `null` as "no cookie", so normalize here.
+    const rawCookieHeader = req.headers.cookie;
+    const cookieHeader = typeof rawCookieHeader === 'string' ? rawCookieHeader : null;
+
+    // Don't pass a GET Request into the renderer — `renderRoute`
+    // inspects `request.method` to decide whether to run actions, and
+    // leaving `request` undefined on GET keeps the cheap read path.
+    const rendered = await entry.render({
+      url,
+      req,
+      request: mutation ? request : undefined,
+      cookieHeader,
+    });
+
+    const reply = await buildPageReply(rendered, {
+      enhancedSubmit: isEnhancedSubmit(method, req.headers[FORM_SUBMIT_HEADER]),
+      template: options.template,
+      outletMarker: options.outletMarker,
+      headMarker: options.headMarker,
+    });
+    writeReply(res, reply);
+    return true;
+  } catch (err) {
+    if (!(err instanceof BodyTooLargeError)) throw err;
+    res.statusCode = 413;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('Payload Too Large');
+    return true;
+  }
+}

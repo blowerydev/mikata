@@ -49,7 +49,7 @@
     "test:watch": "vitest"
   },
   "peerDependencies": {
-    "@mikata/i18n": "workspace:*",
+    "@mikata/i18n": "workspace:^",
     "@mikata/reactivity": "workspace:^",
     "@mikata/runtime": "workspace:^"
   },

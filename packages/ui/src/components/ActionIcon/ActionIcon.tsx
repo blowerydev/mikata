@@ -1,16 +1,14 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { Loader } from '../Loader';
+import { assignRef } from '../../utils/merge-refs';
 import type { ActionIconProps } from './ActionIcon.types';
 import './ActionIcon.css';
 
 export function ActionIcon(userProps: ActionIconProps = {}): HTMLButtonElement {
-  const props = _mergeProps(
-    useComponentDefaults<ActionIconProps>('ActionIcon') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as ActionIconProps;
+  const props = useProps<ActionIconProps>('ActionIcon', userProps);
 
   const loading = props.loading;
 
@@ -42,11 +40,7 @@ export function ActionIcon(userProps: ActionIconProps = {}): HTMLButtonElement {
     const onClick = props.onClick;
     if (onClick) el.addEventListener('click', onClick);
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLButtonElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
 
     const children = props.children;
     if (children && children.parentNode !== el) el.appendChild(children);

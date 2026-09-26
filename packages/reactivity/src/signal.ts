@@ -20,8 +20,6 @@ import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
 import { SIGNAL_BRAND } from './brand';
 
-declare const __DEV__: boolean;
-
 // The getter carries its node under a module-private symbol so subscribe()
 // can find it. A WeakMap keyed by getter did the same job but cost ~4x more
 // per signal to create, plus ephemeron work on every GC.

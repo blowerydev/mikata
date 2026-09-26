@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { UnstyledButtonProps } from './UnstyledButton.types';
+import { useProps } from '../../theme/component-defaults';
 import './UnstyledButton.css';
 
 export function UnstyledButton(userProps: UnstyledButtonProps = {}): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as UnstyledButtonProps;
+  const props = useProps<UnstyledButtonProps>('UnstyledButton', userProps);
 
   const as = props.as ?? 'button';
 
@@ -64,10 +66,6 @@ export function UnstyledButton(userProps: UnstyledButtonProps = {}): HTMLElement
       }
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }

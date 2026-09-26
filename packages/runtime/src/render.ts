@@ -9,8 +9,6 @@ import { isSSR } from './env';
 import { beginHydration, endHydration } from './adopt';
 import { resolveDefer, type HydrateDeferStrategy } from './defer';
 
-declare const __DEV__: boolean;
-
 let devToolsInstalled = false;
 let errorOverlayInstalled = false;
 

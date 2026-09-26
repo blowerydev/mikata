@@ -1,11 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { TableProps } from './Table.types';
+import { useProps } from '../../theme/component-defaults';
 import './Table.css';
 
 export function Table<T extends Record<string, any>>(userProps: TableProps<T>): HTMLElement {
-  const props = _mergeProps(userProps as unknown as Record<string, unknown>) as unknown as TableProps<T>;
+  const props = useProps<TableProps<T>>('Table', userProps);
 
   const columns = props.columns;
   const data = props.data;
@@ -97,10 +99,6 @@ export function Table<T extends Record<string, any>>(userProps: TableProps<T>): 
       wrapper.appendChild(table);
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(wrapper);
-      else (ref as { current: HTMLElement | null }).current = wrapper;
-    }
+    assignRef(props.ref, wrapper);
   });
 }

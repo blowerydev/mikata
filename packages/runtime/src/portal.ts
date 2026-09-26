@@ -18,8 +18,6 @@
 
 import { createScope, onCleanup, type Scope } from '@mikata/reactivity';
 
-declare const __DEV__: boolean;
-
 /**
  * Render content into a target DOM node outside the component tree.
  *

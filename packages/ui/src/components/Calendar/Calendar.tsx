@@ -1,22 +1,20 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
-import { _mergeProps, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { createIcon, ChevronLeft, ChevronRight } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
-import { useComponentDefaults } from '../../theme/component-defaults';
+import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
 import {
   startOfMonth, addMonths, addDays, isSameDay, isSameMonth,
   isBefore, isAfter, isInRange, clampDate,
   getMonthMatrix, getWeekdayLabels, getFirstDayOfWeek,
 } from '../_internal/dates';
+import { assignRef } from '../../utils/merge-refs';
 import type { CalendarProps } from './Calendar.types';
 import './Calendar.css';
 
 export function Calendar(userProps: CalendarProps = {}): HTMLElement {
-  const props = _mergeProps(
-    useComponentDefaults<CalendarProps>('Calendar') as unknown as Record<string, unknown>,
-    userProps as unknown as Record<string, unknown>,
-  ) as unknown as CalendarProps;
+  const props = useProps<CalendarProps>('Calendar', userProps);
 
   const value = props.value;
   const defaultValue = props.defaultValue ?? null;
@@ -362,10 +360,6 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
       }
     });
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(root);
-      else (ref as { current: HTMLElement | null }).current = root;
-    }
+    assignRef(props.ref, root);
   });
 }

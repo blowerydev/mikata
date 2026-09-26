@@ -1,10 +1,13 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import type { ColorSwatchProps } from './ColorSwatch.types';
+import { useProps } from '../../theme/component-defaults';
 import './ColorSwatch.css';
 
-export function ColorSwatch(props: ColorSwatchProps): HTMLElement {
+export function ColorSwatch(userProps: ColorSwatchProps): HTMLElement {
+  const props = useProps<ColorSwatchProps>('ColorSwatch', userProps);
   // The tag (button vs div) is fixed at setup - `onClick` presence
   // decides once.
   const onClick = props.onClick;
@@ -57,10 +60,6 @@ export function ColorSwatch(props: ColorSwatchProps): HTMLElement {
       });
     }
 
-    const ref = props.ref;
-    if (ref) {
-      if (typeof ref === 'function') ref(el);
-      else (ref as { current: HTMLElement | null }).current = el;
-    }
+    assignRef(props.ref, el);
   });
 }
