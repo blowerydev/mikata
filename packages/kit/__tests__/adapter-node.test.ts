@@ -69,6 +69,27 @@ async function mkClientDir(files: Record<string, string>): Promise<string> {
 }
 
 describe('createRequestHandler — SSR path', () => {
+  it('forwards loader GETs and cancels server work when a client disconnects', async () => {
+    const clientDir = await mkClientDir({ 'index.html': '<!--ssr-outlet-->' });
+    const res = makeRes();
+    let signal: AbortSignal | undefined;
+    const handler = createRequestHandler({
+      clientDir,
+      serverEntry: {
+        render({ request }) {
+          signal = request?.signal;
+          res.emit('close');
+          return { html: '', loaderOnly: true, loaderData: {} };
+        },
+      },
+    });
+    await handler(makeReq('/profile', 'GET', {
+      headers: { 'x-mikata-loader': '1', host: 'example.test' },
+    }), res as never);
+    expect(signal?.aborted).toBe(true);
+    expect(res.body).toBe('');
+  });
+
   it('splices render output into the template at the outlet marker', async () => {
     const clientDir = await mkClientDir({
       'index.html': '<html><body><div id="root"><!--ssr-outlet--></div></body></html>',

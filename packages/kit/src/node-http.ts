@@ -18,6 +18,7 @@ import {
   type PageReply,
   type ServerEntryModule,
 } from './render-reply';
+import { LOADER_HEADER } from './loader-request';
 import { buildRequestUrl } from './request-url';
 
 export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
@@ -31,10 +32,8 @@ export interface NodeRenderContext {
   url: string;
   req: IncomingMessage;
   /**
-   * Pre-built Fetch `Request` mirroring the inbound `req`. Present only
-   * for mutating methods (POST/PUT/PATCH/DELETE) — GET/HEAD leave it
-   * undefined so the cheap path doesn't pay for body buffering. Pass it
-   * straight through to `renderRoute({ request })` to run actions.
+   * Fetch request for a mutation or server loader GET. Forward to
+   * renderRoute so the server can distinguish data requests from HTML.
    */
   request?: Request;
   /**
@@ -68,6 +67,7 @@ export interface NodeRequestOptions {
 export async function buildFetchRequest(
   req: IncomingMessage,
   options: NodeRequestOptions = {},
+  signal?: AbortSignal,
 ): Promise<Request> {
   const chunks: Buffer[] = [];
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
@@ -101,6 +101,7 @@ export async function buildFetchRequest(
 
   return new Request(url, {
     method: req.method,
+    signal,
     headers,
     body: body ? new Uint8Array(body) : undefined,
     // Node's undici Request requires `duplex: 'half'` when a body is
@@ -200,7 +201,14 @@ export async function serveNodeRequest<Req extends IncomingMessage>(
     // construction) isn't worth it on the hot read path. But when
     // API routes are registered we need a Request for every method
     // so `dispatchApiRoute()` can hand it to the verb handler.
-    const request = mutation || hasApi ? await buildFetchRequest(req, options) : undefined;
+    const loader = method === 'GET' && req.headers[LOADER_HEADER] === '1';
+    const controller = loader ? new AbortController() : undefined;
+    if (controller) res.once('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    const request = mutation || loader || hasApi
+      ? await buildFetchRequest(req, options, controller?.signal)
+      : undefined;
 
     // Try API dispatch first. A matching handler short-circuits the
     // SSR path entirely — its `Response` flows straight to the Node
@@ -220,16 +228,15 @@ export async function serveNodeRequest<Req extends IncomingMessage>(
     const rawCookieHeader = req.headers.cookie;
     const cookieHeader = typeof rawCookieHeader === 'string' ? rawCookieHeader : null;
 
-    // Don't pass a GET Request into the renderer — `renderRoute`
-    // inspects `request.method` to decide whether to run actions, and
-    // leaving `request` undefined on GET keeps the cheap read path.
+    // Ordinary page GETs still skip Request construction.
     const rendered = await entry.render({
       url,
       req,
-      request: mutation ? request : undefined,
+      request: mutation || loader ? request : undefined,
       cookieHeader,
     });
 
+    if (controller?.signal.aborted) return true;
     const reply = await buildPageReply(rendered, {
       enhancedSubmit: isEnhancedSubmit(method, req.headers[FORM_SUBMIT_HEADER]),
       template: options.template,

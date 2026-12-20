@@ -16,6 +16,7 @@ const userQuery = createQuery({
   },
   enabled: () => userId() !== null,
   staleTime: 30_000,
+  maxCacheEntries: 25,
   retry: 2,
   tags: () => ['user', \`user:\${userId()}\`],
 });
@@ -166,7 +167,14 @@ export default function Queries() {
         <li>
           Use <code>staleTime</code> to reuse data when a key comes back while
           it is still fresh, such as switching tabs back and forth. Explicit
-          <code>refetch()</code> and tag invalidation always fetch.
+          <code> refetch()</code> and tag invalidation always fetch.
+        </li>
+        <li>
+          Each query retains up to 100 keys by default. Set
+          <code> maxCacheEntries</code> to a smaller number for large responses
+          or zero to disable reuse. The least recently used key is evicted
+          first, even if it is fresh. Reading a cached value keeps its original
+          expiration time.
         </li>
       </ul>
 

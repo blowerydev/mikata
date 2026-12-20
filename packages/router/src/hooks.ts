@@ -63,9 +63,7 @@ export function useSearchParams<T extends Record<string, unknown> = Record<strin
  */
 export function useGuard(guard: RouteGuard): void {
   const { router } = inject(RouterContext);
-  const guards = (router as any)._componentGuards as Set<RouteGuard>;
-  guards.add(guard);
-  onCleanup(() => guards.delete(guard));
+  onCleanup(router.registerGuard(guard));
 }
 
 /**

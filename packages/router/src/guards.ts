@@ -17,10 +17,12 @@ import type { RouteGuard, GuardResult, MatchedRoute, NavigateTarget } from './ty
 export async function runGuards(
   guards: RouteGuard[],
   to: MatchedRoute,
-  from: MatchedRoute | null
+  from: MatchedRoute | null,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<true | false | string | NavigateTarget> {
   for (const guard of guards) {
-    const result = await guard(to, from);
+    if (signal.aborted) return false;
+    const result = await guard(to, from, signal);
     const normalized = normalizeResult(result);
 
     if (normalized === false) return false;

@@ -25,7 +25,7 @@ Local production Chrome checks verified a delayed route loading only the latest 
 
 ### Implementation notes
 
-- [Kit lifecycle tests](../packages/kit/__tests__/client-lifecycle.test.ts) exercise shared delayed imports, retry on revisit, SSR data reuse, disposal and metadata ownership. Navigating away invalidates outstanding results. Transport-level cancellation remains in Phase 2.
+- [Kit lifecycle tests](../packages/kit/__tests__/client-lifecycle.test.ts) exercise shared delayed imports, retry on revisit, SSR data reuse, disposal and metadata ownership. Navigating away invalidates outstanding results. Phase 2 extends this with cancellation signals.
 - [Form tests](../packages/kit/__tests__/form.test.ts) cover the adopted form and submitter. [Package tests](../integration/src/build-artifacts.test.ts) run GET and POST through both module formats under default and production conditions.
 - [Query tests](../packages/store/__tests__/store.test.ts) switch keys and dispose while a retry is pending. [Lazy tests](../packages/runtime/__tests__/lazy.test.ts) check that detached layouts stay inactive.
 - [Outlet tests](../packages/router/__tests__/outlet.test.ts) cover empty and multi-root pages. Fragment pages use a stable `<mkt-fragment style="display:contents">` wrapper. Single-root pages retain their DOM shape.
@@ -33,11 +33,31 @@ Local production Chrome checks verified a delayed route loading only the latest 
 
 ## Phase 2 — Application framework maturity
 
-- [ ] Define ownership from guard evaluation through imports, loads, rendering, metadata, scroll and teardown. Add cancellation signals, route pending states and recoverable error UI.
-- [ ] Design an explicit server-only loader boundary with typed client requests. Distinguish universal loaders, queries, actions and API handlers and verify server dependencies stay out of browser bundles.
-- [ ] Centralize base paths, URL resolution, preload and navigation state behind typed interfaces. Retire cross-package reads of private router fields.
-- [ ] Bound long-lived query caches with eviction independent of freshness. Measure retention while cycling many search keys.
-- [ ] Implement or withdraw the unused router transition options. Document behavior and test each supported public option.
+- [x] **P2.1 · Navigation lifetime** — Define ownership from guard evaluation through imports, loads, rendering, metadata, scroll and teardown. Add cancellation signals, route pending states and recoverable error UI.
+- [x] **P2.2 · Server loaders** — Design an explicit server-only loader boundary with typed client requests. Distinguish universal loaders, queries, actions and API handlers and verify server dependencies stay out of browser bundles.
+- [x] **P2.3 · Router contracts** — Centralize base paths, URL resolution, preload and navigation state behind typed interfaces. Retire cross-package reads of private router fields.
+- [x] **P2.4 · Query retention** — Bound long-lived query caches with eviction independent of freshness. Measure retention while cycling many search keys.
+- [x] **P2.5 · Transitions** — Implement or withdraw the unused router transition options. Document behavior and test each supported public option.
+
+### Phase 2 implementation and checks
+
+Phase 1 is committed as `a2693ab`. All five Phase 2 items are complete.
+
+- P2.1 passed [navigation lifetime tests](../packages/kit/__tests__/client-lifecycle.test.ts). Guards receive an attempt signal. A successful commit supersedes the prior page’s loader signal. Shared imports finish before data loading, and scrolling follows rendering. `router.pending`, `navigationError`, `whenReady()` and `retry()` cover import and loader work. The default error view has a retry button.
+
+- P2.2 passed [SSR and client navigation](../packages/kit/__tests__/server-loader.test.ts) and [Vite bundle tests](../packages/kit/__tests__/server-loader-build.test.ts). Browser chunks exclude the companion dependency and API handler. A runtime import of a companion fails the client build. The [loader guide](../apps/docs/src/routes/app/loaders.tsx) covers type-only imports, deployment and data choices. A live server is required for companion loads after hydration.
+
+- P2.3 passed the Router and Kit suites, including [Link and preload checks](../packages/router/__tests__/outlet.test.ts) and base-aware forms. `router.resolve`, `preload`, `base`, `location`, `requestUrl` and `registerGuard` replace private field access. Structured targets always use logical app paths. Strings can include the mount prefix. A shared parser preserves `?` inside query values and fragments.
+
+- P2.4 passed 39 Store tests. [Search-key cycling](../packages/store/__tests__/store.test.ts) with infinite freshness visited 1,000 keys and probed the previous 999 in reverse. The default retained 99 previous keys plus the current key, a cap of 8 retained 7 previous keys, and zero reused none. The test measures reuse through fetch counts. It does not measure heap bytes. `maxCacheEntries` bounds each query independently and disposal clears its cache.
+
+- P2.5 removed ignored `transition` options from router, route and outlet declarations. Remove these properties and call `routeOutlet()` with no arguments. Component transitions remain available from `@mikata/runtime`. [Type checks](../packages/router/__tests__/types.test.ts) and [outlet tests](../packages/router/__tests__/outlet.test.ts) cover the public surface, custom pending/error views and same-entry retry. See the [layout guide](../apps/docs/src/routes/app/layouts.tsx).
+
+### Phase 2 compatibility and verification
+
+- Keep the client and server manifests on the same build. For server loaders, forward the Fetch request and cookies to `renderRoute` and return the complete result to the adapter. The [Node adapter test](../packages/kit/__tests__/adapter-node.test.ts) verifies cancellation when the client disconnects. Only JSON-safe, browser-visible data should be returned. When a layout and index page share one data key, the deepest loader wins on both the client and server.
+- A production Chrome check against the local Fetch adapter made one data request to `/test/people/42?tab=posts`. The browser retained `#content`, the page displayed the expected user and the reply used `Vary: x-mikata-loader` and `Cache-Control: private, no-store`. Chrome also verified the hydrated form submitted a single PATCH and followed its redirect. The built docs kept one title, description and correct active link through Loaders → Button → Back.
+- The recursive build, package typecheck, standalone TypeScript check of the router type tests, lint and `git diff --check` passed. Lint retained the 70 existing warnings. The final `pnpm test:run` passed 1,904 framework and integration tests plus 10 docs tests, up 19 cases from Phase 1.
 
 ## Phase 3 — UI and developer experience
 

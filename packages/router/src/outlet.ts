@@ -20,25 +20,17 @@ import {
   createContext,
   provide,
   inject,
-  lazy as lazyComponent,
+  _createComponent,
   _fragmentRoot,
 } from '@mikata/runtime';
-import type { Router, RouterOptions, NormalizedRoute, TransitionOptions } from './types';
+import type { Router, NormalizedRoute } from './types';
 
 // ---------------------------------------------------------------------------
 // Contexts
 // ---------------------------------------------------------------------------
 
 interface RouterContextValue {
-  router: Router & { _options: RouterOptions; _normalizedRoutes: NormalizedRoute[]; _componentGuards: Set<any> };
-  /**
-   * Normalised base path the router was created with - always without
-   * a trailing slash, `''` when absent. Link reads this to prefix
-   * `<a href>` attributes so SSR, right-click-open, and no-JS paints
-   * all land on the correct URL when the app is hosted under a
-   * sub-path (e.g. GitHub Pages at `/mikata/`).
-   */
-  base: string;
+  router: Router;
 }
 
 interface OutletContextValue {
@@ -63,15 +55,7 @@ const OutletContext = createContext<OutletContextValue>({ depth: 0 });
  *   }
  */
 export function provideRouter(router: Router): void {
-  const routerAny = router as unknown as {
-    _options?: { base?: string };
-  };
-  const rawBase = routerAny._options?.base ?? '';
-  // Normalise: strip trailing slash, keep leading one. `'/mikata/'` →
-  // `'/mikata'`; `''` / `'/'` both collapse to `''`.
-  const base =
-    rawBase && rawBase !== '/' ? rawBase.replace(/\/+$/, '') : '';
-  provide(RouterContext, { router: router as any, base });
+  provide(RouterContext, { router });
   provide(OutletContext, { depth: 0 });
 }
 
@@ -88,9 +72,7 @@ export function provideRouter(router: Router): void {
  *     return <div>{routeOutlet()}</div>;
  *   }
  */
-export function routeOutlet(options?: {
-  transition?: TransitionOptions;
-}): Node {
+export function routeOutlet(): Node {
   const routerCtx = inject(RouterContext);
   const { router } = routerCtx;
   const { depth } = inject(OutletContext);
@@ -103,6 +85,7 @@ export function routeOutlet(options?: {
   // `notFound` branch because `null === null` returned early.
   let hasRendered = false;
   let currentKey: string | null = null;
+  let currentView: 'pending' | 'error' | 'page' = 'page';
 
   // Track which route component is rendered at this depth
   const matchAtDepth = computed(() => {
@@ -129,57 +112,38 @@ export function routeOutlet(options?: {
     const routeDef = match?.route;
     const key = routeDef?.fullPath ?? null;
 
-    // Same route component - don't swap
-    if (hasRendered && key === currentKey) return;
+    const error = router.navigationError();
+    const pending = router.pending();
+    const leaf = depth === router.route().matches.length - 1;
+    // A new leaf waits for its data. Revalidating the same component
+    // preserves local state unless an explicit fallback was requested.
+    const waiting = !routeDef || (!routeDef.module && routeDef.lazy) ||
+      (leaf && (key !== currentKey || currentView !== 'page' || router.views.lazyFallback));
+    const view = error && depth === 0 ? 'error' : pending && waiting ? 'pending' : 'page';
+    if (hasRendered && key === currentKey && view === currentView) return;
     hasRendered = true;
     currentKey = key;
-
-    // Route setup runs untracked: a signal read while building the route
-    // must not re-run this effect.
-    untrack(() => runWithOwner(owner, () => swap(routeDef)));
+    currentView = view;
+    untrack(() => runWithOwner(owner, () => swap(routeDef, error)));
   });
 
-  function swap(routeDef: NormalizedRoute | undefined): void {
-    // Dispose previous scope
-    if (currentScope) {
-      currentScope.dispose();
-      currentScope = null;
-    }
-
+  function swap(routeDef: NormalizedRoute | undefined, error: Error | null): void {
+    currentScope?.dispose();
     let newNode: Node;
-
-    if (!routeDef) {
-      // No match at this depth - show notFound or empty
-      const notFound = (router as any)._options.notFound;
-      if (notFound) {
-        const scope = createScope(() => {
-          provideChildContexts(depth + 1);
-          newNode = _fragmentRoot(notFound);
-        });
-        currentScope = scope;
-      } else {
-        newNode = document.createComment('route:empty');
-      }
-    } else if (routeDef.lazy) {
-      // Lazy-loaded route component
-      const LazyComp = lazyComponent(routeDef.lazy, {
-        fallback: (router as any)._options.lazyFallback,
+    currentScope = createScope(() => {
+      provideChildContexts(depth + 1);
+      newNode = _fragmentRoot(() => {
+        if (currentView === 'error' && error) {
+          return router.views.errorFallback?.(error, router.retry) ?? retryView(router.retry);
+        }
+        if (currentView === 'pending') {
+          return router.views.lazyFallback?.() ?? document.createComment('route:pending');
+        }
+        if (!routeDef) return router.views.notFound?.() ?? document.createComment('route:empty');
+        if (routeDef.module) return _createComponent(routeDef.module.default, {});
+        return routeDef.component?.() ?? document.createComment('route:no-component');
       });
-      const scope = createScope(() => {
-        provideChildContexts(depth + 1);
-        newNode = LazyComp({});
-      });
-      currentScope = scope;
-    } else if (routeDef.component) {
-      // Direct component
-      const scope = createScope(() => {
-        provideChildContexts(depth + 1);
-        newNode = _fragmentRoot(routeDef.component!);
-      });
-      currentScope = scope;
-    } else {
-      newNode = document.createComment('route:no-component');
-    }
+    });
 
     // Swap in DOM
     if (currentNode.parentNode) {
@@ -189,6 +153,19 @@ export function routeOutlet(options?: {
   }
 
   return currentNode;
+}
+
+function retryView(retry: () => void): Node {
+  const panel = document.createElement('div');
+  panel.setAttribute('role', 'alert');
+  panel.textContent = 'Unable to load this page. ';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Retry';
+  button.addEventListener('click', retry);
+  onCleanup(() => button.removeEventListener('click', retry));
+  panel.appendChild(button);
+  return panel;
 }
 
 // Re-export contexts for hooks

@@ -27,6 +27,8 @@ export interface GenerateManifestOptions {
    * stripped to match the form the router expects.
    */
   base?: string;
+  /** Client manifests omit API handlers and server-only loader imports. */
+  ssr?: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export function generateManifestModule(opts: GenerateManifestOptions): string {
   interface Node {
     path: string;
     file?: string;
+    serverLoader?: string;
     layoutId?: string;
     children: Node[];
   }
@@ -79,6 +82,7 @@ export function generateManifestModule(opts: GenerateManifestOptions): string {
     const routeNode: Node = {
       path: rebasePath(route.path, parent),
       file: route.file,
+      serverLoader: route.serverLoader,
       children: [],
     };
     parent.children.push(routeNode);
@@ -98,7 +102,20 @@ export function generateManifestModule(opts: GenerateManifestOptions): string {
     parts.push(`path: ${JSON.stringify(node.path)}`);
     if (node.file) {
       const imp = emitImport(node.file);
-      parts.push(`lazy: ${imp}`);
+      if (node.serverLoader) {
+        const server = opts.ssr === false ? '' : `
+          const { load } = await ${emitImport(node.serverLoader)}();
+          if (typeof load !== 'function') throw new Error("Server loader must export load");
+        `;
+        parts.push(`lazy: async () => {
+          const page = await ${imp}();
+          if (page.load) throw new Error("Choose either a page load or a server loader");
+          ${server}
+          return { ...page, serverOnly: true${server ? ', load' : ''} };
+        }`);
+      } else {
+        parts.push(`lazy: ${imp}`);
+      }
     }
     if (node.children.length > 0) {
       const kids = node.children.map(emitNode).join(', ');
@@ -127,7 +144,7 @@ export function generateManifestModule(opts: GenerateManifestOptions): string {
   // needs the URL pattern and a module loader for each handler file.
   // Emitted even when empty so consumers can always import `apiRoutes`
   // without a conditional guard.
-  const apiEntries = manifest.apiRoutes.map((api) => {
+  const apiEntries = (opts.ssr === false ? [] : manifest.apiRoutes).map((api) => {
     const imp = emitImport(api.file);
     return `{ path: ${JSON.stringify(api.path)}, lazy: ${imp} }`;
   });

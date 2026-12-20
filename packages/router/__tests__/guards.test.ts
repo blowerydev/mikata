@@ -34,7 +34,7 @@ describe('runGuards()', () => {
     const guard: RouteGuard = vi.fn(() => undefined);
     const result = await runGuards([guard], to, from);
     expect(result).toBe(true);
-    expect(guard).toHaveBeenCalledWith(to, from);
+    expect(guard).toHaveBeenCalledWith(to, from, expect.any(AbortSignal));
   });
 
   it('returns true when guard explicitly allows', async () => {

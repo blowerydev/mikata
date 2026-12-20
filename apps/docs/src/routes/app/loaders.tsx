@@ -5,16 +5,21 @@ import { CodeBlock, highlight } from '../../components/CodeBlock';
 export const nav = { title: 'Loaders', section: 'App Framework', order: 4 };
 
 const loaderExample = await highlight(
-  `// src/routes/users/[id].tsx
-import { useLoaderData, type LoadContext } from '@mikata/kit/loader';
+  `// src/routes/users/[id].loader.ts
+import type { LoadContext } from '@mikata/kit/loader';
+import { db } from '../../db';
 
 export async function load({ params, url, cookies }: LoadContext) {
-  const tab = url.searchParams.get('tab') ?? 'overview';
+  const tab = new URL(url, 'https://app.example').searchParams.get('tab') ?? 'overview';
   const theme = cookies.get('theme') ?? 'system';
   const user = await db.users.find(params.id);
 
   return { user, tab, theme };
 }
+
+// src/routes/users/[id].tsx
+import { useLoaderData } from '@mikata/kit/loader';
+import type { load } from './[id].loader';
 
 export default function UserPage() {
   const data = useLoaderData<typeof load>();
@@ -53,10 +58,31 @@ export default function Loaders() {
         data during hydration.
       </p>
 
+      <h2>Choosing where data runs</h2>
+      <p>
+        A page’s own <code>load</code> runs on the server and in the browser.
+        For database access or private credentials, put <code>load</code> in a
+        sibling <code>.loader.ts</code> or <code>.loader.js</code> file and use
+        a type-only import in the page. Pick one loader per page. Only return
+        fields the visitor can see and check authorization on each request.
+      </p>
+      <p>
+        During navigation Kit sends a same-origin GET to the page URL with
+        <code> x-mikata-loader: 1</code>. Forward <code>request</code> and
+        <code> cookieHeader</code> to <code>renderRoute</code> and return its
+        full result. This requires a live Kit server. Static hosting supports
+        universal loaders backed by a browser-accessible service.
+      </p>
+      <p>
+        Use queries for reactive keyed data shared across views, form actions
+        for mutations, and API routes for independent HTTP endpoints with their
+        own response format.
+      </p>
+
       <h2>Load context</h2>
       <p>
-        <code>LoadContext</code> includes route params, the current
-        <code>URL</code>, and a cookie handle. Loaders can be sync or async and
+        <code>LoadContext</code> includes route params, the URL string,
+        an abort signal and a cookie handle. Loaders can be sync or async and
         should return JSON-serializable data for the client.
       </p>
       <CodeBlock html={loaderExample} />
@@ -69,6 +95,10 @@ export default function Loaders() {
           </tr>
         </thead>
         <tbody>
+          <tr>
+            <td><code>signal</code></td>
+            <td>Pass to fetch to cancel work when the page is superseded.</td>
+          </tr>
           <tr>
             <td>
               <code>params</code>

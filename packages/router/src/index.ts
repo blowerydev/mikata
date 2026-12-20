@@ -14,7 +14,7 @@ export type { TestRouterOptions } from './testing';
 
 // Route definition
 export { defineRoutes } from './route-definition';
-export { joinPaths, fillParams } from './path';
+export { joinPaths, fillParams, normalizeBase, stripBase } from './path';
 export { compilePattern, execPattern } from './pattern';
 export type { CompiledPattern, CompileOptions } from './pattern';
 export { searchParam } from './search-params';
@@ -40,6 +40,8 @@ export {
 export type {
   RouteDefinition,
   RouterOptions,
+  RoutePreparation,
+  ResolvedTarget,
   Router,
   MatchedRoute,
   RouteMatch,
@@ -50,7 +52,6 @@ export type {
   SearchParamDef,
   ScrollBehaviorOption,
   ReadSignal,
-  TransitionOptions,
   HistoryAdapter,
   HistoryLocation,
   ExtractParams,

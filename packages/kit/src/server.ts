@@ -30,13 +30,13 @@ import {
   createMemoryHistory,
   compilePattern,
   joinPaths,
+  stripBase,
   type RouteDefinition,
   type RouterOptions,
 } from '@mikata/router';
 import {
   provideLoaderData,
   LOADER_DATA_GLOBAL,
-  type Loader,
   type LoaderData,
   type LoaderEntry,
 } from './loader';
@@ -61,6 +61,7 @@ import { resolveManifestArgument } from './client';
 export type { NotFoundModuleLoader, RouteManifestModule };
 
 import { _getVerifyHydration } from './verify-flag';
+import { LOADER_HEADER, matchedLoaders, type PageLoader } from './loader-request';
 import { extractPathname } from './request-url';
 // Re-export for backwards compatibility — call sites that want to flip
 // the flag should import from `./verify-flag` directly (zero transitive
@@ -70,7 +71,7 @@ export { _setVerifyHydration } from './verify-flag';
 const METHOD_OVERRIDE_FIELD = '_method';
 const ALLOWED_METHOD_OVERRIDES = new Set(['PUT', 'PATCH', 'DELETE']);
 
-export interface RenderRouteOptions extends Omit<RouterOptions, 'routes' | 'history' | 'notFound'> {
+export interface RenderRouteOptions extends Omit<RouterOptions, 'routes' | 'history' | 'notFound' | 'prepare'> {
   /**
    * Full request URL (including pathname + search + hash). Only the
    * pathname is matched against the routes; the rest is preserved
@@ -80,9 +81,8 @@ export interface RenderRouteOptions extends Omit<RouterOptions, 'routes' | 'hist
   /**
    * The inbound Request. When present and `request.method` isn't GET,
    * the matched leaf route's `action()` (if any) runs before loaders
-   * and its result is serialised into the hydration payload. A GET
-   * request is equivalent to omitting this option entirely — the
-   * action path stays dormant.
+   * and its result is serialised into the hydration payload. Forward GET
+   * requests as well to support server loader navigation.
    */
   request?: Request;
   /**
@@ -123,6 +123,8 @@ export interface RenderRouteResult extends RenderToStringResult {
    * `200` otherwise.
    */
   status: number;
+  /** True for data responses, false for their corresponding HTML pages. */
+  loaderOnly?: boolean;
   /**
    * Serialized `<head>` tags collected from `useMeta()` calls inside
    * the rendered tree. The adapter splices this at `<!--mikata-head-->`
@@ -204,7 +206,7 @@ export async function renderRoute(
   const shim = installShim();
   try {
     const preloadUrl = normalizeMemoryUrl(options.url, options.base ?? '');
-    const { routes: resolvedRoutes, loaders, actions } = await resolveLazyRoutes(
+    const { routes: resolvedRoutes, handlers } = await resolveLazyRoutes(
       routes,
       preloadUrl,
     );
@@ -220,14 +222,15 @@ export async function renderRoute(
     // something to verify against; on a POST we need `ensureCsrfToken`
     // to have returned the existing token so the next render after a
     // redirect still embeds the same value.
-    const csrfToken = ensureCsrfToken(cookies, csrf);
+    const loaderOnly = request?.method === 'GET' && request.headers.get(LOADER_HEADER) === '1';
+    const csrfToken = loaderOnly ? '' : ensureCsrfToken(cookies, csrf);
 
     // Resolve the 404 module eagerly so the render closure can return
     // final HTML for an unmatched URL — the renderToString pass can't
     // `await` inside a component. The extra chunk is cheap in the miss
     // case and skipped entirely when no `routes/404.tsx` is configured.
     let notFoundComponent: (() => unknown) | undefined;
-    if (notFoundLoader) {
+    if (notFoundLoader && !loaderOnly) {
       const mod = await notFoundLoader();
       notFoundComponent = () => mod.default({});
     }
@@ -287,7 +290,7 @@ export async function renderRoute(
       }
 
       const leaf = matches[matches.length - 1]!;
-      const action = actions.get(leaf.route.fullPath);
+      const action = handlers.get(leaf.route.component)?.action;
       if (action) {
         try {
           const actionRequest = await applyFormMethodOverride(request!);
@@ -347,24 +350,41 @@ export async function renderRoute(
     // reflects that the page had a problem even if the fallback rendered
     // clean HTML.
     const loaderData: Record<string, LoaderEntry> = {};
+    const leaf = matches[matches.length - 1];
+    const serverOnly = leaf && handlers.get(leaf.route.component)?.serverOnly;
+    const targets = matchedLoaders(
+      loaderOnly ? (serverOnly ? [leaf] : []) : matches,
+      route => handlers.get(route.component),
+    );
     let anyLoaderErrored = false;
     await Promise.all(
-      matches.map(async (match) => {
-        const loader = loaders.get(match.route.fullPath);
-        if (!loader) return;
+      Array.from(targets, async ([fullPath, { load, params }]) => {
+        if (!load) return;
         try {
-          const value = await loader({ params: match.params, url, cookies });
-          loaderData[match.route.fullPath] = { data: value };
+          const value = await load({
+            params, url, cookies,
+            signal: request?.signal ?? new AbortController().signal,
+          });
+          loaderData[fullPath] = { data: value };
         } catch (err) {
+          if (request?.signal.aborted) return;
           anyLoaderErrored = true;
-          loaderData[match.route.fullPath] = {
-            error: toClientError(err, 'loader', match.route.fullPath),
+          loaderData[fullPath] = {
+            error: toClientError(err, 'loader', fullPath),
           };
         }
       }),
     );
     if (anyLoaderErrored && status === 200) status = 500;
     matcher.dispose();
+
+    if (loaderOnly) {
+      return {
+        loaderOnly, html: '', stateScript: '', state: {}, headTags: '',
+        status: serverOnly ? status : 404, loaderData, actionData: {},
+        setCookies: [...cookies.outgoing()],
+      };
+    }
 
     const headRegistry = createCollectMetaRegistry();
 
@@ -411,6 +431,7 @@ export async function renderRoute(
 
     return {
       ...rendered,
+      ...(serverOnly ? { loaderOnly: false } : {}),
       stateScript:
         rendered.stateScript + loaderScript + actionScript + csrfScript,
       status,
@@ -501,35 +522,32 @@ async function applyFormMethodOverride(request: Request): Promise<Request> {
  * stall on a dynamic import. Non-matching lazy routes stay lazy; they
  * still code-split on the client and only load on navigation.
  *
- * Returned `loaders` / `actions` maps are keyed by each resolved route's
- * `fullPath` — the same key the router reports on each
- * `RouteMatch.route.fullPath`, so the render phase can look up a
- * match's handlers in O(1).
+ * Key by the resolved factory because a layout and its index page
+ * can share a fullPath, and client requests may only call the leaf.
  */
+type RouteHandlers = Map<RouteDefinition['component'], PageLoader & { action?: Action }>;
+
 async function resolveLazyRoutes(
   routes: readonly RouteDefinition[],
   url: string,
 ): Promise<{
   routes: RouteDefinition[];
-  loaders: Map<string, Loader>;
-  actions: Map<string, Action>;
+  handlers: RouteHandlers;
 }> {
   const pathname = extractPathname(url);
-  const loaders = new Map<string, Loader>();
-  const actions = new Map<string, Action>();
+  const handlers: RouteHandlers = new Map();
   const out: RouteDefinition[] = [];
   for (const route of routes) {
-    out.push(await resolveRoute(route, pathname, '', loaders, actions));
+    out.push(await resolveRoute(route, pathname, '', handlers));
   }
-  return { routes: out, loaders, actions };
+  return { routes: out, handlers };
 }
 
 async function resolveRoute(
   route: RouteDefinition,
   pathname: string,
   parentPath: string,
-  loaders: Map<string, Loader>,
-  actions: Map<string, Action>,
+  handlers: RouteHandlers,
 ): Promise<RouteDefinition> {
   const fullPath = joinPaths(parentPath, route.path);
   const candidate = pathMightMatch(pathname, fullPath);
@@ -537,7 +555,7 @@ async function resolveRoute(
   const resolvedChildren: RouteDefinition[] | undefined = route.children
     ? await Promise.all(
         route.children.map((c) =>
-          resolveRoute(c, pathname, fullPath, loaders, actions),
+          resolveRoute(c, pathname, fullPath, handlers),
         ),
       )
     : undefined;
@@ -545,14 +563,12 @@ async function resolveRoute(
   let component = route.component;
   let lazy = route.lazy;
   if (candidate && lazy && !component) {
-    const mod = (await lazy()) as {
-      default: RouteDefinition['component'];
-      load?: Loader;
+    const mod = (await lazy()) as PageLoader & {
+      default: NonNullable<RouteDefinition['component']>;
       action?: Action;
     };
-    component = mod.default;
-    if (typeof mod.load === 'function') loaders.set(fullPath, mod.load);
-    if (typeof mod.action === 'function') actions.set(fullPath, mod.action);
+    component = () => mod.default();
+    handlers.set(component, mod);
     lazy = undefined;
   }
 
@@ -586,13 +602,7 @@ function pathMightMatch(pathname: string, fullPath: string): boolean {
  */
 function normalizeMemoryUrl(url: string, base: string): string {
   const pathish = toPathishUrl(url);
-  if (!base) return pathish;
-  if (!pathish.startsWith(base)) return pathish;
-  const rest = pathish.slice(base.length);
-  if (rest === '') return '/';
-  if (rest.startsWith('/')) return rest;
-  if (rest.startsWith('?') || rest.startsWith('#')) return '/' + rest;
-  return pathish;
+  return stripBase(base, pathish) ?? pathish;
 }
 
 function toPathishUrl(url: string): string {

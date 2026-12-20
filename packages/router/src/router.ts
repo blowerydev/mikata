@@ -5,26 +5,25 @@
  * scroll restoration), and exposes the Router interface.
  */
 
-import { signal, computed, batch } from '@mikata/reactivity';
+import { signal, computed } from '@mikata/reactivity';
 import type {
   Router,
   RouterOptions,
   MatchedRoute,
   NavigateTarget,
   NavigateOptions,
-  NormalizedRoute,
   HistoryAdapter,
   HistoryLocation,
   RouteGuard,
-  GuardResult,
 } from './types';
 import { normalizeRoutes, collectGuards, mergeMeta } from './route-definition';
 import { matchRouteTree } from './matching';
 import { parseSearchParams, serializeSearchParams } from './search-params';
 import { createBrowserHistory, createHashHistory, createMemoryHistory } from './history';
+import { createNavigation } from './navigation';
 import { runGuards } from './guards';
 import { createScrollManager, type ScrollManager } from './scroll';
-import { fillParams } from './path';
+import { normalizeBase, requestUrl, resolveTarget } from './path';
 
 // ---------------------------------------------------------------------------
 // createRouter
@@ -34,7 +33,6 @@ export function createRouter(options: RouterOptions): Router {
   const {
     routes: rawRoutes,
     history: historyMode = 'browser',
-    base = '',
     scrollBehavior,
     notFound,
     beforeNavigate,
@@ -42,7 +40,8 @@ export function createRouter(options: RouterOptions): Router {
   } = options;
 
   // Normalize routes
-  const normalizedRoutes = normalizeRoutes(rawRoutes as any);
+  const base = normalizeBase(options.base);
+  const normalizedRoutes = normalizeRoutes(rawRoutes);
 
   // Create history adapter
   let history: HistoryAdapter;
@@ -89,7 +88,17 @@ export function createRouter(options: RouterOptions): Router {
   };
 
   const [currentRoute, setCurrentRoute] = signal<MatchedRoute>(emptyRoute);
-  const [isNavigating, setIsNavigating] = signal(false);
+  const [guarding, setIsNavigating] = signal(false);
+  const [location, setLocation] = signal(history.location);
+  const work = createNavigation(options.prepare, base);
+  const isNavigating = computed(() => guarding() || work.pending());
+  let disposed = false;
+  let attempt: AbortController | undefined;
+  function beginAttempt() {
+    attempt?.abort();
+    attempt = new AbortController();
+    return attempt.signal;
+  }
 
   // Derived signals
   const params = computed(() => currentRoute().params);
@@ -100,10 +109,9 @@ export function createRouter(options: RouterOptions): Router {
   // --- Initial route resolution ---
   resolveAndSet(history.location.pathname, history.location.search, history.location.hash);
 
+  work.start(currentRoute(), history.location, true);
+
   // --- Listen for history changes (back/forward) ---
-  // Bumped by every navigation; an async guard that resolves after a newer
-  // navigation started must not apply its (stale) result.
-  let navigationId = 0;
   // Set while navigate() drives the history itself, so the listener only
   // handles moves made outside the router (back/forward, history.go).
   let ownHistoryWrite = false;
@@ -119,10 +127,11 @@ export function createRouter(options: RouterOptions): Router {
       scrollManager.save(prevRoute.path);
     }
     resolveAndSet(location.pathname, location.search, location.hash);
+    setLocation(location);
     currentIndex = location.index;
-    if (scrollManager) {
-      scrollManager.restore(currentRoute().path);
-    }
+    const route = currentRoute();
+    work.start(route, location, false, () => scrollManager?.restore(route.path));
+    for (const fn of afterGuards) fn(route, prevRoute);
   }
 
   const unlisten = history.listen((location) => {
@@ -141,7 +150,8 @@ export function createRouter(options: RouterOptions): Router {
    * history back to where the router was.
    */
   async function handleHistoryMove(location: HistoryLocation): Promise<void> {
-    const id = ++navigationId;
+    if (disposed) return;
+    const signal = beginAttempt();
     const prevRoute = currentRoute();
     const target = buildRoute(location.pathname, location.search, location.hash);
     const guards = [
@@ -150,14 +160,15 @@ export function createRouter(options: RouterOptions): Router {
       ...componentGuards,
     ];
     if (guards.length === 0) {
+      setIsNavigating(false);
       applyLocation(location);
       return;
     }
 
     setIsNavigating(true);
     try {
-      const result = await runGuards(guards, target, prevRoute);
-      if (id !== navigationId) return;
+      const result = await runGuards(guards, target, prevRoute, signal);
+      if (signal.aborted) return;
       if (result === true) {
         applyLocation(location);
         return;
@@ -175,8 +186,10 @@ export function createRouter(options: RouterOptions): Router {
       }
       // Redirect: replace the entry the user moved to.
       await navigate(result, { replace: true });
+    } catch (err) {
+      if (!signal.aborted) throw err;
     } finally {
-      if (id === navigationId) setIsNavigating(false);
+      if (!signal.aborted) setIsNavigating(false);
     }
   }
 
@@ -219,20 +232,24 @@ export function createRouter(options: RouterOptions): Router {
   // Navigation
   // ---------------------------------------------------------------------------
 
+  function resolve(to: NavigateTarget) {
+    return resolveTarget(to, base, location(), historyMode === 'hash');
+  }
+
   async function navigate(
     to: NavigateTarget,
     opts: NavigateOptions = {}
   ): Promise<void> {
-    const targetPath = resolveTarget(to, currentRoute());
+    const { path: targetPath, pathname, search, hash: hashPart, external } = resolve(to);
+    if (external) throw new Error('Router navigation requires an app path');
     const prevRoute = currentRoute();
-    const id = ++navigationId;
+    if (disposed) return;
+    const signal = beginAttempt();
 
     setIsNavigating(true);
 
     try {
       // Build a provisional matched route for guard evaluation
-      const [pathname, searchAndHash] = splitPathAndSearch(targetPath);
-      const [search, hashPart] = splitSearchAndHash(searchAndHash);
       const provisionalRoute = buildRoute(pathname, search, hashPart);
 
       // Run guards: global → route-level → component-level
@@ -246,9 +263,9 @@ export function createRouter(options: RouterOptions): Router {
       ];
 
       if (allGuards.length > 0) {
-        const result = await runGuards(allGuards, provisionalRoute, prevRoute);
+        const result = await runGuards(allGuards, provisionalRoute, prevRoute, signal);
         // A newer navigation started while the guards ran; it wins.
-        if (id !== navigationId) return;
+        if (signal.aborted) return;
         if (result === false) return;
         if (result !== true && result != null) {
           // Redirect
@@ -276,28 +293,26 @@ export function createRouter(options: RouterOptions): Router {
       }
       currentIndex = history.location.index;
 
+      setLocation(history.location);
       // Update reactive state
       resolveAndSet(pathname, search, hashPart);
 
-      // Notify after-navigate callbacks
       const newRoute = currentRoute();
-      for (const fn of afterGuards) {
-        fn(newRoute, prevRoute);
-      }
-
-      // Scroll restoration
-      if (opts.scroll !== false && scrollManager) {
+      work.start(newRoute, history.location, false, () => {
+        if (opts.scroll === false || !scrollManager) return;
         if (typeof opts.scroll === 'object') {
           window.scrollTo(opts.scroll.x, opts.scroll.y);
         } else if (newRoute.hash) {
-          const el = document.getElementById(newRoute.hash);
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
+          document.getElementById(newRoute.hash)?.scrollIntoView({ behavior: 'smooth' });
         } else {
           scrollManager.scrollToTop();
         }
-      }
+      });
+      for (const fn of afterGuards) fn(newRoute, prevRoute);
+    } catch (err) {
+      if (!signal.aborted) throw err;
     } finally {
-      if (id === navigationId) setIsNavigating(false);
+      if (!signal.aborted) setIsNavigating(false);
     }
   }
 
@@ -308,6 +323,9 @@ export function createRouter(options: RouterOptions): Router {
   function setSearchParams(
     updater: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)
   ): void {
+    if (disposed) return;
+    attempt?.abort();
+    setIsNavigating(false);
     const current = currentRoute();
     const newParams = typeof updater === 'function'
       ? updater(current.searchParams)
@@ -328,17 +346,39 @@ export function createRouter(options: RouterOptions): Router {
       ownHistoryWrite = false;
     }
 
+    setLocation(history.location);
     setCurrentRoute({
       ...current,
       searchParams: newParams,
     });
+    work.start(currentRoute(), history.location, false);
   }
 
   // ---------------------------------------------------------------------------
   // Router instance
   // ---------------------------------------------------------------------------
 
-  const router: Router & { _componentGuards: Set<RouteGuard>; _options: RouterOptions; _normalizedRoutes: NormalizedRoute[] } = {
+  const router: Router = {
+    base, location, resolve,
+    requestUrl: computed(() => requestUrl(base, location())),
+    registerGuard(guard) {
+      componentGuards.add(guard);
+      return () => componentGuards.delete(guard);
+    },
+    async preload(to) {
+      if (disposed) return;
+      const target = resolve(to);
+      if (target.external) return;
+      const matches = matchRouteTree(target.pathname, normalizedRoutes);
+      if (matches) await Promise.all(matches.map(match => work.preload(match.route)));
+    },
+    views: { notFound, lazyFallback: options.lazyFallback, errorFallback: options.errorFallback },
+    pending: work.pending,
+    navigationError: work.error,
+    whenReady: work.whenReady,
+    retry() {
+      if (!disposed) work.retry(currentRoute(), location());
+    },
     route: currentRoute,
     params,
     searchParams: searchParamsSignal,
@@ -351,64 +391,17 @@ export function createRouter(options: RouterOptions): Router {
     go: (delta: number) => history.go(delta),
     setSearchParams,
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      attempt?.abort();
+      setIsNavigating(false);
+      componentGuards.clear();
+      work.dispose();
       unlisten();
       history.dispose();
       scrollManager?.dispose();
     },
-
-    // Internal - used by useGuard
-    _componentGuards: componentGuards,
-    _options: options,
-    _normalizedRoutes: normalizedRoutes,
   };
 
   return router;
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function resolveTarget(to: NavigateTarget, current: MatchedRoute): string {
-  if (typeof to === 'string') return to;
-
-  let path = to.path;
-
-  // Substitute params
-  if (to.params) {
-    path = fillParams(path, to.params);
-  }
-
-  // Append search
-  if (to.search) {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(to.search)) {
-      if (value != null) {
-        params.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
-      }
-    }
-    const str = params.toString();
-    if (str) path += '?' + str;
-  }
-
-  // Append hash
-  if (to.hash) {
-    path += to.hash.startsWith('#') ? to.hash : '#' + to.hash;
-  }
-
-  return path;
-}
-
-function splitPathAndSearch(url: string): [string, string] {
-  const qIdx = url.indexOf('?');
-  const hIdx = url.indexOf('#');
-  const splitIdx = qIdx >= 0 ? qIdx : hIdx >= 0 ? hIdx : -1;
-  if (splitIdx < 0) return [url, ''];
-  return [url.slice(0, splitIdx), url.slice(splitIdx)];
-}
-
-function splitSearchAndHash(searchAndHash: string): [string, string] {
-  const hIdx = searchAndHash.indexOf('#');
-  if (hIdx < 0) return [searchAndHash, ''];
-  return [searchAndHash.slice(0, hIdx), searchAndHash.slice(hIdx)];
 }

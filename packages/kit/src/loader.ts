@@ -36,6 +36,8 @@ import { useRoute } from '@mikata/router';
 import type { Cookies } from './cookies';
 
 export interface LoadContext {
+  /** Aborted when the route is superseded or the request is cancelled. */
+  signal: AbortSignal;
   /** Path params for the matched route (e.g. `{ id: '42' }`). */
   params: Record<string, string>;
   /** The full request URL (pathname + search + hash). */
@@ -151,10 +153,9 @@ function isLoaderStore(value: LoaderData | LoaderStore): value is LoaderStore {
  * outlet). Updates automatically when the client re-runs `load()` on
  * navigation.
  *
- * If the route's most recent `load()` threw (either on the server, which
- * serialises the error into the hydration payload, or during a client
- * navigation), calling this accessor throws a synthesised `Error` so a
- * parent `ErrorBoundary` can render its fallback.
+ * If the server serialised a loader error, this accessor rethrows it
+ * for the nearest ErrorBoundary. During client navigation a failure
+ * instead sets router.navigationError() and shows the retry view.
  *
  * Type parameter: pass `typeof load` to get the inferred data shape.
  *   const data = useLoaderData<typeof load>();

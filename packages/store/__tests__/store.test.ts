@@ -189,6 +189,53 @@ describe('createQuery staleTime and retries', () => {
     }
   });
 
+  it.each([[undefined, 100], [8, 8], [0, 0]] as const)(
+    'retains at most %s recent search keys regardless of freshness',
+    async (maxCacheEntries, retained) => {
+      const [key, setKey] = signal(0);
+      const fn = vi.fn(async (value: number) => value);
+      const scope = createScope(() => {
+        createQuery({ key, fn, staleTime: Infinity, maxCacheEntries });
+      });
+      const visit = async (value: number) => {
+        setKey(value);
+        flushSync();
+        await Promise.resolve();
+      };
+      try {
+        for (let i = 0; i < 1000; i++) await visit(i);
+        expect(fn).toHaveBeenCalledTimes(1000);
+        // Probe in reverse order. Skip 999 because it is already active.
+        for (let i = 998; i >= 0; i--) await visit(i);
+        expect(fn).toHaveBeenCalledTimes(1000 + 1000 - Math.max(1, retained));
+      } finally {
+        scope.dispose();
+      }
+    },
+  );
+
+  it('refreshes recency on hits and evicts the least recently used key', async () => {
+    const [key, setKey] = signal('a');
+    const fn = vi.fn(async (value: string) => value);
+    const scope = createScope(() => {
+      createQuery({ key, fn, staleTime: Infinity, maxCacheEntries: 2 });
+    });
+    try {
+      for (const value of ['a', 'b', 'a', 'c', 'a', 'b']) {
+        setKey(value);
+        flushSync();
+        await Promise.resolve();
+      }
+      expect(fn.mock.calls.map(([value]) => value)).toEqual(['a', 'b', 'c', 'b']);
+    } finally {
+      scope.dispose();
+    }
+  });
+
+  it.each([-1, 1.5, Infinity, NaN])('rejects invalid capacity %s', maxCacheEntries => {
+    expect(() => createQuery({ key: () => 1, fn: async () => 1, maxCacheEntries })).toThrow('maxCacheEntries');
+  });
+
   it('reuses fresh data when a key becomes active again within staleTime', async () => {
     const [id, setId] = signal('a');
     const fn = vi.fn(async (key: string) => `data:${key}`);

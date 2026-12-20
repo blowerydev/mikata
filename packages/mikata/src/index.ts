@@ -198,6 +198,8 @@ export {
   createMemoryHistory,
   defineRoutes,
   joinPaths,
+  normalizeBase,
+  stripBase,
   searchParam,
   provideRouter,
   routeOutlet,
@@ -213,6 +215,8 @@ export {
 export type {
   RouteDefinition,
   RouterOptions,
+  RoutePreparation,
+  ResolvedTarget,
   Router,
   MatchedRoute,
   RouteMatch,

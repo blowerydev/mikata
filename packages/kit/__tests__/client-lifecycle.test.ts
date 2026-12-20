@@ -14,6 +14,101 @@ function gate() {
 const page = () => _template('<p>page</p>').cloneNode(true);
 
 describe('Kit navigation lifetime', () => {
+  it('aborts superseded guards and only cancels the live loader after commit', async () => {
+    const guard = gate();
+    const loading = gate();
+    let attempt!: AbortSignal;
+    let active!: AbortSignal;
+    const second = vi.fn();
+    const app = mount([
+      { path: '/', lazy: async () => ({ default: page, load: ({ signal }: { signal: AbortSignal }) => {
+        active = signal;
+        return loading.ready;
+      } }) },
+      { path: '/slow', guard: second, component: page },
+      { path: '/blocked', component: page },
+      { path: '/next', component: page },
+    ], document.createElement('div'), {
+      history: 'memory', scrollBehavior: false,
+      beforeNavigate(to, _from, signal) {
+        if (to.path === '/slow') { attempt = signal; return guard.ready; }
+        return to.path !== '/blocked';
+      },
+    });
+    try {
+      await vi.waitFor(() => expect(active).toBeDefined());
+      const first = app.router.navigate('/slow');
+      await app.router.navigate('/blocked');
+      expect(attempt.aborted).toBe(true);
+      expect(active.aborted).toBe(false);
+      guard.release();
+      await first;
+      expect(second).not.toHaveBeenCalled();
+      await app.router.navigate('/next');
+      expect(active.aborted).toBe(true);
+      expect(app.router.path()).toBe('/next');
+      expect(app.router.isNavigating()).toBe(false);
+    } finally {
+      loading.release();
+      app.dispose();
+    }
+  });
+
+  it('shows pending and retry views, then renders the recovered page without pushing history', async () => {
+    const root = document.createElement('div');
+    const history = createMemoryHistory();
+    const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue('loaded');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = mount([{ path: '/', component: page }, {
+      path: '/data', lazy: async () => ({ load, default: () => {
+        useMeta({ title: 'Recovered' });
+        return document.createTextNode(String(useLoaderData()()));
+      } }),
+    }], root, { history, scrollBehavior: false, lazyFallback: () => document.createTextNode('waiting') });
+    try {
+      await app.router.navigate('/data');
+      expect(app.router.pending()).toBe(true);
+      expect(root.textContent).toBe('waiting');
+      await app.router.whenReady();
+      expect(app.router.navigationError()?.message).toBe('offline');
+      root.querySelector('button')!.click();
+      await app.router.whenReady();
+      expect(root.textContent).toBe('loaded');
+      expect(document.title).toBe('Recovered');
+      expect(history.location.index).toBe(1);
+      expect(app.router.navigationError()).toBeNull();
+    } finally {
+      app.dispose();
+      spy.mockRestore();
+    }
+  });
+
+  it('scrolls after the destination mounts and aborts its signal on disposal', async () => {
+    const root = document.createElement('div');
+    const pending = gate();
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    let active!: AbortSignal;
+    const app = mount([{ path: '/', component: page }, {
+      path: '/later', lazy: async () => ({
+        load: ({ signal }: { signal: AbortSignal }) => { active = signal; return pending.ready; },
+        default: () => document.createTextNode('later'),
+      }),
+    }], root, { history: 'memory' });
+    try {
+      await app.router.navigate('/later');
+      expect(scroll).not.toHaveBeenCalled();
+      pending.release();
+      await app.router.whenReady();
+      expect(root.textContent).toBe('later');
+      expect(scroll).toHaveBeenCalledTimes(1);
+      app.dispose();
+      expect(active.aborted).toBe(true);
+    } finally {
+      app.dispose();
+      scroll.mockRestore();
+    }
+  });
+
   it('shares delayed imports and only loads the active parameters', async () => {
     const pending = gate();
     const load = vi.fn(({ params }) => params.id);

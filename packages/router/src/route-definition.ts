@@ -53,7 +53,6 @@ export function normalizeRoutes(
       search: route.search,
       guard: route.guard,
       meta: route.meta ?? {},
-      transition: route.transition,
       children: [],
       parent,
     };

@@ -3,6 +3,7 @@
  * hash-based routing, and in-memory routing (for testing/SSR).
  */
 
+import { normalizeBase, splitLocation, stripBase } from './path';
 import type { HistoryAdapter, HistoryLocation } from './types';
 
 // ---------------------------------------------------------------------------
@@ -14,21 +15,10 @@ function createKey(): string {
   return String(++keyCounter);
 }
 
-/**
- * Strip `base` from a pathname. Matches on a segment boundary so base
- * `/app` doesn't claim `/application`.
- */
-function stripBase(base: string, pathname: string): string {
-  if (!base) return pathname;
-  if (pathname === base) return '/';
-  if (pathname.startsWith(base + '/')) return pathname.slice(base.length);
-  return pathname;
-}
-
 function parseLocation(base: string): HistoryLocation {
   const { pathname, search, hash } = window.location;
   return {
-    pathname: stripBase(base, pathname),
+    pathname: stripBase(base, pathname) ?? pathname,
     search,
     hash,
     state: window.history.state?._mikata_state ?? null,
@@ -51,6 +41,7 @@ function wrapState(state: unknown, key: string, index: number): Record<string, u
 // ---------------------------------------------------------------------------
 
 export function createBrowserHistory(base = ''): HistoryAdapter {
+  base = normalizeBase(base);
   const listeners = new Set<(loc: HistoryLocation) => void>();
   let currentLocation = parseLocation(base);
 
@@ -81,7 +72,7 @@ export function createBrowserHistory(base = ''): HistoryAdapter {
       window.history.pushState(wrapState(state, key, index), '', fullPath);
       const url = new URL(fullPath, window.location.origin);
       currentLocation = {
-        pathname: stripBase(base, url.pathname),
+        pathname: stripBase(base, url.pathname) ?? url.pathname,
         search: url.search,
         hash: url.hash,
         state: state ?? null,
@@ -98,7 +89,7 @@ export function createBrowserHistory(base = ''): HistoryAdapter {
       window.history.replaceState(wrapState(state, key, index), '', fullPath);
       const url = new URL(fullPath, window.location.origin);
       currentLocation = {
-        pathname: stripBase(base, url.pathname),
+        pathname: stripBase(base, url.pathname) ?? url.pathname,
         search: url.search,
         hash: url.hash,
         state: state ?? null,
@@ -133,12 +124,8 @@ export function createHashHistory(): HistoryAdapter {
 
   function getLocation(): HistoryLocation {
     const hash = window.location.hash.slice(1) || '/';
-    const [pathAndSearch, fragment] = hash.split('#');
-    const [pathname, search] = (pathAndSearch || '/').split('?');
     return {
-      pathname: pathname || '/',
-      search: search ? `?${search}` : '',
-      hash: fragment ? `#${fragment}` : '',
+      ...splitLocation(hash),
       state: window.history.state?._mikata_state ?? null,
       key: window.history.state?._mikata_key ?? createKey(),
       index: readIndex(),
@@ -207,12 +194,8 @@ export function createMemoryHistory(initialPath = '/'): HistoryAdapter {
   }
 
   function makeLocation(path: string, state: unknown, at: number): HistoryLocation {
-    const [pathAndSearch, hash] = path.split('#');
-    const [pathname, search] = (pathAndSearch || '/').split('?');
     return {
-      pathname: pathname || '/',
-      search: search ? `?${search}` : '',
-      hash: hash ? `#${hash}` : '',
+      ...splitLocation(path),
       state: state ?? null,
       key: createKey(),
       index: at,

@@ -3,9 +3,7 @@
  */
 
 import type { ReadSignal } from '@mikata/reactivity';
-import type { TransitionOptions } from '@mikata/runtime';
 export type { ReadSignal } from '@mikata/reactivity';
-export type { TransitionOptions } from '@mikata/runtime';
 
 // ---------------------------------------------------------------------------
 // Path param inference
@@ -85,8 +83,6 @@ export interface RouteDefinition<
   /** Arbitrary metadata (e.g., page title, layout hints, permissions). */
   meta?: Record<string, unknown>;
 
-  /** Per-route transition override. */
-  transition?: TransitionOptions;
 }
 
 // ---------------------------------------------------------------------------
@@ -94,6 +90,8 @@ export interface RouteDefinition<
 // ---------------------------------------------------------------------------
 
 export interface NormalizedRoute {
+  /** Module shared by preloading, outlets and route data hooks. */
+  module?: Awaited<ReturnType<NonNullable<RouteDefinition['lazy']>>>;
   /** Full resolved path (e.g., '/users/:id/posts'). */
   fullPath: string;
 
@@ -120,9 +118,6 @@ export interface NormalizedRoute {
 
   /** Meta. */
   meta: Record<string, unknown>;
-
-  /** Transition. */
-  transition?: TransitionOptions;
 
   /** Children (normalized). */
   children: NormalizedRoute[];
@@ -179,6 +174,7 @@ export type GuardResult =
 export type RouteGuard = (
   to: MatchedRoute,
   from: MatchedRoute | null,
+  signal: AbortSignal,
 ) => GuardResult | Promise<GuardResult>;
 
 // ---------------------------------------------------------------------------
@@ -223,12 +219,35 @@ export interface RouterOptions {
   history?: 'browser' | 'hash' | 'memory' | HistoryAdapter;
   base?: string;
   scrollBehavior?: ScrollBehaviorOption | false;
-  transition?: TransitionOptions;
   notFound?: () => Node;
   beforeNavigate?: RouteGuard | RouteGuard[];
   afterNavigate?: ((to: MatchedRoute, from: MatchedRoute | null) => void) | Array<(to: MatchedRoute, from: MatchedRoute | null) => void>;
   /** Default fallback for lazy-loaded route components. */
   lazyFallback?: () => Node;
+  /** Render a recoverable import or data failure. */
+  errorFallback?: (error: Error, retry: () => void) => Node;
+  /** Run after imports, before rendering a new page. */
+  prepare?: (context: RoutePreparation) => void | Promise<void>;
+}
+
+export interface ResolvedTarget {
+  /** Display URL for an anchor. */
+  href: string;
+  /** Base-relative destination including search and hash. */
+  path: string;
+  pathname: string;
+  search: string;
+  hash: string;
+  external: boolean;
+}
+
+export interface RoutePreparation {
+  /** Page request URL, including base and query but excluding fragment. */
+  requestUrl: string;
+  route: MatchedRoute;
+  location: HistoryLocation;
+  signal: AbortSignal;
+  initial: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -236,6 +255,20 @@ export interface RouterOptions {
 // ---------------------------------------------------------------------------
 
 export interface Router {
+  readonly base: string;
+  /** Last accepted history entry, even during a guarded back/forward move. */
+  location: ReadSignal<HistoryLocation>;
+  requestUrl: ReadSignal<string>;
+  resolve(to: NavigateTarget): ResolvedTarget;
+  preload(to: NavigateTarget): Promise<void>;
+  registerGuard(guard: RouteGuard): () => void;
+  readonly views: Pick<RouterOptions, 'notFound' | 'lazyFallback' | 'errorFallback'>;
+  /** Committed route is importing modules or loading data. */
+  pending: ReadSignal<boolean>;
+  navigationError: ReadSignal<Error | null>;
+  retry(): void;
+  /** Settles when the current preparation finishes or is superseded. */
+  whenReady(): Promise<void>;
   /** Current matched route (reactive). */
   route: ReadSignal<MatchedRoute>;
 

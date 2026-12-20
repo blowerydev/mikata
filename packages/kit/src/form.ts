@@ -20,7 +20,7 @@
  * produces the same final state.
  */
 
-import type { Router } from '@mikata/router';
+import { stripBase, type Router } from '@mikata/router';
 import { adoptElement, createContext, isHydrating, provide, inject, useEventListener } from '@mikata/runtime';
 import type { ActionStore } from './action';
 import type { LoaderStore } from './loader';
@@ -326,28 +326,13 @@ async function followRedirect(
   const target = new URL(url, window.location.href);
   const path =
     target.origin === window.location.origin
-      ? stripRouterBase(router, target.pathname)
+      ? stripBase(router.base, target.pathname)
       : null;
   if (path === null) {
     window.location.assign(target.href);
     return;
   }
-  await router.navigate(path + target.search + target.hash);
-}
-
-/** App-relative path for `pathname`, or null when it's outside `base`. */
-function stripRouterBase(
-  router: FormContextValue['router'],
-  pathname: string,
-): string | null {
-  // Same normalization as the router's own context: no trailing slash,
-  // and '' / '/' both mean "no base".
-  const raw = (router as { _options?: { base?: string } })._options?.base ?? '';
-  const base = raw && raw !== '/' ? raw.replace(/\/+$/, '') : '';
-  if (!base) return pathname;
-  if (pathname === base) return '/';
-  if (pathname.startsWith(base + '/')) return pathname.slice(base.length);
-  return null;
+  await router.navigate({ path: path + target.search + target.hash });
 }
 
 function appendChildren(

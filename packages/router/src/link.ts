@@ -5,9 +5,7 @@
 import { computed, renderEffect, suppressLeakTracking, onCleanup } from '@mikata/reactivity';
 import { adoptElement, inject, _insert } from '@mikata/runtime';
 import { RouterContext } from './outlet';
-import { fillParams } from './path';
-import { matchRouteTree } from './matching';
-import type { NavigateTarget, NormalizedRoute } from './types';
+import type { NavigateTarget } from './types';
 
 // Schemes we consider safe on <a href>. Anything else (javascript:, data:,
 // vbscript:, file:, etc.) is flagged in dev.
@@ -33,7 +31,7 @@ export interface LinkProps {
  *   Link({ to: '/about', class: 'nav-link', activeClass: 'active' })
  */
 export function Link(props: LinkProps): Node {
-  const { router, base } = inject(RouterContext);
+  const { router } = inject(RouterContext);
   const {
     to,
     replace = false,
@@ -46,34 +44,8 @@ export function Link(props: LinkProps): Node {
   } = props;
 
   return adoptElement<HTMLAnchorElement>('a', (el) => {
-    // Resolve href. `base` is prefixed so the rendered `<a href>` lands on
-    // the correct URL when the app is hosted under a sub-path — the
-    // browser handles right-click-open-in-new-tab, middle-click, and
-    // no-JS navigation entirely via the href attribute, so a bare
-    // route path would 404 on GitHub Pages' `/mikata/` mount.
-    const href = computed(() => {
-      let path: string;
-      if (typeof to === 'string') {
-        path = to;
-      } else {
-        path = to.path;
-        if (to.params) {
-          path = fillParams(path, to.params);
-        }
-        if (to.search) {
-          const params = new URLSearchParams();
-          for (const [key, value] of Object.entries(to.search)) {
-            if (value != null) params.set(key, String(value));
-          }
-          const str = params.toString();
-          if (str) path += '?' + str;
-        }
-        if (to.hash) {
-          path += to.hash.startsWith('#') ? to.hash : '#' + to.hash;
-        }
-      }
-      return applyBase(base, path);
-    });
+    const target = computed(() => router.resolve(to));
+    const href = () => target().href;
 
     // Keep href in sync
     renderEffect(() => {
@@ -91,24 +63,10 @@ export function Link(props: LinkProps): Node {
       el.setAttribute('href', value);
     });
 
-    // Active state. `router.path()` is base-stripped (the history adapter
-    // removes the prefix before handing paths to the router), so we
-    // compare against the logical, un-prefixed target rather than `href()`
-    // which carries the base for display purposes.
-    const logicalTarget = computed(() => {
-      const raw = typeof to === 'string' ? to : to.path;
-      return raw.split('?')[0].split('#')[0];
-    });
-    const isActive = computed(() => {
-      const current = router.path();
-      const target = logicalTarget();
-      return current === target || current.startsWith(target + '/');
-    });
-
-    const isExactActive = computed(() => {
-      const current = router.path();
-      return current === logicalTarget();
-    });
+    const logicalTarget = computed(() => target().pathname.replace(/\/+$/, '') || '/');
+    const current = computed(() => router.path().replace(/\/+$/, '') || '/');
+    const isExactActive = computed(() => !target().external && current() === logicalTarget());
+    const isActive = computed(() => isExactActive() || current().startsWith(logicalTarget() + '/'));
 
     // Apply classes
     renderEffect(() => {
@@ -144,6 +102,8 @@ export function Link(props: LinkProps): Node {
           if (typeof value === 'function') {
             el.addEventListener(eventNameForProp(key), value as EventListener);
           }
+        } else if (key === 'download' && value === true) {
+          el.setAttribute('download', '');
         } else if (typeof value === 'string' && shouldForwardStringAttribute(key)) {
           el.setAttribute(key, value);
         }
@@ -157,25 +117,15 @@ export function Link(props: LinkProps): Node {
           e.preventDefault();
           return;
         }
-        if (!isRoutableHref(href())) return;
+        if (target().external || (typeof to === 'string' && to.startsWith('#'))) return;
+        if (el.hasAttribute('download') || (el.target && el.target !== '_self')) return;
         e.preventDefault();
         router.navigate(to, { replace });
       });
 
-      // Warm the lazy route modules the target matches. Module imports are
-      // cached, so the outlet's own `lazy()` call on navigation resolves
-      // from the already-loaded chunk.
       const preloadTarget = (): void => {
-        const routes = (router as { _normalizedRoutes?: NormalizedRoute[] })._normalizedRoutes;
-        if (!routes) return;
-        const path = typeof to === 'string' ? to : fillParams(to.path, to.params ?? {});
-        const matches = matchRouteTree(path.split('?')[0].split('#')[0], routes);
-        if (!matches) return;
-        for (const match of matches) {
-          match.route.lazy?.().catch(() => {
-            // A failed preload is retried by the real navigation.
-          });
-        }
+        // Failed speculative imports are retried on real navigation.
+        void router.preload(to).catch(() => {});
       };
 
       if (preload === true || preload === 'hover') {
@@ -198,30 +148,8 @@ export function Link(props: LinkProps): Node {
   });
 }
 
-/**
- * Prepend the router base to a logical path. Leaves absolute URLs,
- * anchors (`#frag`), query strings (`?x=1`), and already-prefixed
- * paths alone - users explicitly writing `/mikata/foo` in `to` don't
- * want the base added a second time.
- */
-function applyBase(base: string, path: string): string {
-  if (!base) return path;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return path; // absolute scheme
-  if (path.startsWith('//')) return path;              // protocol-relative
-  if (path.startsWith('#') || path.startsWith('?')) return path;
-  if (path === base || path.startsWith(base + '/')) return path;
-  const segment = path.startsWith('/') ? path : '/' + path;
-  return base + segment;
-}
-
 function isSafeHref(value: string): boolean {
   return SAFE_SCHEME.test(value);
-}
-
-function isRoutableHref(value: string): boolean {
-  if (value.startsWith('#') || value.startsWith('//')) return false;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return false;
-  return true;
 }
 
 function isEventProp(key: string): boolean {

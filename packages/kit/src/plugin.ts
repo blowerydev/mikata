@@ -307,11 +307,17 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
       return null;
     },
 
-    async load(id) {
+    async load(id, context) {
+      const ssr = context?.ssr ?? Boolean(resolvedConfig?.build?.ssr);
+      const file = toPosix(id.split('?')[0]!);
+      if (!ssr && file.startsWith(routesDirAbs + '/') && /\.loader\.[jt]s$/.test(file)) {
+        this.error('Server loaders cannot be imported by browser code. Use import type.');
+      }
       if (id === RESOLVED_VIRTUAL_ID) {
         const { manifest } = await readManifest();
         return generateManifestModule({
           routesDir: routesDirAbs,
+          ssr,
           manifest,
           base: resolvedConfig?.base,
         });

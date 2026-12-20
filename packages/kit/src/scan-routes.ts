@@ -8,6 +8,7 @@
  *
  * Conventions (kept deliberately small for v1):
  *
+ *   about.loader.ts      →  server-only load for about.tsx
  *   index.tsx            →  matches the parent path
  *   about.tsx            →  /about
  *   users/[id].tsx       →  /users/:id        (dynamic segment)
@@ -38,6 +39,7 @@ export interface RouteManifestEntry {
    * including the extension. The plugin turns this into a dynamic import.
    */
   file: string;
+  serverLoader?: string;
   /** IDs of layouts wrapping this route, outer-most first. */
   layouts: string[];
   /** Unique identifier; stable across scans for the same file. */
@@ -167,6 +169,7 @@ export function scanRoutes(
     layoutsByDir.set(dir, entry);
   }
 
+  const companions = new Map<string, string>();
   // Pass 2 — route entries.
   for (const file of sorted) {
     if (!ROUTE_EXT_RE.test(file)) continue;
@@ -174,6 +177,12 @@ export function scanRoutes(
     const basename = segments[segments.length - 1]!;
     const stem = basename.replace(ROUTE_EXT_RE, '');
     if (stem.startsWith('_')) continue; // _layout, _private helpers
+    if (/\.loader\.[jt]s$/.test(file)) {
+      const page = file.replace(/\.loader\.[jt]s$/, '');
+      if (companions.has(page)) throw new Error(`Duplicate server loader for ${page}`);
+      companions.set(page, file);
+      continue;
+    }
     // `routes/404.tsx` becomes the not-found fallback instead of a normal
     // route. Only recognised at the top level — nested /foo/404.tsx
     // stays as a plain `/foo/404` route so users who actually want a
@@ -219,6 +228,16 @@ export function scanRoutes(
       id: `route:${file}`,
     });
   }
+
+  for (const route of routes) {
+    const page = route.file.replace(ROUTE_EXT_RE, '');
+    const file = companions.get(page);
+    if (file) {
+      route.serverLoader = file;
+      companions.delete(page);
+    }
+  }
+  for (const file of companions.values()) throw new Error(`Missing page for ${file}`);
 
   const manifest: RouteManifest = { routes, layouts, apiRoutes };
   if (notFound) manifest.notFound = notFound;

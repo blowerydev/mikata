@@ -46,6 +46,35 @@ describe('routeOutlet()', () => {
     flushSync();
   }
 
+  it('shows custom pending and error views and retries the same entry', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let retry!: () => void;
+    const prepare = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    try {
+      router = createRouter({
+        routes: [{ path: '/', component: () => document.createTextNode('home') }],
+        history: 'memory', prepare,
+        lazyFallback: () => document.createTextNode('loading'),
+        errorFallback(error, recover) {
+          retry = recover;
+          return document.createTextNode(error.message);
+        },
+      });
+      const key = router.location().key;
+      dispose = render(() => { provideRouter(router); return routeOutlet(); }, container);
+      expect(container.textContent).toBe('loading');
+      await router.whenReady();
+      expect(container.textContent).toBe('offline');
+      retry();
+      await router.whenReady();
+      expect(container.textContent).toBe('home');
+      expect(router.location().key).toBe(key);
+      expect(prepare).toHaveBeenCalledTimes(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('swaps empty and multi-root fragments, preserving siblings and disposing each scope', async () => {
     const cleanup = vi.fn();
     setup([
@@ -270,7 +299,7 @@ describe('Link unsafe-scheme warning', () => {
     flushSync();
   }
 
-  it('preloads the lazy modules of the target route on hover', () => {
+  it('shares the same import across hover, focus and navigation', async () => {
     const lazyUser = vi.fn(async () => ({ default: () => document.createElement('p') }));
     router.dispose();
     router = createRouter({
@@ -286,7 +315,11 @@ describe('Link unsafe-scheme warning', () => {
     }, container);
     expect(lazyUser).not.toHaveBeenCalled();
     container.querySelector('a')!.dispatchEvent(new MouseEvent('mouseenter'));
+    container.querySelector('a')!.dispatchEvent(new Event('focus'));
+    await router.navigate('/users/7');
+    await router.whenReady();
     expect(lazyUser).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('a')!.getAttribute('aria-current')).toBe('page');
   });
 
   it('does not warn for http(s), mailto, relative paths', () => {
@@ -507,6 +540,32 @@ describe('Link base-path awareness', () => {
     flushSync();
     return container.querySelector('a')!;
   }
+
+  it('shares URL serialization, committed location and active state for structured targets', async () => {
+    const router = createRouter({
+      base: '/app/', history: 'memory', scrollBehavior: false,
+      routes: [{ path: '/items/:id', component: () => document.createElement('div') }],
+    });
+    const to = {
+      path: '/items/:id', params: { id: 'a b' }, search: { filters: [1, 2] }, hash: 'part?q',
+    };
+    const a = renderLink(router, { to });
+    const href = '/app/items/a%20b?filters=%5B1%2C2%5D#part?q';
+    expect(a.getAttribute('href')).toBe(href);
+    a.click();
+    await router.whenReady();
+    flushSync();
+    expect(router.location().hash).toBe('#part?q');
+    expect(router.requestUrl()).toBe(href.split('#')[0]);
+    expect(a.getAttribute('aria-current')).toBe('page');
+    await router.navigate('?tag=a?b#details');
+    expect(router.requestUrl()).toBe('/app/items/a%20b?tag=a?b');
+    await router.navigate('/app/items/3');
+    expect(router.path()).toBe('/items/3');
+    expect(router.resolve('/application').href).toBe('/app/application');
+    expect(router.resolve({ path: '/app/page' }).href).toBe('/app/app/page');
+    router.dispose();
+  });
 
   it('prefixes href with the router base', () => {
     // The SSR-rendered anchor has to point at the actual URL the

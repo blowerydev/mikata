@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expectTypeOf } from 'vitest';
+import type { routeOutlet } from '../src/outlet';
 import { searchParam } from '../src/search-params';
 import type {
   ExtractParams,
@@ -12,6 +13,8 @@ import type {
   InferSearchSchema,
   NavigateTarget,
   Router,
+  RouterOptions,
+  RouteDefinition,
 } from '../src/types';
 
 describe('ExtractParams<P>', () => {
@@ -83,4 +86,10 @@ describe('NavigateTarget<P> typing', () => {
     };
     expectTypeOf(_compileCheck).toBeFunction();
   });
+});
+
+it('exposes only implemented outlet options', () => {
+  expectTypeOf<Parameters<typeof routeOutlet>>().toEqualTypeOf<[]>();
+  expectTypeOf<'transition' extends keyof RouterOptions ? true : false>().toEqualTypeOf<false>();
+  expectTypeOf<'transition' extends keyof RouteDefinition ? true : false>().toEqualTypeOf<false>();
 });

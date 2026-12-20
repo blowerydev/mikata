@@ -10,6 +10,7 @@
  */
 
 import type { ApiRouteDefinition } from './api';
+import { LOADER_HEADER } from './loader-request';
 import { spliceHead } from './splice-head';
 
 export const DEFAULT_OUTLET = '<!--ssr-outlet-->';
@@ -21,6 +22,7 @@ export const FORM_SUBMIT_HEADER = 'x-mikata-form';
 /** What a server entry's `render()` returns, in every host. */
 export interface ServerRenderResult {
   html: string;
+  loaderOnly?: boolean;
   stateScript?: string;
   /** HTTP status the response should use. Defaults to 200. */
   status?: number;
@@ -119,6 +121,14 @@ export async function buildPageReply(
     setCookies,
   } = rendered;
   const extras: ReplyExtras = { headers, setCookies };
+
+  if (rendered.loaderOnly !== undefined) {
+    const varied = new Headers(headers);
+    if (varied.get('vary') !== '*') varied.append('vary', LOADER_HEADER);
+    if (rendered.loaderOnly) varied.set('cache-control', 'private, no-store');
+    extras.headers = Object.fromEntries(varied);
+    if (rendered.loaderOnly) return { kind: 'json', status, body: { loaderData }, ...extras };
+  }
 
   // Redirect short-circuit: the action returned a Response with a
   // Location header. For a native (no-JS) submit respond with a real

@@ -86,11 +86,37 @@ export default function Layouts() {
       </p>
       <CodeBlock html={metaExample} />
 
+      <h2>Navigation and recovery</h2>
+      <p>
+        Guards run before the URL changes on programmatic navigation. Their
+        third argument is an abort signal for that attempt. Once a destination
+        commits, Kit aborts obsolete loads and waits for route imports and data.
+        <code> afterNavigate</code> observes the commit. To wait for route work,
+        await <code>router.navigate(to)</code> and then <code>router.whenReady()</code>.
+        Check <code>router.navigationError()</code> after it settles.
+      </p>
+      <p>
+        <code>router.isNavigating()</code> includes guards.
+        <code> router.pending()</code> covers imports and data after commit.
+        Pass <code>lazyFallback</code> to show a loading view or
+        <code> errorFallback(error, retry)</code> for custom recovery. The
+        default alert offers Retry without adding another history entry.
+      </p>
+      <p>
+        Outlets swap pages directly. Remove the formerly ignored
+        <code> transition</code> option from routes, router configuration and
+        outlet calls. Use <code>routeOutlet()</code> without arguments. Component
+        transitions and their types remain available from <code>@mikata/runtime</code>.
+      </p>
+
       <h2>Layout boundaries</h2>
       <ul>
         <li>Layouts are route modules, so they can use imports shared by their subtree.</li>
         <li>Files named <code>_layout</code> do not create standalone URLs.</li>
-        <li>Layout loaders are supported because layouts participate in route matching.</li>
+        <li>
+          Layouts can export a universal loader. If an index page shares its
+          layout’s path, they share one data key and the deepest loader wins.
+        </li>
         <li>Use colocated <code>_helpers.ts</code> files for non-route utilities.</li>
       </ul>
 

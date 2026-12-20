@@ -111,6 +111,8 @@ export interface QueryOptions<T, K = unknown> {
    * `refetch()` and tag invalidation always fetch.
    */
   staleTime?: number;
+  /** Maximum cached keys per query. Defaults to 100. Zero disables reuse. */
+  maxCacheEntries?: number;
   /**
    * Number of retries on failure (default: 3, false to disable). During
    * SSR data collection the default is 0: retries would run while holding
@@ -199,9 +201,20 @@ export function createQuery<T, K = unknown>(
   let abortController: AbortController | null = null;
   // Set once registered with an active SSR collection (see below).
   let collectingOnServer = false;
-  const staleTime = options.staleTime ?? 0;
+  const capacity = options.maxCacheEntries ?? 100;
+  if (!Number.isSafeInteger(capacity) || capacity < 0) {
+    throw new RangeError('maxCacheEntries must be a non-negative safe integer');
+  }
+  const staleTime = capacity ? options.staleTime ?? 0 : 0;
   // Per-key freshness for `staleTime`; only populated when it's positive.
   const fresh = new Map<string, { data: T; at: number }>();
+
+  function remember(key: K, data: T) {
+    const id = stableStringify(key);
+    fresh.delete(id);
+    fresh.set(id, { data, at: Date.now() });
+    if (fresh.size > capacity) fresh.delete(fresh.keys().next().value!);
+  }
 
   function maxRetries(): number {
     if (options.retry === false) return 0;
@@ -228,7 +241,7 @@ export function createQuery<T, K = unknown>(
       setData(() => result);
       setError(null);
       setStatus('success');
-      if (staleTime > 0) fresh.set(stableStringify(key), { data: result, at: Date.now() });
+      if (staleTime > 0) remember(key, result);
       return result;
     } catch (err) {
       if ((err as Error).name === 'AbortError') return undefined;
@@ -263,7 +276,7 @@ export function createQuery<T, K = unknown>(
   // exactly once, so suppress the effect's initial fetch below.
   let skipInitialFetch = seed !== undefined;
   if (seed !== undefined && staleTime > 0) {
-    fresh.set(stableStringify(untrack(options.key)), { data: seed, at: Date.now() });
+    remember(untrack(options.key), seed);
   }
   // A second query with the same key doesn't fetch on the server; it
   // follows the first one's result so both render the same data.
@@ -299,8 +312,12 @@ export function createQuery<T, K = unknown>(
     if (skipInitialFetch) {
       skipInitialFetch = false;
     } else {
-      const cached = staleTime > 0 ? fresh.get(stableStringify(key)) : undefined;
-      if (cached && Date.now() - cached.at < staleTime) {
+      const id = staleTime > 0 ? stableStringify(key) : undefined;
+      const cached = id !== undefined ? fresh.get(id) : undefined;
+      if (cached && id !== undefined && Date.now() - cached.at < staleTime) {
+        // Touch the LRU order without extending the freshness window.
+        fresh.delete(id);
+        fresh.set(id, cached);
         untrack(() => {
           // Drop any in-flight fetch for the previous key; its `finally`
           // skips `setIsFetching(false)` once aborted, so reset it here.
@@ -323,6 +340,7 @@ export function createQuery<T, K = unknown>(
   // Abort on cleanup (scope disposal)
   onCleanup(() => {
     abortController?.abort();
+    fresh.clear();
   });
 
   // Tag registration. Static tag arrays register once synchronously; function
