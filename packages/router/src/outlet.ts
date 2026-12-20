@@ -21,6 +21,7 @@ import {
   provide,
   inject,
   lazy as lazyComponent,
+  _fragmentRoot,
 } from '@mikata/runtime';
 import type { Router, RouterOptions, NormalizedRoute, TransitionOptions } from './types';
 
@@ -153,7 +154,7 @@ export function routeOutlet(options?: {
       if (notFound) {
         const scope = createScope(() => {
           provideChildContexts(depth + 1);
-          newNode = notFound();
+          newNode = _fragmentRoot(notFound);
         });
         currentScope = scope;
       } else {
@@ -173,7 +174,7 @@ export function routeOutlet(options?: {
       // Direct component
       const scope = createScope(() => {
         provideChildContexts(depth + 1);
-        newNode = routeDef.component!();
+        newNode = _fragmentRoot(routeDef.component!);
       });
       currentScope = scope;
     } else {

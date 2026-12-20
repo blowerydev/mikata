@@ -4,7 +4,7 @@
  */
 
 import { renderEffect, suppressLeakTracking } from '@mikata/reactivity';
-import { isHydrating, adoptNext, pushFrame, popFrame } from './adopt';
+import { isHydrating, adoptNext, peekNext, pushFrame, popFrame } from './adopt';
 
 // Matches `<script`, `javascript:`, or inline `onXxx=` handlers - the three
 // common XSS shapes people paste into innerHTML without thinking.
@@ -466,6 +466,29 @@ export function _createFragment(children: unknown[]): DocumentFragment {
     }
   }
   return frag;
+}
+
+/** Give a replaceable fragment a stable DOM parent, even when it is empty.
+ * On hydration, enter the server's wrapper before rendering its children.
+ * Ordinary single-node roots keep their original DOM shape. */
+export function _fragmentRoot(render: () => Node): Node {
+  const next = peekNext();
+  if (next?.nodeType === 1 && (next as Element).localName === 'mkt-fragment') {
+    adoptNext();
+    pushFrame(next);
+    try {
+      render();
+    } finally {
+      popFrame();
+    }
+    return next;
+  }
+  const root = render();
+  if (root.nodeType !== 11) return root;
+  const wrapper = document.createElement('mkt-fragment');
+  wrapper.setAttribute('style', 'display:contents');
+  wrapper.appendChild(root);
+  return wrapper;
 }
 
 /**

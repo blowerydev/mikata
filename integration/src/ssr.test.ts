@@ -21,6 +21,7 @@ import {
 } from '@mikata/runtime';
 import { renderToString } from '@mikata/server';
 import { createQuery } from '@mikata/store';
+import { ThemeProvider } from '@mikata/ui';
 
 function makeCounter() {
   const [count, setCount] = signal(0);
@@ -191,8 +192,6 @@ describe('SSR: renderToString → hydrate round-trip', () => {
   });
 
   it('hydrates ThemeProvider without orphaning its wrapper div', async () => {
-    const { ThemeProvider } = await import('@mikata/ui');
-
     function View() {
       // Children are evaluated lazily (as a getter) so cloneNode's
       // adoption runs inside ThemeProvider's pushed frame — the same

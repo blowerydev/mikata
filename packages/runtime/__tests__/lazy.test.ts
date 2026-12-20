@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { lazy } from '../src/lazy';
+import { render } from '../src/render';
 import { _createComponent } from '../src/component';
 
 // @ts-expect-error - define __DEV__ for tests
@@ -268,6 +269,19 @@ describe('lazy()', () => {
 
     // Container should be empty - component was not inserted
     expect(container.textContent).toBe('');
+  });
+
+  it('does not set up a component in an already disposed layout', async () => {
+    const setup = vi.fn(() => document.createElement('span'));
+    const Lazy = lazy(async () => ({ default: setup }));
+    const dispose = render(() => {
+      const layout = document.createElement('main');
+      layout.appendChild(Lazy({}));
+      return layout;
+    }, container);
+    dispose();
+    await Lazy.preload();
+    expect(setup).not.toHaveBeenCalled();
   });
 
   it('has a descriptive name for devtools', () => {

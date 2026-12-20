@@ -241,9 +241,10 @@ export function createQuery<T, K = unknown>(
           : (options.retryDelay ?? 1000 * Math.pow(2, retry - 1));
 
         await new Promise((r) => setTimeout(r, delay));
-        if (!currentController.signal.aborted) {
-          return execute(key, retry);
-        }
+        // The key may have changed while this attempt was waiting. Its
+        // failure no longer belongs to the live query either.
+        if (currentController.signal.aborted) return undefined;
+        return execute(key, retry);
       }
 
       setError(err instanceof Error ? err : new Error(String(err)));

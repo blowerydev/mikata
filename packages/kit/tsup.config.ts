@@ -1,6 +1,9 @@
 import { devFlagConfig } from '../../scripts/tsup-dev';
 
 export default devFlagConfig({
+  // Subpath providers and consumers must share the same context symbols
+  // in both CJS and ESM, including when imported through different entries.
+  splitting: true,
   entry: [
     'src/index.ts',
     'src/plugin.ts',

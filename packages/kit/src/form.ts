@@ -21,7 +21,7 @@
  */
 
 import type { Router } from '@mikata/router';
-import { createContext, provide, inject } from '@mikata/runtime';
+import { adoptElement, createContext, isHydrating, provide, inject, useEventListener } from '@mikata/runtime';
 import type { ActionStore } from './action';
 import type { LoaderStore } from './loader';
 import { useCsrfToken, CSRF_FORM_FIELD, CSRF_HEADER } from './csrf';
@@ -98,6 +98,7 @@ export interface FormContextValue {
   router: Router;
   actionStore: ActionStore;
   loaderStore: LoaderStore;
+  currentUrl?: () => string;
 }
 
 export const FormContext = createContext<FormContextValue>();
@@ -114,6 +115,18 @@ export function provideFormContext(value: FormContextValue): void {
  */
 export const FORM_SUBMIT_HEADER = 'X-Mikata-Form';
 const METHOD_OVERRIDE_FIELD = '_method';
+
+const RESERVED = new Set([
+  'method', 'action', 'encType', 'reloadDocument', 'onSubmit', 'children', 'csrf',
+]);
+
+// Nested adoptElement calls attach to the form or claim its existing fields.
+function hiddenField(name: string, value: string): void {
+  const hidden = adoptElement<HTMLInputElement>('input');
+  hidden.setAttribute('type', 'hidden');
+  hidden.setAttribute('name', name);
+  hidden.setAttribute('value', value);
+}
 
 export function Form(props: FormProps): HTMLFormElement {
   // Pull the kit context at render time — the submit listener fires
@@ -134,72 +147,38 @@ export function Form(props: FormProps): HTMLFormElement {
   const csrfToken = useCsrfToken();
   const csrfEnabled = props.csrf !== false;
 
-  const form = document.createElement('form');
-  const method = props.method ?? 'post';
-  const encType = props.encType ?? 'application/x-www-form-urlencoded';
-  // Use setAttribute rather than assigning the DOM properties so these
-  // show up in the SSR serialised markup — the shim only serializes
-  // attributes, not the `method` / `enctype` getters.
-  form.setAttribute('method', 'post');
-  form.setAttribute('enctype', encType);
-  if (method !== 'post') {
-    form.dataset.mikataMethod = method;
-  }
-  if (props.action) form.setAttribute('action', props.action);
+  const form = adoptElement<HTMLFormElement>('form', (el) => {
+    const method = props.method ?? 'post';
+    el.setAttribute('method', 'post');
+    el.setAttribute('enctype', props.encType ?? 'application/x-www-form-urlencoded');
+    if (method !== 'post') el.dataset.mikataMethod = method;
+    if (props.action) el.setAttribute('action', props.action);
 
-  // Forward any extra attributes (e.g. class, id, aria-*). Skip the
-  // keys we treat specially so, for example, `children` doesn't land
-  // on the DOM as an attribute.
-  const RESERVED = new Set([
-    'method',
-    'action',
-    'encType',
-    'reloadDocument',
-    'onSubmit',
-    'children',
-    'csrf',
-  ]);
-  for (const [key, value] of Object.entries(props)) {
-    if (RESERVED.has(key)) continue;
-    if (value == null || value === false) continue;
-    if (value === true) {
-      form.setAttribute(key, '');
-    } else {
-      form.setAttribute(key, String(value));
+    // Reading a compiled children getter advances the hydration cursor.
+    // Enumerate keys only and evaluate children exactly once, after hidden fields.
+    for (const key of Object.keys(props)) {
+      if (RESERVED.has(key)) continue;
+      const value = props[key];
+      if (value == null || value === false) continue;
+      el.setAttribute(key, value === true ? '' : String(value));
     }
-  }
 
-  // Inject the hidden CSRF input *before* user children so the form
-  // data order matches what a user would have written by hand. Skipped
-  // when no token is in context (plain SPA / standalone use) or the
-  // caller opted out.
-  if (csrfEnabled && csrfToken) {
-    const hidden = document.createElement('input');
-    hidden.setAttribute('type', 'hidden');
-    hidden.setAttribute('name', CSRF_FORM_FIELD);
-    hidden.setAttribute('value', csrfToken);
-    form.appendChild(hidden);
-  }
-
-  if (method !== 'post') {
-    const hidden = document.createElement('input');
-    hidden.setAttribute('type', 'hidden');
-    hidden.setAttribute('name', METHOD_OVERRIDE_FIELD);
-    hidden.setAttribute('value', method);
-    form.appendChild(hidden);
-  }
-
-  appendChildren(form, props.children);
+    if (csrfEnabled && csrfToken) hiddenField(CSRF_FORM_FIELD, csrfToken);
+    if (method !== 'post') hiddenField(METHOD_OVERRIDE_FIELD, method);
+    const children = props.children;
+    if (!isHydrating()) appendChildren(el, children);
+  });
 
   // Only install the enhancement hook when a live `window.fetch` is
   // available and we have a kit context to feed the submit path. On
   // the server we're building markup, not handling events; outside
   // mount() there's nothing to update, so in both cases we let the
   // browser submit the form natively.
-  if (typeof window !== 'undefined' && !props.reloadDocument && ctx) {
+  if (typeof window !== 'undefined' && typeof fetch === 'function' && !props.reloadDocument && ctx) {
     const capturedCtx = ctx;
     const capturedCsrf = csrfEnabled ? csrfToken : undefined;
-    form.addEventListener('submit', (event) => {
+    useEventListener(form, 'submit', (event) => {
+      if (event.defaultPrevented) return;
       if (props.onSubmit) {
         props.onSubmit(event as SubmitEvent);
         if (event.defaultPrevented) return;
@@ -223,12 +202,12 @@ async function enhancedSubmit(
 
   const { router, actionStore, loaderStore } = ctx;
   const method = (form.dataset.mikataMethod || form.method || 'post').toUpperCase();
-  const actionUrl = form.getAttribute('action') || router.route().path;
+  const actionUrl = form.getAttribute('action') || ctx.currentUrl?.() || router.route().path;
 
   // Build the body from the form itself so the encoding matches what
   // a native submission would have produced. Using a fresh FormData
   // also picks up any programmatic changes the onSubmit handler made.
-  const formData = new FormData(form);
+  const formData = new FormData(form, event.submitter ?? undefined);
 
   // Duplicate the token onto a header as well. The server accepts
   // either, so if the hidden input was stripped by an earlier handler

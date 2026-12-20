@@ -4,6 +4,7 @@ export {
   _setProp,
   _insert,
   _createFragment,
+  _fragmentRoot,
   _spread,
   adoptElement,
 } from './dom';
@@ -86,6 +87,7 @@ export {
   whenStylesheetsReady,
   whenLoad,
   whenIdle,
+  resolveDefer as _resolveDefer,
 } from './defer';
 export type { HydrateDeferStrategy } from './defer';
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { _createComponent } from '@mikata/runtime';
+import { _createComponent, _template } from '@mikata/runtime';
+import { createMemoryHistory } from '@mikata/router';
 import { mount } from '../src/client';
 import { Form, FORM_SUBMIT_HEADER } from '../src/form';
 import { LOADER_DATA_GLOBAL, useLoaderData } from '../src/loader';
@@ -161,6 +162,44 @@ describe('<Form>', () => {
   });
 
   describe('enhanced submit', () => {
+    it('adopts SSR fields once and submits the live values, base, query and clicked intent', async () => {
+      const root = document.createElement('div');
+      root.innerHTML = '<form><input type="hidden" name="_csrf"><input type="hidden" name="_method">' +
+        '<input name="email"><button name="intent" value="publish">Save</button></form>';
+      const form = root.querySelector('form')!;
+      const email = form.querySelector<HTMLInputElement>('[name=email]')!;
+      email.value = 'before hydration';
+      const onSubmit = vi.fn();
+      const children = vi.fn(() => [
+        _template('<input name="email">').cloneNode(true),
+        _template('<button name="intent" value="publish">Save</button>').cloneNode(true),
+      ]);
+      const app = mount([{ path: '/edit', component: () => Form({
+        method: 'patch', onSubmit, get children() { return children(); },
+      }) }], root, { history: createMemoryHistory('/edit?id=4#info'), base: '/app' });
+      try {
+        await app.ready;
+        expect(children).toHaveBeenCalledTimes(1);
+        expect(root.querySelector('form')).toBe(form);
+        expect(form.querySelector('[name=email]')).toBe(email);
+        fetchMock.mockResolvedValue(mockJsonResponse({}));
+        const event = new SubmitEvent('submit', { cancelable: true, submitter: form.querySelector('button') });
+        form.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(url).toBe('/app/edit?id=4');
+        expect(init.method).toBe('PATCH');
+        expect([...init.body.entries()]).toEqual([
+          ['_csrf', 'z'.repeat(32)], ['_method', 'patch'],
+          ['email', 'before hydration'], ['intent', 'publish'],
+        ]);
+      } finally {
+        app.dispose();
+      }
+    });
+
     it('fetches the action URL with method + form header + body', async () => {
       fetchMock.mockResolvedValue(mockJsonResponse({}));
       const h = mountForm({ method: 'post', action: '/submit' });

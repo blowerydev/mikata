@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createScope, flushSync } from '@mikata/reactivity';
-import { hydrate, render } from '@mikata/runtime';
+import { _createFragment, _template, hydrate, onCleanup, render } from '@mikata/runtime';
 import { createRouter } from '../src/router';
 import { provideRouter, routeOutlet } from '../src/outlet';
 import { Link } from '../src/link';
@@ -45,6 +45,47 @@ describe('routeOutlet()', () => {
 
     flushSync();
   }
+
+  it('swaps empty and multi-root fragments, preserving siblings and disposing each scope', async () => {
+    const cleanup = vi.fn();
+    setup([
+      { path: '/', component: () => {
+        onCleanup(cleanup);
+        return _createFragment(['one', 'two']);
+      } },
+      { path: '/empty', component: () => _createFragment([]) },
+      { path: '/single', component: () => document.createTextNode('next') },
+    ]);
+    container.firstChild!.appendChild(document.createTextNode('footer'));
+    expect(container.textContent).toBe('onetwofooter');
+    await router.navigate('/empty');
+    expect(container.textContent).toBe('footer');
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    await router.navigate('/single');
+    expect(container.textContent).toBe('nextfooter');
+    await router.navigate('/');
+    expect(container.textContent).toBe('onetwofooter');
+  });
+
+  it('hydrates fragment children in place and replaces them together', async () => {
+    container.innerHTML = '<mkt-fragment><b>A</b><i>B</i></mkt-fragment><aside>tail</aside>';
+    const first = container.querySelector('b');
+    const footer = container.lastChild;
+    router = createRouter({ history: 'memory', routes: [
+      { path: '/', component: () => _createFragment([
+        _template('<b>A</b>').cloneNode(true), _template('<i>B</i>').cloneNode(true),
+      ]) },
+      { path: '/next', component: () => document.createTextNode('next') },
+    ] });
+    dispose = hydrate(() => {
+      provideRouter(router);
+      return routeOutlet();
+    }, container);
+    expect(container.querySelector('b')).toBe(first);
+    await router.navigate('/next');
+    expect(container.textContent).toBe('nexttail');
+    expect(container.lastChild).toBe(footer);
+  });
 
   it('renders the matched route component', () => {
     setup([

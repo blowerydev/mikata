@@ -106,6 +106,8 @@ The docs site goes into package-level detail, SSR, routing, UI components, forms
 
 ## Development
 
+The [project roadmap](docs/roadmap.md) tracks stability fixes, upcoming features and release checks.
+
 Requires Node 18+ and pnpm 10+.
 
 ```bash

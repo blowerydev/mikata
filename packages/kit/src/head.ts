@@ -173,9 +173,9 @@ function renderAttrs(attrs: Record<string, string>): string {
 }
 
 function renderTag(tag: Tag): string {
-  if (tag.kind === 'title') return `<title>${escapeText(tag.value)}</title>`;
-  if (tag.kind === 'meta') return `<meta${renderAttrs(tag.attrs)}>`;
-  return `<link${renderAttrs(tag.attrs)}>`;
+  const marker = ` ${MANAGED_ATTR}="ssr"`;
+  if (tag.kind === 'title') return `<title${marker}>${escapeText(tag.value)}</title>`;
+  return `<${tag.kind}${renderAttrs(tag.attrs)}${marker}>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -267,34 +267,52 @@ interface StackEntry {
  * stack: only the top of the stack is attached; earlier-attached
  * elements are detached but retained so pop-on-cleanup can restore them.
  */
-export function createDomMetaRegistry(target: HTMLElement): MetaRegistry {
+export function createDomMetaRegistry(target: HTMLElement): MetaRegistry & {
+  finishHydration(): void;
+} {
   const doc = target.ownerDocument;
   // Live tag for each dedup key. When a registration supersedes a prior
   // one, the prior element is detached but retained in `keyStacks` so
   // we can re-attach it when the supersede's cleanup fires.
   const keyStacks = new Map<string, HTMLElement[]>();
 
+  // Only claim server-owned tags. Other apps' live registrations and
+  // document template tags must survive hydration and subsequent disposal.
+  const pending = new Set(target.querySelectorAll<HTMLElement>(`[${MANAGED_ATTR}="ssr"]`));
+
   function buildEl(tag: Tag): HTMLElement {
-    if (tag.kind === 'title') {
-      const el = doc.createElement('title');
-      el.textContent = tag.value;
-      el.setAttribute(MANAGED_ATTR, '');
-      return el;
-    }
     const el = doc.createElement(tag.kind);
-    for (const [k, v] of Object.entries(tag.attrs)) el.setAttribute(k, v);
+    if (tag.kind === 'title') el.textContent = tag.value;
+    else for (const [k, v] of Object.entries(tag.attrs)) el.setAttribute(k, v);
+
+    // Claim only exact matches. A layout and its child may both declare a
+    // title but SSR only emits the winning descriptor. Keep the other one
+    // in the normal stack so it can be restored on navigation.
+    if (pending.size) {
+      el.setAttribute(MANAGED_ATTR, 'ssr');
+      for (const node of pending) {
+        if (!node.isEqualNode(el)) continue;
+        pending.delete(node);
+        node.setAttribute(MANAGED_ATTR, '');
+        return node;
+      }
+    }
     el.setAttribute(MANAGED_ATTR, '');
     return el;
   }
 
   return {
+    finishHydration() {
+      for (const node of pending) node.remove();
+      pending.clear();
+    },
     register(descriptor) {
       const tags = descriptorToTags(descriptor);
       const owned: StackEntry[] = [];
 
       for (const tag of tags) {
-        const el = buildEl(tag);
         const key = dedupKey(tag);
+        const el = buildEl(tag);
         if (key !== null) {
           const stack = keyStacks.get(key) ?? [];
           // Detach the currently-live top, if any. It stays in the
@@ -304,7 +322,7 @@ export function createDomMetaRegistry(target: HTMLElement): MetaRegistry {
           stack.push(el);
           keyStacks.set(key, stack);
         }
-        target.appendChild(el);
+        if (el.parentNode !== target) target.appendChild(el);
         owned.push({ el, key });
       }
 

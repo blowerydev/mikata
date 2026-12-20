@@ -10,12 +10,60 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const packagesDir = path.join(root, 'packages');
+
+// Run outside Vitest's source aliases. The package's own name resolves
+// through its exports map from the Kit directory, just as in an installed app.
+describe('Kit subpath contexts', () => {
+  it.each(['import', 'require'])('shares server providers across %s entries', (format) => {
+    const program = `
+      import { createRequire } from 'node:module';
+      const require = createRequire(import.meta.url);
+      const { renderRoute } = await ${format}('@mikata/kit/server');
+      const { useLoaderData } = await ${format}('@mikata/kit/loader');
+      const { useActionData } = await ${format}('@mikata/kit/action');
+      const { useMeta } = await ${format}('@mikata/kit/head');
+      const { Form } = await ${format}('@mikata/kit/form');
+      let data, action;
+      const routes = [{ path: '/', lazy: async () => ({
+        load: () => 42,
+        action: () => 'saved',
+        default: () => {
+          data = useLoaderData()();
+          action = useActionData()();
+          useMeta({ title: 'Profile' });
+          return Form({});
+        },
+      }) }];
+      const options = { url: '/', csrf: { secret: 'integration-test-only' } };
+      const get = await renderRoute(routes, options);
+      const token = get.html.match(/name="_csrf" value="([^"]+)"/)?.[1];
+      if (!token) throw new Error('Missing CSRF field');
+      const post = await renderRoute(routes, {
+        ...options,
+        cookieHeader: get.setCookies[0].split(';')[0],
+        request: new Request('http://localhost/', {
+          method: 'POST', body: new URLSearchParams({ _csrf: token }),
+        }),
+      });
+      console.log(JSON.stringify({ data, action, status: post.status, head: post.headTags }));
+    `;
+    for (const flags of [[], ['--conditions=production']]) {
+      const output = execFileSync(process.execPath, [...flags, '--input-type=module', '-e', program], {
+        cwd: path.join(packagesDir, 'kit'), encoding: 'utf8',
+      });
+      expect(JSON.parse(output)).toEqual({
+        data: 42, action: 'saved', status: 200, head: expect.stringContaining('Profile'),
+      });
+    }
+  });
+});
 
 type Manifest = {
   name: string;

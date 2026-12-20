@@ -15,7 +15,7 @@ describe('createCollectMetaRegistry', () => {
     const r = createCollectMetaRegistry();
     r.register({ title: 'Hello', description: 'World' });
     expect(r.serialize()).toBe(
-      '<title>Hello</title><meta name="description" content="World">',
+      '<title data-mikata-head="ssr">Hello</title><meta name="description" content="World" data-mikata-head="ssr">',
     );
   });
 
@@ -24,7 +24,7 @@ describe('createCollectMetaRegistry', () => {
     r.register({ title: 'layout' });
     r.register({ title: 'child' });
     const out = r.serialize();
-    expect(out).toBe('<title>child</title>');
+    expect(out).toBe('<title data-mikata-head="ssr">child</title>');
     expect(out).not.toContain('layout');
   });
 
@@ -79,9 +79,9 @@ describe('createCollectMetaRegistry', () => {
       description: 'She said "hi" & \'bye\'',
     });
     const out = r.serialize();
-    expect(out).toContain('<title>A &amp; B &lt;c&gt;</title>');
+    expect(out).toContain('<title data-mikata-head="ssr">A &amp; B &lt;c&gt;</title>');
     expect(out).toContain(
-      '<meta name="description" content="She said &quot;hi&quot; &amp; &#39;bye&#39;">',
+      '<meta name="description" content="She said &quot;hi&quot; &amp; &#39;bye&#39;" data-mikata-head="ssr">',
     );
   });
 
@@ -207,7 +207,7 @@ describe('useMeta integrated via renderRoute', () => {
       { path: '/users', lazy: async () => ({ default: Page }) },
     ];
     const { headTags } = await renderRoute(routes, { url: '/users' });
-    expect(headTags).toContain('<title>Users</title>');
+    expect(headTags).toContain('<title data-mikata-head="ssr">Users</title>');
     expect(headTags).toContain('name="description" content="All users"');
     expect(headTags).toContain('property="og:title"');
   });
@@ -237,7 +237,7 @@ describe('useMeta integrated via renderRoute', () => {
       },
     ];
     const { headTags } = await renderRoute(routes, { url: '/' });
-    expect(headTags).toContain('<title>child title</title>');
+    expect(headTags).toContain('<title data-mikata-head="ssr">child title</title>');
     expect(headTags).not.toContain('parent title');
   });
 

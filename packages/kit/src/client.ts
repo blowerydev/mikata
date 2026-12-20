@@ -25,7 +25,7 @@
  * consumers in the new tree see up-to-date data.
  */
 
-import { hydrate, render, lazy, type HydrateDeferStrategy } from '@mikata/runtime';
+import { hydrate, render, lazy, _resolveDefer, type HydrateDeferStrategy } from '@mikata/runtime';
 import { effect } from '@mikata/reactivity';
 import {
   createRouter,
@@ -61,7 +61,6 @@ import {
   createActionStore,
   ACTION_DATA_GLOBAL,
   type ActionData,
-  type Action,
   type ActionStore,
 } from './action';
 import { provideFormContext } from './form';
@@ -123,8 +122,8 @@ export interface MountOptions extends Omit<RouterOptions, 'routes' | 'notFound'>
    */
   hydrate?: boolean;
   /**
-   * Wait for a readiness signal before hydrating - forwarded as
-   * `hydrate({ defer })`. `'css'` is the dev-mode default elsewhere
+   * Wait for a readiness signal before hydrating.
+   * `'css'` is the dev-mode default elsewhere
    * because Vite serves JS and CSS independently and a measure-on-mount
    * component (e.g. a sliding indicator) reads pre-CSS layout. Ignored
    * on plain `render()` mounts (no SSR markup to hydrate).
@@ -175,13 +174,9 @@ export function mount(
     base: rest.base ?? manifestBase,
   };
 
-  // Wrap each lazy route so we can intercept the resolved module and
-  // capture any `load` / `action` export into side maps. The router
-  // still sees a plain `{ default: Component }` result — load-on-nav
-  // and form submission are our concern, not the router's.
+  // The outlet and loader pass share one import per route.
   const loaders = new Map<string, Loader>();
-  const actions = new Map<string, Action>();
-  const wrappedRoutes = wrapLazyRoutes([...routes], '', loaders, actions);
+  const wrappedRoutes = wrapLazyRoutes([...routes], '', loaders);
 
   // Wrap the 404 module loader in lazy() so it only fetches on first
   // unmatched URL and shows the router's configured fallback while the
@@ -242,10 +237,21 @@ export function mount(
     provideRouter(router);
     provideLoaderData(loaderStore);
     provideActionData(actionStore);
-    provideFormContext({ router, actionStore, loaderStore });
+    provideFormContext({
+      router,
+      actionStore,
+      loaderStore,
+      currentUrl: () => {
+        const base = (routerOptions.base ?? '').replace(/\/+$/, '');
+        const { pathname, search } = history.location;
+        return base + pathname + search;
+      },
+    });
     if (headRegistry) provideMetaRegistry(headRegistry);
     if (csrfToken) provideCsrfToken(csrfToken);
-    return routeOutlet();
+    const outlet = routeOutlet();
+    headRegistry?.finishHydration();
+    return outlet;
   }
 
   const wantsHydrate = shouldHydrate ?? container.firstChild !== null;
@@ -266,6 +272,7 @@ export function mount(
   // doesn't read `window.location` — preload the routes that will
   // actually render, not the routes that happen to match the browser's
   // current URL.
+  let disposed = false;
   let renderDispose: (() => void) | null = null;
   const initial = router.route();
   const matchedLazyRoutes = initial.matches
@@ -273,17 +280,6 @@ export function mount(
     .filter((r) => typeof r.lazy === 'function');
   const needsNotFound =
     !!(notFoundComponent && initial.matches.length === 0);
-  // `defer` only applies to hydrate. render() clears the container and
-  // re-renders synchronously - there's no SSR markup to wait for, and
-  // delaying a fresh render only widens the visible empty-shell window.
-  const attach = async (): Promise<() => void> => {
-    if (!wantsHydrate) return render(App, container);
-    if (deferStrategy) {
-      return hydrate(App, container, { defer: deferStrategy });
-    }
-    return hydrate(App, container);
-  };
-
   let ready: Promise<void>;
   if (matchedLazyRoutes.length === 0 && !needsNotFound && !deferStrategy) {
     // Nothing to wait on - attach synchronously so tests, SPA dev mode,
@@ -308,7 +304,13 @@ export function mount(
       ? notFoundComponent!.preload()
       : Promise.resolve();
     ready = Promise.all([preloadLazys, preloadNotFound]).then(async () => {
-      renderDispose = await attach();
+      if (disposed) return;
+      // Wait outside hydrate so disposal can prevent any DOM or scope work.
+      if (wantsHydrate && deferStrategy) await _resolveDefer(deferStrategy);
+      if (disposed) return;
+      renderDispose = wantsHydrate && router.route() === initial
+        ? hydrate(App, container)
+        : render(App, container);
     });
   }
 
@@ -317,7 +319,9 @@ export function mount(
   // The seeded loader data (from SSR) means the first pass has nothing
   // to fetch; navigation to a new URL re-runs load() for every matched
   // route that has one.
-  const loaderDispose = runLoadersOnNav(router, history, loaders, loaderStore);
+  const loaderDispose = runLoadersOnNav(
+    router, history, loaders, loaderStore, wantsHydrate ? embeddedLoader : undefined,
+  );
 
   // Drop action results whenever the user navigates away from the route
   // that produced them. Without this a stale `useActionData()` would
@@ -328,9 +332,15 @@ export function mount(
     router,
     ready,
     dispose: () => {
+      if (disposed) return;
+      disposed = true;
       loaderDispose();
       actionDispose();
-      if (renderDispose) renderDispose();
+      try {
+        renderDispose?.();
+      } finally {
+        router.dispose();
+      }
     },
   };
 }
@@ -343,17 +353,11 @@ export { ErrorBoundary } from '@mikata/runtime';
 // internal: lazy-module interception
 // ---------------------------------------------------------------------------
 
-/**
- * Walk the route tree, replacing each `lazy()` with a memoizing shim
- * that resolves the original, records any `load` / `action` exports
- * into their side maps under the route's full path, and returns just
- * the component half to the router.
- */
+/** Memoize successful imports and record their loaders before resolution. */
 function wrapLazyRoutes(
   routes: RouteDefinition[],
   parentPath: string,
   loaders: Map<string, Loader>,
-  actions: Map<string, Action>,
 ): RouteDefinition[] {
   return routes.map((route) => {
     const fullPath = joinPaths(parentPath, route.path);
@@ -365,16 +369,18 @@ function wrapLazyRoutes(
       wrappedLazy = () => {
         if (cached) return cached;
         cached = Promise.resolve(original()).then((mod) => {
-          const m = mod as LazyResult & { load?: Loader; action?: Action };
+          const m = mod as LazyResult & { load?: Loader };
           if (typeof m.load === 'function') loaders.set(fullPath, m.load);
-          if (typeof m.action === 'function') actions.set(fullPath, m.action);
           return m;
+        }, (err) => {
+          cached = null;
+          throw err;
         });
         return cached;
       };
     }
     const wrappedChildren = route.children
-      ? wrapLazyRoutes([...route.children], fullPath, loaders, actions)
+      ? wrapLazyRoutes([...route.children], fullPath, loaders)
       : undefined;
     return { ...route, lazy: wrappedLazy, children: wrappedChildren };
   });
@@ -396,85 +402,61 @@ function resolveHistory(
 // internal: loader re-run on navigation
 // ---------------------------------------------------------------------------
 
-/**
- * Subscribe to `router.route()` and re-run `load()` for each matched
- * route whose module has registered one. Uses a per-path sequence
- * number so a slow response for a route we've already navigated away
- * from cannot overwrite newer data. The first render is seeded from
- * the server payload, so the initial effect pass is a no-op for routes
- * whose data already matches.
- *
- * Returned dispose tears down the effect so host apps that unmount and
- * re-mount the router don't leak subscriptions.
- */
+/** Resolve imports before reading the loader map. Only the active URL
+ * may start a load or publish results, even across back/forward moves. */
 function runLoadersOnNav(
   router: Router,
   history: HistoryAdapter,
   loaders: Map<string, Loader>,
   store: LoaderStore,
+  seed: LoaderData | undefined,
 ): () => void {
-  // Track the in-flight generation for each fullPath. A resolved
-  // promise only writes if its generation still matches the current
-  // counter; otherwise a faster navigation has already superseded it.
-  const generations = new Map<string, number>();
-  // Snapshot of the last URL each path's loader was invoked for, so
-  // param/search changes trigger a re-run but a same-URL re-render
-  // (e.g. searchParams-only update elsewhere in the tree) doesn't.
-  const lastKeyed = new Map<string, string>();
-
+  let activeUrl: string | undefined;
+  let generation = 0;
   const dispose = effect(() => {
     const current = router.route();
-    // The effect reads the signal; trigger load() outside the sync
-    // read-phase so any setData inside the load chain doesn't disturb
-    // the in-progress reactive pass.
-    queueMicrotask(() => {
-      // Derive the raw URL from the active history adapter, not from
-      // window.location. mount() supports memory/hash/custom histories,
-      // and those can diverge from the browser URL while still being
-      // the canonical navigation source for the router.
-      const fullUrl =
-        history.location.pathname +
-        history.location.search +
-        history.location.hash;
-      for (const match of current.matches) {
-        const fullPath = match.route.fullPath;
+    const { pathname, search, hash } = history.location;
+    const url = pathname + search + hash;
+    if (activeUrl === url) return;
+    const initial = activeUrl === undefined;
+    activeUrl = url;
+    const id = ++generation;
+
+    // Run outside the tracking scope, sharing each promise with the outlet.
+    for (const { route, params } of current.matches) {
+      const { fullPath } = route;
+      if (initial && seed && Object.hasOwn(seed, fullPath)) continue;
+      queueMicrotask(async () => {
+        if (id !== generation) return;
+        // The outlet owns import errors. Recording one as loader data
+        // would make the next successful visit throw before load() runs.
+        if (route.lazy) {
+          try {
+            await route.lazy();
+          } catch {
+            return;
+          }
+        }
+        if (id !== generation) return;
         const loader = loaders.get(fullPath);
-        if (!loader) continue;
-        // Key includes params + raw URL so distinct /users/1 → /users/2
-        // and ?cursor=A → ?cursor=B navigations both count as
-        // different invocations.
-        const key = fullUrl + '?' + JSON.stringify(match.params);
-        if (lastKeyed.get(fullPath) === key) continue;
-        lastKeyed.set(fullPath, key);
-
-        const gen = (generations.get(fullPath) ?? 0) + 1;
-        generations.set(fullPath, gen);
-
-        Promise.resolve(
-          loader({
-            params: match.params,
-            url: fullUrl,
-            cookies: createBrowserCookies(),
-          }),
-        )
-          .then((value) => {
-            if (generations.get(fullPath) === gen) store.set(fullPath, value);
-          })
-          .catch((err) => {
-            if (generations.get(fullPath) === gen) {
-              store.setError(fullPath, err);
-              // Also log — the error-signal path only reaches consumers
-              // that actually read `useLoaderData()`; an unwired route
-              // would otherwise fail silently.
-              // eslint-disable-next-line no-console
-              console.error(`[mikata/kit] load() failed for ${fullPath}:`, err);
-            }
-          });
-      }
-    });
+        if (!loader) return;
+        try {
+          const value = await loader({ params, url, cookies: createBrowserCookies() });
+          if (id === generation) store.set(fullPath, value);
+        } catch (err) {
+          if (id !== generation) return;
+          store.setError(fullPath, err);
+          // eslint-disable-next-line no-console
+          console.error(`[mikata/kit] load() failed for ${fullPath}:`, err);
+        }
+      });
+    }
   });
 
-  return () => dispose();
+  return () => {
+    generation++;
+    dispose();
+  };
 }
 
 // ---------------------------------------------------------------------------

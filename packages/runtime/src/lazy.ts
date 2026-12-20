@@ -22,6 +22,7 @@
 import {
   createScope,
   getCurrentScope,
+  onCleanup,
   setCurrentScope,
   type Scope,
 } from '@mikata/reactivity';
@@ -116,6 +117,10 @@ export function lazy<P extends Record<string, unknown>>(
     // even though it fires from a microtask where `currentScope` would
     // otherwise be null.
     const ownerScope = getCurrentScope();
+    // Register even without a fallback so createLazyScope retains this
+    // owner and a run-scope reset also cancels its pending work.
+    let cancelled = false;
+    if (ownerScope) onCleanup(() => { cancelled = true; });
     function runInOwner<T>(fn: () => T): T {
       const prev = setCurrentScope(ownerScope);
       try {
@@ -183,34 +188,27 @@ export function lazy<P extends Record<string, unknown>>(
       currentNode = null;
     }
 
+    function finishLoad() {
+      // A detached layout can still parent the placeholder after its
+      // owning route or application has been disposed.
+      if (cancelled || (!container.parentNode && !container.isConnected)) return;
+      if (resolved) renderComponent();
+      else if (loadError) renderError(loadError);
+    }
+
     function retry() {
+      if (cancelled) return;
       loadError = null;
       loadPromise = null;
       renderFallback();
-      load().then(() => {
-        // Only swap if we're still in the DOM
-        if (!container.parentNode && !container.isConnected) return;
-        if (resolved) {
-          renderComponent();
-        } else if (loadError) {
-          renderError(loadError);
-        }
-      });
+      load().then(finishLoad);
     }
 
     // Show fallback while loading
     renderFallback();
 
     // Start loading
-    load().then(() => {
-      // Only swap if we're still in the DOM
-      if (!container.parentNode && !container.isConnected) return;
-      if (resolved) {
-        renderComponent();
-      } else if (loadError) {
-        renderError(loadError);
-      }
-    });
+    load().then(finishLoad);
 
     return container;
   }

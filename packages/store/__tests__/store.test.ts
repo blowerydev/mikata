@@ -155,6 +155,40 @@ describe('createQuery', () => {
 });
 
 describe('createQuery staleTime and retries', () => {
+  it.each(['switch', 'dispose'])('drops a failure during retry backoff on %s', async (operation) => {
+    vi.useFakeTimers();
+    const [key, setKey] = signal('old');
+    const fn = vi.fn(async (value: string) => {
+      if (value === 'old') throw new Error('old failure');
+      return value;
+    });
+    let query!: ReturnType<typeof createQuery>;
+    const scope = createScope(() => {
+      query = createQuery({ key, fn, retry: 1, retryDelay: 100 });
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fn).toHaveBeenCalledTimes(1);
+      if (operation === 'switch') {
+        setKey('new');
+        flushSync();
+      } else {
+        scope.dispose();
+      }
+      await vi.advanceTimersByTimeAsync(120);
+      expect(query.error()).toBeNull();
+      expect(fn).toHaveBeenCalledTimes(operation === 'switch' ? 2 : 1);
+      if (operation === 'switch') {
+        expect(query.status()).toBe('success');
+        expect(query.data()).toBe('new');
+        expect(query.isFetching()).toBe(false);
+      }
+    } finally {
+      scope.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('reuses fresh data when a key becomes active again within staleTime', async () => {
     const [id, setId] = signal('a');
     const fn = vi.fn(async (key: string) => `data:${key}`);
