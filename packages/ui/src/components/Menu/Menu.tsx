@@ -11,7 +11,6 @@ import './Menu.css';
 export function Menu(userProps: MenuProps): HTMLElement {
   const props = useProps<MenuProps>('Menu', userProps);
 
-  const target = props.target;
   const items = props.items;
   const closeOnItemClick = props.closeOnItemClick ?? true;
   const actionItems = items.filter((item): item is MenuItem => item.type !== 'divider' && item.type !== 'label');
@@ -64,6 +63,8 @@ export function Menu(userProps: MenuProps): HTMLElement {
       renderEffect(() => {
         targetWrapper.className = mergeClasses('mkt-menu__target', props.classNames?.target);
       });
+      const input = props.target;
+      const target = typeof input === 'function' ? input() : input;
       if (target.parentNode !== targetWrapper) targetWrapper.appendChild(target);
 
       const handleTargetClick = (e: MouseEvent) => {

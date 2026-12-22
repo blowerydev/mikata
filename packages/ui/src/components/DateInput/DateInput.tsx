@@ -126,29 +126,27 @@ export function DateInput(userProps: DateInputProps = {}): HTMLDivElement {
         });
         dropdown.hidden = true;
 
-        if (!dropdown.firstChild) {
-          const picker = DatePicker({
-            get value() { return selected(); },
-            get date() { return selected() ?? undefined; },
-            get minDate() { return props.minDate; },
-            get maxDate() { return props.maxDate; },
-            get excludeDate() { return props.excludeDate; },
-            locale,
-            firstDayOfWeek,
-            get size() { return props.size ?? 'md'; },
-            get classNames() {
-              const cal = props.classNames?.calendar;
-              return cal ? { root: cal as string } : undefined;
-            },
-            onChange: (v) => {
-              const d = v as Date;
-              setSelected(d);
-              onChange?.(d);
-              if (closeOnChange) setOpenState(false);
-            },
-          });
-          dropdown.appendChild(picker);
-        }
+        // Adopt the SSR picker as well so its calendar buttons are live.
+        DatePicker({
+          get value() { return selected(); },
+          get date() { return selected() ?? undefined; },
+          get minDate() { return props.minDate; },
+          get maxDate() { return props.maxDate; },
+          get excludeDate() { return props.excludeDate; },
+          locale,
+          firstDayOfWeek,
+          get size() { return props.size ?? 'md'; },
+          get classNames() {
+            const cal = props.classNames?.calendar;
+            return cal ? { root: cal as string } : undefined;
+          },
+          onChange: (v) => {
+            const d = v as Date;
+            setSelected(d);
+            onChange?.(d);
+            if (closeOnChange) setOpenState(false);
+          },
+        });
 
         effect(() => { dropdown.hidden = !open(); });
       });

@@ -53,6 +53,9 @@ registerColored({
 registerColored({
   selector: '.mkt-button[data-color="{name}"]',
   decls: {
+    '--_btn-fg': 'foreground',
+    '--_btn-on-fill': 'on-filled',
+    '--_btn-on-hover': 'on-filled-hover',
     '--_btn-color': 'filled',
     '--_btn-color-hover': 'filled-hover',
     '--_btn-color-light': 'light',

@@ -3,7 +3,7 @@ import { darkTheme } from './dark';
 import { BUILT_IN_COLORS } from './palettes';
 import type { MikataTheme, PrimaryShade } from './types';
 
-const SEMANTIC_COLOR_ALIASES = ['filled', 'filled-hover', 'light', 'light-hover', 'border'] as const;
+const SEMANTIC_COLOR_ALIASES = ['filled', 'filled-hover', 'on-filled', 'on-filled-hover', 'foreground', 'light', 'light-hover', 'border'] as const;
 
 const DEFAULT_HEADING_SIZES = {
   h1: { size: '2.125rem', lineHeight: '1.3' },
@@ -15,6 +15,18 @@ const DEFAULT_HEADING_SIZES = {
 } as const;
 
 const RADIUS_KEYS = new Set(['xs', 'sm', 'md', 'lg', 'xl', 'full']);
+
+/** Choose the higher contrast of black and white for solid palette fills.
+ * Other CSS color formats can supply explicit on-filled aliases via theme.other. */
+function onFill(hex: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#fff';
+  const linear = (offset: number) => {
+    const c = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
+  return luminance > 0.179 ? '#000' : '#fff';
+}
 
 function resolvePrimaryShade(shade: PrimaryShade | undefined, scheme: 'light' | 'dark'): number {
   if (shade == null) return scheme === 'dark' ? 8 : 6;
@@ -54,6 +66,11 @@ export function flattenTheme(theme: MikataTheme, scheme: 'light' | 'dark'): Reco
   for (const name of allColorNames) {
     out[`color-${name}-filled`] = `var(--mkt-color-${name}-${primaryShade})`;
     out[`color-${name}-filled-hover`] = `var(--mkt-color-${name}-${hoverShade})`;
+    out[`color-${name}-on-filled`] = onFill(out[`color-${name}-${primaryShade}`]);
+    out[`color-${name}-on-filled-hover`] = onFill(out[`color-${name}-${hoverShade}`]);
+    out[`color-${name}-foreground`] = scheme === 'dark'
+      ? `var(--mkt-color-${name}-2)`
+      : `color-mix(in srgb, var(--mkt-color-${name}-9) 70%, black)`;
     if (scheme === 'dark') {
       out[`color-${name}-light`] = `color-mix(in srgb, var(--mkt-color-${name}-filled) 15%, transparent)`;
       out[`color-${name}-light-hover`] = `color-mix(in srgb, var(--mkt-color-${name}-filled) 25%, transparent)`;

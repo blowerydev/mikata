@@ -65,8 +65,8 @@ const propsExample = await highlight(
   return <span class={['badge', props.tone ?? 'info']}>{props.label}</span>;
 }
 
-<Badge label="New" tone="info" />
 <>
+  <Badge label="New" tone="info" />
   <Badge label="A" />
   <Badge label="B" />
 </>`,

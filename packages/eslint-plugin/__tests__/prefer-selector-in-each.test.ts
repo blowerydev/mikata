@@ -16,6 +16,14 @@ describe('prefer-selector-in-each', () => {
       valid: [
         {
           code: `
+            const [active] = signal(0);
+            const results = each(items, (item, index) => (
+              <div aria-selected={index() === active()}>{item.label}</div>
+            ));
+          `,
+        },
+        {
+          code: `
             const [selectedId] = signal(null);
             const isSelected = createSelector(selectedId);
             const rows = each(items, (row) => (

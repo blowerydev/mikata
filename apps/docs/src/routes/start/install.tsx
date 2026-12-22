@@ -5,10 +5,7 @@ import { Link } from '@mikata/router';
 export const nav = { title: 'Installation', section: 'Start', order: 3 };
 
 const createCmd = await highlight(
-  `pnpm create mikata my-app
-
-# or
-npm create mikata@latest my-app`,
+  `pnpm create mikata my-app`,
   'bash',
 );
 const runCmd = await highlight(
@@ -76,7 +73,8 @@ export default function Install() {
         testing, &hellip;) and wires them together.
       </p>
       <CodeBlock html={createCmd} />
-      <p>Then:</p>
+      <p>With npm, use <code>npm create mikata@latest my-app</code> instead.</p>
+      <p>Install the dependencies and start the development server.</p>
       <CodeBlock html={runCmd} />
 
       <h2>Add Mikata to an existing Vite project</h2>

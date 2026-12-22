@@ -1,6 +1,5 @@
-import { codeToHtml } from 'shiki';
 import { signal } from '@mikata/reactivity';
-import { RawHTML } from '@mikata/runtime';
+import { onCleanup, RawHTML } from '@mikata/runtime';
 import { createIcon, Copy, Check } from '@mikata/icons';
 
 export interface CodeBlockProps {
@@ -9,11 +8,8 @@ export interface CodeBlockProps {
 }
 
 /**
- * Render a pre-highlighted code block. Callers run `highlight(...)` at
- * module top-level (top-level await works in route modules because kit
- * loads them via dynamic `import()`) and pass the resulting HTML here.
- * On hydration the already-highlighted markup is adopted - no Shiki
- * runtime shipped to the browser.
+ * The docs Vite plugin replaces literal `await highlight(...)` calls with
+ * HTML at build time. Hydration adopts that markup without loading Shiki.
  *
  * The copy button reads `textContent` off the rendered code on click,
  * so the original source text isn't threaded through every call site.
@@ -24,6 +20,7 @@ export function CodeBlock(props: CodeBlockProps) {
   const [copied, setCopied] = signal(false);
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
 
+  onCleanup(() => clearTimeout(resetTimer));
   const onCopy = async (event: MouseEvent) => {
     const wrapper = (event.currentTarget as HTMLElement).parentElement;
     const inner = wrapper?.querySelector('.codeblock');
@@ -57,18 +54,7 @@ export function CodeBlock(props: CodeBlockProps) {
   );
 }
 
-/**
- * Pre-highlight code to HTML with Shiki's dual-theme mode. The output
- * embeds both light and dark colors as CSS variables; styles.css swaps
- * them based on `data-theme`. Call at module top-level of a route.
- */
-export async function highlight(code: string, lang: string = 'tsx'): Promise<string> {
-  return codeToHtml(code.trim(), {
-    lang,
-    themes: {
-      light: 'github-light',
-      dark: 'github-dark',
-    },
-    defaultColor: false,
-  });
+/** Build marker replaced by docsPlugin before JSX compilation. */
+export function highlight(_code: string, _lang = 'tsx'): Promise<string> {
+  throw new Error('Docs highlighting requires the Mikata docs Vite plugin');
 }

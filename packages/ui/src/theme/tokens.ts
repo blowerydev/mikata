@@ -138,7 +138,7 @@ export const defaultTheme: Record<string, string> = {
 
   // ─── Semantic colors ─────────────────────────────
   'color-text': '#212529',
-  'color-text-dimmed': '#868e96',
+  'color-text-dimmed': '#59636e',
   'color-text-inverse': '#ffffff',
   'color-bg': '#ffffff',
   'color-bg-subtle': '#f8f9fa',

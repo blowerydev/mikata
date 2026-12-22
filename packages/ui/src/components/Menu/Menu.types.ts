@@ -23,7 +23,8 @@ export interface MenuLabel {
 export type MenuItemDef = MenuItem | MenuDivider | MenuLabel;
 
 export interface MenuProps extends MikataBaseProps {
-  target: Node;
+  /** A factory lets hydration claim the button inside its target wrapper. */
+  target: Node | (() => Node);
   items: MenuItemDef[];
   size?: MikataSize;
   position?: 'bottom-start' | 'bottom-end' | 'bottom' | 'top-start' | 'top-end' | 'top';

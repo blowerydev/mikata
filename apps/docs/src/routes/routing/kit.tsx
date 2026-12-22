@@ -26,14 +26,17 @@ const loaderExample = await highlight(
   `// src/routes/users/[id].tsx
 import { useLoaderData, type LoadContext } from '@mikata/kit/loader';
 
-export async function load({ params }: LoadContext) {
-  const user = await db.users.find(params.id);
+export async function load({ params, signal }: LoadContext) {
+  const api = new URL('/users/' + encodeURIComponent(params.id), 'https://api.example.com');
+  const response = await fetch(api, { signal });
+  if (!response.ok) throw new Error('User unavailable');
+  const user = await response.json();
   return { user };
 }
 
 export default function UserPage() {
   const data = useLoaderData<typeof load>();
-  return <h1>{data().user.name}</h1>;
+  return <h1>{data()?.user.name}</h1>;
 }`,
   'tsx',
 );
@@ -56,17 +59,12 @@ export default defineConfig({
 const staticPaths = await highlight(
   `// src/routes/posts/[slug].tsx
 export async function getStaticPaths() {
-  const posts = await fs.readdir('content/posts');
-  return posts.map((file) => ({
-    params: { slug: file.replace(/\\.md$/, '') },
-  }));
+  return [{ slug: 'welcome' }, { slug: 'getting-started' }];
 }
 
-export async function load({ params }: LoadContext) {
-  return { post: await fs.readFile(\`content/posts/\${params.slug}.md\`, 'utf8') };
-}
-
-export default function Post() { /* ... */ }`,
+export default function Post() {
+  return <article>Project news</article>;
+}`,
   'tsx',
 );
 
@@ -98,7 +96,9 @@ export default function KitPage() {
         A route can export a <code>load()</code> function that runs on the
         server for the initial request and on the client for subsequent
         navigations. Its return value is made available via{' '}
-        <code>useLoaderData()</code>.
+        <code>useLoaderData()</code>. Use a browser-accessible API for this
+        pattern. Put database or filesystem access in a server-only
+        <Link to="/app/loaders"> loader companion</Link> behind a live Kit server.
       </p>
       <CodeBlock html={loaderExample} />
 

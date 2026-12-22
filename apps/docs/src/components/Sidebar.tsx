@@ -10,7 +10,7 @@ let lastSidebarScrollTop = 0;
 // Group flat nav entries by section + within-section order. Runs once
 // at module load - the entries array is build-time-stable, no need to
 // rebuild on every render.
-const grouped = sections.map((title) => ({
+export const grouped = sections.map((title) => ({
   title,
   pages: navEntries
     .filter((e) => e.section === title)
@@ -37,7 +37,7 @@ function writeSidebarScroll(value: number): void {
   }
 }
 
-export function Sidebar() {
+export function Sidebar(props: { onSelect?: (path: string) => void } = {}) {
   const router = useRouter();
   let aside: HTMLElement | null = null;
   let pendingScrollTop = 0;
@@ -45,7 +45,7 @@ export function Sidebar() {
   let revealedPath = '';
 
   const revealCurrentLink = (): void => {
-    if (!aside) return;
+    if (!aside?.isConnected || !aside.clientHeight) return;
     const current = aside.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
     if (!current) return;
 
@@ -56,7 +56,8 @@ export function Sidebar() {
     const below = currentRect.bottom > sidebarRect.bottom - margin;
 
     if (above || below) {
-      current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      aside.scrollTop += above ? currentRect.top - sidebarRect.top - margin
+        : currentRect.bottom - sidebarRect.bottom + margin;
       writeSidebarScroll(aside.scrollTop);
     }
   };
@@ -81,7 +82,7 @@ export function Sidebar() {
 
   const saveScroll = (): void => {
     if (restoringScroll) return;
-    if (aside) writeSidebarScroll(aside.scrollTop);
+    if (aside?.clientHeight) writeSidebarScroll(aside.scrollTop);
   };
 
   onMount(() => {
@@ -103,7 +104,7 @@ export function Sidebar() {
   });
 
   return (
-    <aside ref={setAside} class="docs-sidebar" onScroll={saveScroll}>
+    <aside aria-label="Documentation" ref={setAside} class="docs-sidebar" onScroll={saveScroll}>
       {each(
         () => grouped,
         (section) => (
@@ -116,8 +117,10 @@ export function Sidebar() {
                   <li>
                     <Link
                       to={page.path}
-                      onMouseDown={(event: MouseEvent) => {
-                        if (event.button === 0) event.preventDefault();
+                      onClick={(event: MouseEvent) => {
+                        if (!props.onSelect || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        props.onSelect(page.path);
                       }}
                     >
                       {page.title}

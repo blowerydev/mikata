@@ -16,13 +16,15 @@ const usage = await highlight(
 );
 
 const examples = await highlight(
-  `<Button variant="filled">Save</Button>
-<Button variant="outline">Preview</Button>
-<Button variant="subtle">Cancel</Button>
+  `<>
+  <Button variant="filled">Save</Button>
+  <Button variant="outline">Preview</Button>
+  <Button variant="subtle">Cancel</Button>
 
-<Button loading>Saving</Button>
-<Button disabled>Unavailable</Button>
-<Button fullWidth>Continue</Button>`,
+  <Button loading>Saving</Button>
+  <Button disabled>Unavailable</Button>
+  <Button fullWidth>Continue</Button>
+</>`,
   'tsx',
 );
 

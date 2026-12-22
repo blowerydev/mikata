@@ -5,7 +5,7 @@
  */
 export const darkTheme: Record<string, string> = {
   'color-text': '#c1c2c5',
-  'color-text-dimmed': '#909296',
+  'color-text-dimmed': '#adb5bd',
   'color-text-inverse': '#1a1b1e',
   'color-bg': '#1a1b1e',
   'color-bg-subtle': '#25262b',

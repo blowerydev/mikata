@@ -1,3 +1,4 @@
+import { TableExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
@@ -26,23 +27,25 @@ const tableExample = await highlight(
 const contentExample = await highlight(
   `import { Accordion, Avatar, Card, Timeline } from '@mikata/ui';
 
-<Card withBorder header="Customer" footer="Updated today">
-  <Avatar name="Ada Lovelace" color="blue" />
-</Card>
+<>
+  <Card withBorder header="Customer" footer="Updated today">
+    <Avatar name="Ada Lovelace" color="blue" />
+  </Card>
 
-<Accordion
-  variant="contained"
-  items={[
-    { value: 'notes', label: 'Notes', content: 'Follow up next week.' },
-  ]}
-/>
+  <Accordion
+    variant="contained"
+    items={[
+      { value: 'notes', label: 'Notes', content: 'Follow up next week.' },
+    ]}
+  />
 
-<Timeline
-  items={[
-    { title: 'Created', description: 'Project opened' },
-    { title: 'Reviewed', description: 'Ready for approval' },
-  ]}
-/>`,
+  <Timeline
+    items={[
+      { title: 'Created', description: 'Project opened' },
+      { title: 'Reviewed', description: 'Ready for approval' },
+    ]}
+  />
+</>`,
   'tsx',
 );
 
@@ -97,6 +100,7 @@ export default function DataDisplay() {
       </div>
 
       <h2>Tables</h2>
+      <TableExample />
       <p>
         Tables take column definitions and row data. Use <code>render</code> for
         custom cells and <code>align</code> for numeric or action columns.

@@ -1,3 +1,4 @@
+import { DialogExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
@@ -9,29 +10,33 @@ const modalExample = await highlight(
 
 const modal = createDisclosure(false);
 
-<Button onClick={modal.open}>Invite teammate</Button>
-{modal.opened() && (
-  <Modal title="Invite teammate" onClose={modal.close} centered>
-    <InviteForm />
-  </Modal>
-)}`,
+<>
+  <Button onClick={modal.open}>Invite teammate</Button>
+  {modal.opened() && (
+    <Modal title="Invite teammate" onClose={modal.close} centered>
+      <InviteForm />
+    </Modal>
+  )}
+</>`,
   'tsx',
 );
 
 const popoverExample = await highlight(
   `import { Button, Popover, Tooltip } from '@mikata/ui';
 
-<Tooltip label="Copy link" position="top">
-  <Button variant="subtle">Copy</Button>
-</Tooltip>
+<>
+  <Tooltip label="Copy link" position="top">
+    <Button variant="subtle">Copy</Button>
+  </Tooltip>
 
-<Popover
-  target={<Button variant="outline">Filters</Button>}
-  position="bottom"
-  withArrow
->
-  <FilterPanel />
-</Popover>`,
+  <Popover
+    target={<Button variant="outline">Filters</Button>}
+    position="bottom"
+    withArrow
+  >
+    <FilterPanel />
+  </Popover>
+</>`,
   'tsx',
 );
 
@@ -82,6 +87,8 @@ export default function Overlays() {
       </div>
 
       <h2>Dialog state</h2>
+      <p>Open the dialog, then choose Manage access. Tab stays inside the active panel. Press Escape once per layer to return to the original button.</p>
+      <DialogExample />
       <p>
         Keep open state outside the overlay. <code>Modal</code> and
         <code>Drawer</code> require <code>onClose</code> so escape, close

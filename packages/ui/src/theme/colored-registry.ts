@@ -12,6 +12,9 @@
  */
 
 export type ColorVarAlias =
+  | 'foreground'
+  | 'on-filled'
+  | 'on-filled-hover'
   | 'filled'
   | 'filled-hover'
   | 'light'

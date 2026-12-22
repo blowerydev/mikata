@@ -14,10 +14,14 @@ export async function load({ params, url, cookies }: LoadContext) {
   const theme = cookies.get('theme') ?? 'system';
   const user = await db.users.find(params.id);
 
-  return { user, tab, theme };
-}
+  if (!user) throw new Error('User unavailable');
+  return { user: { name: user.name }, tab, theme };
+}`,
+  'ts',
+);
 
-// src/routes/users/[id].tsx
+const pageExample = await highlight(
+  `// src/routes/users/[id].tsx
 import { useLoaderData } from '@mikata/kit/loader';
 import type { load } from './[id].loader';
 
@@ -37,7 +41,7 @@ const errorExample = await highlight(
     throw Object.assign(new Error('User not found'), { expose: true });
   }
 
-  return { user };
+  return { user: { name: user.name } };
 }`,
   'tsx',
 );
@@ -86,6 +90,8 @@ export default function Loaders() {
         should return JSON-serializable data for the client.
       </p>
       <CodeBlock html={loaderExample} />
+      <p>Import the loader type in the page to infer the result without bundling database code.</p>
+      <CodeBlock html={pageExample} />
 
       <table>
         <thead>
@@ -130,9 +136,10 @@ export default function Loaders() {
 
       <h2>Errors</h2>
       <p>
-        If a loader throws, Kit records the failure for that route. The server
+        During initial rendering, Kit records the failure for that route. The server
         responds with a <code>500</code> status for the rendered request, and
         the client rethrows the rehydrated error when the route reads its data.
+        During navigation, failed requests show the router’s retry view.
       </p>
       <p>
         Error messages are embedded in the page, so production builds replace

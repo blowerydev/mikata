@@ -25,6 +25,13 @@ describe('JSX transform', () => {
     expect(output).toContain('.cloneNode(true)');
   });
 
+  it('walks parsed text nodes when literals precede component markers', () => {
+    const output = transform(`const el = <p>Read{' '}{2} guides{' '}<Link />{''}<Link /></p>;`);
+    expect(output).toContain('Read 2 guides <!><!>');
+    expect(output).toContain('.firstChild.nextSibling.nextSibling');
+    expect(output).not.toContain('.nextSibling.nextSibling.nextSibling');
+  });
+
   it('delegates bubbling event handlers via _delegate', () => {
     const output = transform(`const el = <button onClick={handler}>Click</button>;`);
     // Bubbling events compile to _delegate so the runtime can share a single

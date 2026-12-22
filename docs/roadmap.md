@@ -61,14 +61,42 @@ Phase 1 is committed as `a2693ab`. All five Phase 2 items are complete.
 
 ## Phase 3 — UI and developer experience
 
-- [ ] Coordinate dialog and drawer stacking, Escape, focus restoration, scroll locks, background accessibility and outside clicks. Verify nested dialogs with a keyboard.
-- [ ] Improve default button and muted text contrast in both themes. Target 4.5:1 for ordinary text and separate foreground and background tokens.
-- [ ] Extend the Button playground pattern to dialogs, select, tables, dates, forms, menus and notifications. Include keyboard, validation and loading cases.
-- [ ] Restore sticky desktop navigation, handle trailing slashes in current links and use a collapsible mobile drawer. Test deep links, focus and narrow screens.
-- [ ] Add searchable docs with keyboard access, an API index, page outlines, previous and next links, version navigation and copyable setup commands.
-- [ ] Generate highlighted markup at build time. Confirm code pages load without Shiki, grammar and WASM requests in the browser.
-- [ ] Compile and exercise documentation examples. Fix the string `LoadContext.url` example and clarify where database access may run.
-- [ ] Evaluate virtualized lists and tables, a DevTools dependency graph and the VS Code extension against real application needs.
+- [x] **P3.1** Coordinate dialog and drawer stacking, Escape, focus restoration, scroll locks, background accessibility and outside clicks. Verify nested dialogs with a keyboard.
+- [x] **P3.2** Improve default button and muted text contrast in both themes. Target 4.5:1 for ordinary text and separate foreground and background tokens.
+- [x] **P3.3** Extend the Button playground pattern to dialogs, select, tables, dates, forms, menus and notifications. Include keyboard, validation and loading cases.
+- [x] **P3.4** Restore sticky desktop navigation, handle trailing slashes in current links and use a collapsible mobile drawer. Test deep links, focus and narrow screens.
+- [x] **P3.5** Add searchable docs with keyboard access, an API index, page outlines, previous and next links, version navigation and copyable setup commands.
+- [x] **P3.6** Generate highlighted markup at build time. Confirm code pages load without Shiki, grammar and WASM requests in the browser.
+- [x] **P3.7** Compile and exercise documentation examples. Fix the string `LoadContext.url` example and clarify where database access may run.
+- [x] **P3.8** Evaluate virtualized lists and tables, a DevTools dependency graph and the VS Code extension against real application needs.
+
+### Phase 3 implementation and checks
+
+Baseline `1b83cf1`. This developer reference should help application authors find an API, try it with a keyboard and copy a working example. Keep Mikata’s typography, tokens and compact navigation. Give the article priority, keep desktop navigation in reach and move secondary controls into accessible panels on small screens. Preserve prerendering, deep links and both themes.
+
+- **P3.1** [Dialog tests](../packages/ui/__tests__/dialog-stack.test.ts) cover stacked Modal and Drawer keyboard cycling, Escape, backdrop clicks, inert content added while open, out-of-order cleanup, focus return and scroll-lock release. The two focused suites passed 119 tests.
+
+- **P3.2** [Contrast checks](../packages/ui/__tests__/contrast.test.ts) passed for all built-in filled button palettes at rest and hover plus muted text on plain and subtle surfaces in both themes. Separate foreground, on-filled and on-filled-hover aliases allow independent customization. Recheck contrast when overriding palette colors. All 534 UI tests passed.
+
+- **P3.3** The seven [playground examples](../apps/docs/src/components/Examples.tsx) cover a nested drawer, native select, calendar and typed dates, form validation, menu keys, notification loading and empty tables. [Round-trip tests](../apps/docs/src/components/Examples.test.tsx) exercise reparsed HTML. The demos exposed missing calendar handlers, a menu trigger created outside the hydration cursor, empty text slots and stale text on the first reactive update. Each has a fix and regression coverage.
+
+- **P3.4** Chrome verified a direct `/app/loaders/#errors` visit with a trailing slash, the correct active link, the sticky header at 0 px, sidebar at 49 px and target heading below both. Checked 320, 375 and 768 px viewports. Escape returns focus to the menu trigger. Selecting a drawer link closes it and moves focus to the main article.
+
+- **P3.5** [Navigation](../apps/docs/src/components/DocsNavigation.tsx) uses searchable page titles, headings and documented APIs. Verified Ctrl+K, arrow keys and Enter to `@mikata/store#core-apis`, adjacent page navigation, [API filtering](../apps/docs/src/routes/api.tsx), the version menu and copying the scaffold command. The checkout has one docs version and no release tags. The menu links to current docs, release history and main source. Add archived docs links as they become available.
+
+- **P3.6** [The docs plugin](../apps/docs/docs-plugin.ts) renders literal snippets and package examples with Shiki in Vite. Chrome requested eight local assets across Installation and Loaders, rendered 162 highlighted spans on Loaders and requested no Shiki, grammar or WASM assets.
+
+- **P3.7** [Snippet checks](../apps/docs/src/examples.test.ts) transform 112 JS, TS and JSX examples through the compiler or esbuild. Eleven examples needed syntax fixes. The docs project also typechecks. Browser runs exercised the live demos and setup copy buttons. Snippets that depend on application services are compile checks only. The loader guide now has separate copyable files for browser and server code, parses the URL string with `new URL` and returns a public field. The Kit overview no longer imports filesystem or database code into universal loaders.
+
+- **P3.8** In a local Chrome comparison using the built UI package and 10,000 team records, [VirtualList](../packages/ui/src/components/VirtualList/VirtualList.tsx) kept 13–17 rows mounted across four scroll positions (300 px viewport, 30 px rows, overscan 3). Table mounted 10,000. Use VirtualList for large feeds and native tables for the small docs tables. Prototype a virtual table when a real grid needs it, with keyboard focus, row counts and screen reader behavior as acceptance criteria. A development build traced an API filter through a computed and a render effect using [DevTools](../packages/runtime/src/devtools/api.ts). Start with the existing `why()` and `subscribers()` traces and add a visual graph if tracing changes across many components becomes difficult. No VS Code extension source or manifest was found in this checkout. Keep TypeScript and ESLint as the editor path until an application demonstrates a gap such as route-to-loader navigation. An external extension was not evaluated.
+
+### Phase 3 verification
+
+A direct visit to the FAQ exposed a compiler bug. The browser combines adjacent text literals into one text node, so the generated code walked past the links. The compiler now counts the same text nodes as the HTML parser. A [regression test](../packages/compiler/__tests__/transform.test.ts) covers spaces, numbers and empty strings before multiple components. The search results also exposed a cycle in the ESLint rule for `each`. The rule now visits syntax children without following parent references.
+
+- The recursive build, workspace and docs typechecks, and `git diff --check` passed. Lint recorded zero errors and 70 warnings, matching the original warning count. The full suite passed 1,909 framework and 14 docs tests.
+- Chrome loaded all 61 sidebar destinations directly with trailing slashes and through client navigation. Active links and outline targets matched. At 360 px the checked article and playground containers had no horizontal overflow. No Shiki, grammar or WASM requests were observed. The FAQ link to Reactivity worked after hydration.
+- Keyboard checks covered nested dialogs, focus return, search, the mobile drawer and menus. The playgrounds were exercised in both themes. These local checks cover Chrome only.
 
 ## Phase 4 — Release preparation
 

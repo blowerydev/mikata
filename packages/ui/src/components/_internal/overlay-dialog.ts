@@ -1,9 +1,8 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { createRef, isSSR, onCleanup } from '@mikata/runtime';
+import { isSSR } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
-import { onFocusTrap } from '../../utils/on-focus-trap';
-import { onScrollLock } from '../../utils/on-scroll-lock';
+import { pushDialog } from './dialog-stack';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { uniqueId } from '../../utils/unique-id';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
@@ -58,7 +57,6 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
   const closeOnEscape = props.closeOnEscape ?? true;
   const onClose = props.onClose;
 
-  const contentRef = createRef<HTMLElement>();
   const id = uniqueId(block.replace(/^mkt-/, ''));
   const labels = useUILabels();
 
@@ -71,7 +69,9 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
     overlay.className = mergeClasses(`${block}__overlay`, props.classNames?.overlay);
   });
   if (closeOnClickOutside) {
-    overlay.addEventListener('click', onClose);
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay && isTop()) onClose();
+    });
   }
 
   const content = document.createElement('div');
@@ -82,9 +82,7 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
   content.setAttribute('aria-modal', 'true');
   if (title) content.setAttribute('aria-labelledby', `${id}-title`);
   options.setupContent(content);
-  // Clicks inside the panel must not reach the overlay's close handler.
-  if (options.contentInOverlay) content.addEventListener('click', (e) => e.stopPropagation());
-  contentRef(content);
+
 
   if (title || withCloseButton) {
     const header = document.createElement('div');
@@ -115,7 +113,7 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
       closeBtn.type = 'button';
       closeBtn.setAttribute('aria-label', labels.close);
       closeBtn.appendChild(createIcon(Close, { strokeWidth: 1.5 }));
-      closeBtn.addEventListener('click', onClose);
+      closeBtn.addEventListener('click', () => { if (isTop()) onClose(); });
       header.appendChild(closeBtn);
     }
 
@@ -139,21 +137,7 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
   else root.appendChild(content);
   document.body.appendChild(root);
 
-  onFocusTrap(contentRef);
-  onScrollLock();
-
-  if (closeOnEscape) {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    onCleanup(() => document.removeEventListener('keydown', handler));
-  }
-
-  onCleanup(() => {
-    root.remove();
-  });
-
+  const isTop = pushDialog(root, content, closeOnEscape ? onClose : undefined);
   assignRef(props.ref, content);
 
   return document.createComment(block);

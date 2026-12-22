@@ -1,3 +1,4 @@
+import { NotificationExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
@@ -7,24 +8,28 @@ export const nav = { title: 'Feedback', section: 'UI', order: 7 };
 const statusExample = await highlight(
   `import { Alert, Badge, Progress } from '@mikata/ui';
 
-<Alert title="Build failed" color="red" variant="light">
-  Fix the TypeScript errors and try again.
-</Alert>
+<>
+  <Alert title="Build failed" color="red" variant="light">
+    Fix the TypeScript errors and try again.
+  </Alert>
 
-<Badge color="green" variant="light">Healthy</Badge>
-<Progress value={72} label="72%" striped />`,
+  <Badge color="green" variant="light">Healthy</Badge>
+  <Progress value={72} label="72%" striped />
+</>`,
   'tsx',
 );
 
 const notificationExample = await highlight(
   `import { Notification, Loader, Skeleton } from '@mikata/ui';
 
-<Notification title="Saved" color="green" withBorder>
-  Project settings were updated.
-</Notification>
+<>
+  <Notification title="Saved" color="green" withBorder>
+    Project settings were updated.
+  </Notification>
 
-<Loader size="sm" />
-<Skeleton height={16} width="60%" />`,
+  <Loader size="sm" />
+  <Skeleton height={16} width="60%" />
+</>`,
   'tsx',
 );
 
@@ -79,6 +84,7 @@ export default function Feedback() {
       <CodeBlock html={statusExample} />
 
       <h2>Loading and notification examples</h2>
+      <NotificationExample />
       <CodeBlock html={notificationExample} />
 
       <h2>Choosing feedback</h2>

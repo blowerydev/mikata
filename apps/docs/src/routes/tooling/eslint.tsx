@@ -31,7 +31,7 @@ export default tseslint.config(
 );
 
 const kitRules = await highlight(
-  `{
+  `const routeRules = {
   files: ['src/routes/**/*.{ts,tsx}'],
   rules: {
     'mikata/no-discarded-redirect': 'error',

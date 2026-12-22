@@ -97,17 +97,23 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       plan.deferredOps.push({ kind: 'runtime-attr', name: propName, expr: value });
     }
 
+    // The HTML parser merges adjacent literals into one Text node and drops
+    // empty strings. Keep the walker indices aligned with that parsed DOM.
+    function appendText(text: string): void {
+      if (!text) return;
+      const previous = plan.children[plan.children.length - 1];
+      if (previous?.kind === 'text') previous.text += text;
+      else plan.children.push({ kind: 'text', text });
+    }
+
     for (const child of node.children) {
       if (t.isJSXText(child)) {
-        const cleaned = cleanJSXText(child.value);
-        if (cleaned) plan.children.push({ kind: 'text', text: cleaned });
+        appendText(cleanJSXText(child.value));
       } else if (t.isJSXExpressionContainer(child)) {
         if (t.isJSXEmptyExpression(child.expression)) continue;
         const expr = child.expression;
-        if (t.isStringLiteral(expr)) {
-          plan.children.push({ kind: 'text', text: expr.value });
-        } else if (t.isNumericLiteral(expr)) {
-          plan.children.push({ kind: 'text', text: String(expr.value) });
+        if (t.isStringLiteral(expr) || t.isNumericLiteral(expr)) {
+          appendText(String(expr.value));
         } else {
           plan.children.push({
             kind: 'dynamic',
@@ -436,7 +442,16 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       stmts.push(t.variableDeclaration('const', [
         t.variableDeclarator(
           textId,
-          t.memberExpression(elementId, t.identifier('firstChild')),
+          // An empty string serializes as no child at all. Recreate the
+          // template's text slot only when adopting such server HTML.
+          t.logicalExpression('??',
+            t.memberExpression(elementId, t.identifier('firstChild')),
+            t.callExpression(t.memberExpression(elementId, t.identifier('appendChild')), [
+              t.callExpression(t.memberExpression(t.identifier('document'), t.identifier('createTextNode')), [
+                t.stringLiteral(''),
+              ]),
+            ]),
+          ),
         ),
       ]));
       // `value ?? ''` coerces null/undefined to empty string; anything else

@@ -1,0 +1,95 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import ts from 'typescript';
+import { codeToHtml } from 'shiki';
+import type { Plugin } from 'vite';
+import { PACKAGE_DOCS } from './package-docs';
+
+export function parsePage(source: string, file: string) {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const headings: { title: string; id: string; offset: number }[] = [];
+  const examples: { code: string; lang: string; start: number; end: number }[] = [];
+  function visit(node: ts.Node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText() === 'h2') {
+      const title = node.children.map(child => child.getText()).join('').replaceAll('&amp;', '&');
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      let id = slug;
+      for (let i = 2; headings.some(item => item.id === id); i++) id = slug + '-' + i;
+      headings.push({ title, id, offset: node.openingElement.tagName.end });
+    }
+    if (ts.isAwaitExpression(node) && ts.isCallExpression(node.expression)
+      && node.expression.expression.getText() === 'highlight') {
+      const [code, lang] = node.expression.arguments;
+      if (!code || !ts.isStringLiteralLike(code) || (lang && !ts.isStringLiteralLike(lang))) {
+        throw new Error(`Use literal code and language in ${file}`);
+      }
+      examples.push({ code: code.text, lang: lang?.text ?? 'tsx', start: node.getStart(), end: node.end });
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return { headings, examples };
+}
+
+function highlight(code: string, lang = 'tsx') {
+  return codeToHtml(code.trim(), {
+    lang, themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false,
+  });
+}
+
+export function docsPlugin(): Plugin {
+  let root: string;
+  const indexId = 'virtual:docs-index';
+  const packagesId = 'virtual:package-guides';
+  return {
+    name: 'mikata-docs',
+    enforce: 'pre',
+    configResolved(config) { root = join(config.root, 'src/routes'); },
+    resolveId(id) {
+      if (id === indexId || id === packagesId) return '\0' + id;
+    },
+    async load(id) {
+      if (id === '\0' + packagesId) {
+        const guides = await Promise.all(PACKAGE_DOCS.map(async pkg => ({
+          ...pkg,
+          example: await highlight(pkg.example, pkg.exampleLang),
+          install: await highlight(pkg.install, 'shell'),
+        })));
+        return 'export const guides = ' + JSON.stringify(guides);
+      }
+      if (id !== '\0' + indexId) return;
+      const outlines: Record<string, { title: string; id: string }[]> = {};
+      for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+        if (!name.endsWith('.tsx')) continue;
+        const file = join(root, name);
+        this.addWatchFile(file);
+        const { headings } = parsePage(readFileSync(file, 'utf8'), file);
+        const path = '/' + name.replaceAll('\\', '/').replace(/(?:index)?\.tsx$/, '');
+        outlines[path] = headings.map(({ title, id }) => ({ title, id }));
+      }
+      const apis = PACKAGE_DOCS.flatMap(pkg => pkg.apis.map(row => ({
+        ...row, package: pkg.title, path: '/packages/' + pkg.slug + '#core-apis',
+      }))).sort((a, b) => a.name.localeCompare(b.name));
+      const pkgFile = join(root, '../../../../packages/mikata/package.json');
+      this.addWatchFile(pkgFile);
+      const { version } = JSON.parse(readFileSync(pkgFile, 'utf8'));
+      return `export const outlines = ${JSON.stringify(outlines)};
+        export const apis = ${JSON.stringify(apis)};
+        export const version = ${JSON.stringify(version)};`;
+    },
+    async transform(source, id) {
+      if (!id.endsWith('.tsx') || relative(root, id).startsWith('..')) return;
+      const { headings, examples } = parsePage(source, id);
+      const edits = await Promise.all(examples.map(async ({ start, end, code, lang }) => ({
+        start, end, text: JSON.stringify(await highlight(code, lang)),
+      })));
+      for (const { id, offset } of headings) {
+        edits.push({ start: offset, end: offset, text: ` id="${id}"` });
+      }
+      for (const { start, end, text } of edits.sort((a, b) => b.start - a.start)) {
+        source = source.slice(0, start) + text + source.slice(end);
+      }
+      return { code: source, map: null };
+    },
+  };
+}

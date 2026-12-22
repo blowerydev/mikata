@@ -31,16 +31,17 @@
 /* Variants */
 .mkt-button[data-variant="filled"] {
   background-color: var(--_btn-color);
-  color: #fff;
+  color: var(--_btn-on-fill);
 }
 .mkt-button[data-variant="filled"]:hover:not(:disabled) {
   background-color: var(--_btn-color-hover);
+  color: var(--_btn-on-hover);
 }
 
 .mkt-button[data-variant="outline"] {
   background: transparent;
   border-color: var(--_btn-color);
-  color: var(--_btn-color);
+  color: var(--_btn-fg);
 }
 .mkt-button[data-variant="outline"]:hover:not(:disabled) {
   background-color: var(--_btn-color-light);
@@ -48,7 +49,7 @@
 
 .mkt-button[data-variant="light"] {
   background-color: var(--_btn-color-light);
-  color: var(--_btn-color);
+  color: var(--_btn-fg);
 }
 .mkt-button[data-variant="light"]:hover:not(:disabled) {
   background-color: var(--_btn-color-light-hover);
@@ -56,7 +57,7 @@
 
 .mkt-button[data-variant="subtle"] {
   background: transparent;
-  color: var(--_btn-color);
+  color: var(--_btn-fg);
 }
 .mkt-button[data-variant="subtle"]:hover:not(:disabled) {
   background-color: var(--_btn-color-light);
@@ -64,22 +65,22 @@
 
 .mkt-button[data-variant="transparent"] {
   background: transparent;
-  color: var(--_btn-color);
+  color: var(--_btn-fg);
   border: none;
 }
 
 /* Color data attribute maps to private CSS variables (via semantic aliases) */
-.mkt-button[data-color="primary"] { --_btn-color: var(--mkt-color-primary-filled); --_btn-color-hover: var(--mkt-color-primary-filled-hover); --_btn-color-light: var(--mkt-color-primary-light); --_btn-color-light-hover: var(--mkt-color-primary-light-hover); }
-.mkt-button[data-color="gray"] { --_btn-color: var(--mkt-color-gray-filled); --_btn-color-hover: var(--mkt-color-gray-filled-hover); --_btn-color-light: var(--mkt-color-gray-light); --_btn-color-light-hover: var(--mkt-color-gray-light-hover); }
-.mkt-button[data-color="red"] { --_btn-color: var(--mkt-color-red-filled); --_btn-color-hover: var(--mkt-color-red-filled-hover); --_btn-color-light: var(--mkt-color-red-light); --_btn-color-light-hover: var(--mkt-color-red-light-hover); }
-.mkt-button[data-color="green"] { --_btn-color: var(--mkt-color-green-filled); --_btn-color-hover: var(--mkt-color-green-filled-hover); --_btn-color-light: var(--mkt-color-green-light); --_btn-color-light-hover: var(--mkt-color-green-light-hover); }
-.mkt-button[data-color="yellow"] { --_btn-color: var(--mkt-color-yellow-filled); --_btn-color-hover: var(--mkt-color-yellow-filled-hover); --_btn-color-light: var(--mkt-color-yellow-light); --_btn-color-light-hover: var(--mkt-color-yellow-light-hover); }
-.mkt-button[data-color="blue"] { --_btn-color: var(--mkt-color-blue-filled); --_btn-color-hover: var(--mkt-color-blue-filled-hover); --_btn-color-light: var(--mkt-color-blue-light); --_btn-color-light-hover: var(--mkt-color-blue-light-hover); }
-.mkt-button[data-color="cyan"] { --_btn-color: var(--mkt-color-cyan-filled); --_btn-color-hover: var(--mkt-color-cyan-filled-hover); --_btn-color-light: var(--mkt-color-cyan-light); --_btn-color-light-hover: var(--mkt-color-cyan-light-hover); }
-.mkt-button[data-color="teal"] { --_btn-color: var(--mkt-color-teal-filled); --_btn-color-hover: var(--mkt-color-teal-filled-hover); --_btn-color-light: var(--mkt-color-teal-light); --_btn-color-light-hover: var(--mkt-color-teal-light-hover); }
-.mkt-button[data-color="violet"] { --_btn-color: var(--mkt-color-violet-filled); --_btn-color-hover: var(--mkt-color-violet-filled-hover); --_btn-color-light: var(--mkt-color-violet-light); --_btn-color-light-hover: var(--mkt-color-violet-light-hover); }
-.mkt-button[data-color="pink"] { --_btn-color: var(--mkt-color-pink-filled); --_btn-color-hover: var(--mkt-color-pink-filled-hover); --_btn-color-light: var(--mkt-color-pink-light); --_btn-color-light-hover: var(--mkt-color-pink-light-hover); }
-.mkt-button[data-color="orange"] { --_btn-color: var(--mkt-color-orange-filled); --_btn-color-hover: var(--mkt-color-orange-filled-hover); --_btn-color-light: var(--mkt-color-orange-light); --_btn-color-light-hover: var(--mkt-color-orange-light-hover); }
+.mkt-button[data-color="primary"] { --_btn-color: var(--mkt-color-primary-filled); --_btn-fg: var(--mkt-color-primary-foreground); --_btn-on-fill: var(--mkt-color-primary-on-filled); --_btn-on-hover: var(--mkt-color-primary-on-filled-hover); --_btn-color-hover: var(--mkt-color-primary-filled-hover); --_btn-color-light: var(--mkt-color-primary-light); --_btn-color-light-hover: var(--mkt-color-primary-light-hover); }
+.mkt-button[data-color="gray"] { --_btn-color: var(--mkt-color-gray-filled); --_btn-fg: var(--mkt-color-gray-foreground); --_btn-on-fill: var(--mkt-color-gray-on-filled); --_btn-on-hover: var(--mkt-color-gray-on-filled-hover); --_btn-color-hover: var(--mkt-color-gray-filled-hover); --_btn-color-light: var(--mkt-color-gray-light); --_btn-color-light-hover: var(--mkt-color-gray-light-hover); }
+.mkt-button[data-color="red"] { --_btn-color: var(--mkt-color-red-filled); --_btn-fg: var(--mkt-color-red-foreground); --_btn-on-fill: var(--mkt-color-red-on-filled); --_btn-on-hover: var(--mkt-color-red-on-filled-hover); --_btn-color-hover: var(--mkt-color-red-filled-hover); --_btn-color-light: var(--mkt-color-red-light); --_btn-color-light-hover: var(--mkt-color-red-light-hover); }
+.mkt-button[data-color="green"] { --_btn-color: var(--mkt-color-green-filled); --_btn-fg: var(--mkt-color-green-foreground); --_btn-on-fill: var(--mkt-color-green-on-filled); --_btn-on-hover: var(--mkt-color-green-on-filled-hover); --_btn-color-hover: var(--mkt-color-green-filled-hover); --_btn-color-light: var(--mkt-color-green-light); --_btn-color-light-hover: var(--mkt-color-green-light-hover); }
+.mkt-button[data-color="yellow"] { --_btn-color: var(--mkt-color-yellow-filled); --_btn-fg: var(--mkt-color-yellow-foreground); --_btn-on-fill: var(--mkt-color-yellow-on-filled); --_btn-on-hover: var(--mkt-color-yellow-on-filled-hover); --_btn-color-hover: var(--mkt-color-yellow-filled-hover); --_btn-color-light: var(--mkt-color-yellow-light); --_btn-color-light-hover: var(--mkt-color-yellow-light-hover); }
+.mkt-button[data-color="blue"] { --_btn-color: var(--mkt-color-blue-filled); --_btn-fg: var(--mkt-color-blue-foreground); --_btn-on-fill: var(--mkt-color-blue-on-filled); --_btn-on-hover: var(--mkt-color-blue-on-filled-hover); --_btn-color-hover: var(--mkt-color-blue-filled-hover); --_btn-color-light: var(--mkt-color-blue-light); --_btn-color-light-hover: var(--mkt-color-blue-light-hover); }
+.mkt-button[data-color="cyan"] { --_btn-color: var(--mkt-color-cyan-filled); --_btn-fg: var(--mkt-color-cyan-foreground); --_btn-on-fill: var(--mkt-color-cyan-on-filled); --_btn-on-hover: var(--mkt-color-cyan-on-filled-hover); --_btn-color-hover: var(--mkt-color-cyan-filled-hover); --_btn-color-light: var(--mkt-color-cyan-light); --_btn-color-light-hover: var(--mkt-color-cyan-light-hover); }
+.mkt-button[data-color="teal"] { --_btn-color: var(--mkt-color-teal-filled); --_btn-fg: var(--mkt-color-teal-foreground); --_btn-on-fill: var(--mkt-color-teal-on-filled); --_btn-on-hover: var(--mkt-color-teal-on-filled-hover); --_btn-color-hover: var(--mkt-color-teal-filled-hover); --_btn-color-light: var(--mkt-color-teal-light); --_btn-color-light-hover: var(--mkt-color-teal-light-hover); }
+.mkt-button[data-color="violet"] { --_btn-color: var(--mkt-color-violet-filled); --_btn-fg: var(--mkt-color-violet-foreground); --_btn-on-fill: var(--mkt-color-violet-on-filled); --_btn-on-hover: var(--mkt-color-violet-on-filled-hover); --_btn-color-hover: var(--mkt-color-violet-filled-hover); --_btn-color-light: var(--mkt-color-violet-light); --_btn-color-light-hover: var(--mkt-color-violet-light-hover); }
+.mkt-button[data-color="pink"] { --_btn-color: var(--mkt-color-pink-filled); --_btn-fg: var(--mkt-color-pink-foreground); --_btn-on-fill: var(--mkt-color-pink-on-filled); --_btn-on-hover: var(--mkt-color-pink-on-filled-hover); --_btn-color-hover: var(--mkt-color-pink-filled-hover); --_btn-color-light: var(--mkt-color-pink-light); --_btn-color-light-hover: var(--mkt-color-pink-light-hover); }
+.mkt-button[data-color="orange"] { --_btn-color: var(--mkt-color-orange-filled); --_btn-fg: var(--mkt-color-orange-foreground); --_btn-on-fill: var(--mkt-color-orange-on-filled); --_btn-on-hover: var(--mkt-color-orange-on-filled-hover); --_btn-color-hover: var(--mkt-color-orange-filled-hover); --_btn-color-light: var(--mkt-color-orange-light); --_btn-color-light-hover: var(--mkt-color-orange-light-hover); }
 
 /* States */
 .mkt-button:disabled,

@@ -143,9 +143,9 @@ export const preferSelectorInEach: Rule.RuleModule = {
       if (node.type === 'Identifier') return names.has(node.name);
       if (isFunctionNode(node)) return false;
 
-      for (const key of Object.keys(node) as Array<keyof Node>) {
-        if (key === 'type' || key === 'loc' || key === 'range') continue;
-        const value = node[key] as unknown;
+      // ESLint attaches a cyclic parent reference. Visit only parser-defined children.
+      for (const key of context.sourceCode.visitorKeys[node.type] ?? []) {
+        const value = node[key as keyof Node] as unknown;
         if (!value) continue;
         if (Array.isArray(value)) {
           for (const child of value) {

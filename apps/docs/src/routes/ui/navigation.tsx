@@ -1,3 +1,4 @@
+import { MenuExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
@@ -20,16 +21,18 @@ const tabsExample = await highlight(
 const menuExample = await highlight(
   `import { Button, Menu, Pagination } from '@mikata/ui';
 
-<Menu
-  target={<Button variant="outline">Actions</Button>}
-  items={[
-    { type: 'label', label: 'Project' },
-    { label: 'Rename', onClick: rename },
-    { label: 'Archive', color: 'red', onClick: archive },
-  ]}
-/>
+<>
+  <Menu
+    target={() => <Button variant="outline">Actions</Button>}
+    items={[
+      { type: 'label', label: 'Project' },
+      { label: 'Rename', onClick: rename },
+      { label: 'Archive', color: 'red', onClick: archive },
+    ]}
+  />
 
-<Pagination total={12} defaultValue={1} onChange={setPage} />`,
+  <Pagination total={12} defaultValue={1} onChange={setPage} />
+</>`,
   'tsx',
 );
 
@@ -85,8 +88,11 @@ export default function Navigation() {
       <CodeBlock html={tabsExample} />
 
       <h2>Menus and pages</h2>
+      <p>Focus Actions and press ↓ to open. Move between items with the arrow keys, press Enter to choose or Escape to return.</p>
+      <MenuExample />
       <p>
-        Menus use a target node and item definitions. Pagination exposes
+        Use a target factory so the menu can hydrate the visible button inside
+        its wrapper. Pagination exposes
         controlled and default page modes for table and list views.
       </p>
       <CodeBlock html={menuExample} />

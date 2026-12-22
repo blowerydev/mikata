@@ -1,3 +1,4 @@
+import { SelectExample, DateExample, FormExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
@@ -12,35 +13,39 @@ const [name, setName] = signal('');
 const [agree, setAgree] = signal(false);
 const [role, setRole] = signal('reader');
 
-<TextInput label="Name" {...model(name, setName)} />
-<Checkbox label="I agree" {...model(agree, setAgree, 'checkbox')} />
-<Select
-  label="Role"
-  data={[
-    { value: 'reader', label: 'Reader' },
-    { value: 'editor', label: 'Editor' },
-  ]}
-  value={role()}
-  onChange={(event) => setRole(event.currentTarget.value)}
-/>`,
+<>
+  <TextInput label="Name" {...model(name, setName)} />
+  <Checkbox label="I agree" {...model(agree, setAgree, 'checkbox')} />
+  <Select
+    label="Role"
+    data={[
+      { value: 'reader', label: 'Reader' },
+      { value: 'editor', label: 'Editor' },
+    ]}
+    value={role()}
+    onChange={(event) => setRole(event.currentTarget.value)}
+  />
+</>`,
   'tsx',
 );
 
 const validationExample = await highlight(
-  `<TextInput
-  label="Email"
-  type="email"
-  required
-  error={() => emailError()}
-  aria-invalid={!!emailError()}
-/>
+  `<>
+  <TextInput
+    label="Email"
+    type="email"
+    required
+    error={() => emailError()}
+    aria-invalid={!!emailError()}
+  />
 
-<NumberInput
-  label="Seats"
-  min={1}
-  max={50}
-  onValueChange={setSeats}
-/>`,
+  <NumberInput
+    label="Seats"
+    min={1}
+    max={50}
+    onValueChange={setSeats}
+  />
+</>`,
   'tsx',
 );
 
@@ -110,6 +115,10 @@ export default function Inputs() {
       </div>
 
       <h2>Model binding</h2>
+      <SelectExample />
+      <h2>Date input</h2>
+      <p>Enter a date such as <code>2027-04-17</code> and press Enter, or choose a day from the calendar.</p>
+      <DateExample />
       <p>
         Text and checkbox-style controls match Mikata's native
         <code>model()</code> helper shape. Selection controls expose native
@@ -118,6 +127,8 @@ export default function Inputs() {
       <CodeBlock html={modelExample} />
 
       <h2>Validation</h2>
+      <p>Try a two-letter name, correct it and submit again. Toggle loading to see the form while validation is pending.</p>
+      <FormExample />
       <p>
         Inputs that use the shared wrapper accept <code>label</code>,
         <code>description</code>, <code>error</code>, <code>required</code>, and

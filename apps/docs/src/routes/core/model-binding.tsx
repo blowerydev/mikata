@@ -24,15 +24,17 @@ function ProfileForm() {
 );
 
 const controlled = await highlight(
-  `<input
-  value={name()}
-  onInput={(event) => setName(event.currentTarget.value)}
-/>
+  `<>
+  <input
+    value={name()}
+    onInput={(event) => setName(event.currentTarget.value)}
+  />
 
-<select {...model(plan, setPlan, 'select')}>
-  <option value="free">Free</option>
-  <option value="team">Team</option>
-</select>`,
+  <select {...model(plan, setPlan, 'select')}>
+    <option value="free">Free</option>
+    <option value="team">Team</option>
+  </select>
+</>`,
   'tsx',
 );
 

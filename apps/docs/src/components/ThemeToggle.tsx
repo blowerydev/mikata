@@ -1,6 +1,5 @@
 import { createIcon, Sun, Moon, Monitor } from '@mikata/icons';
 import { SegmentedControl } from '@mikata/ui';
-import type { SegmentedControlProps } from '@mikata/ui';
 import { colorSchemeSignal, setColorScheme, type ColorScheme } from '../theme-state';
 
 // `<ThemeProvider>` is deliberately not used here: it scopes tokens to a
@@ -14,7 +13,7 @@ const OPTIONS: Array<{ value: ColorScheme; label: string; icon: typeof Sun }> = 
 
 export function ThemeToggle() {
   const scheme = colorSchemeSignal();
-  const props: SegmentedControlProps = {
+  const props: Parameters<typeof SegmentedControl>[0] = {
     class: 'theme-toggle',
     'aria-label': 'Color theme',
     size: 'xs',

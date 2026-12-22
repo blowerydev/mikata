@@ -298,6 +298,14 @@ export function _insert(
         const newNodes = resolveNodes(value);
 
         if (hydrate) {
+          // Primitive results allocate a detached Text. Retain the actual
+          // server text so the next update replaces it instead of appending.
+          const existing = marker ?? parent.firstChild;
+          if (!slot && existing?.nodeType === 3 && newNodes.length === 1 &&
+              newNodes[0].nodeType === 3 && !newNodes[0].parentNode &&
+              existing.nodeValue === newNodes[0].nodeValue) {
+            newNodes[0] = existing;
+          }
           currentNodes = newNodes;
           if (slot) {
             // effectiveMarker isn't needed for reactive updates when

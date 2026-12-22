@@ -9,8 +9,8 @@ const serverEntry = await highlight(
 import { renderRoute } from '@mikata/kit/server';
 import * as manifest from 'virtual:mikata-routes';
 
-export function render(url: string, request?: Request) {
-  return renderRoute(manifest, { url, request });
+export function render(ctx: { url: string; request?: Request; cookieHeader?: string | null }) {
+  return renderRoute(manifest, ctx);
 }`,
   'tsx',
 );
@@ -28,9 +28,7 @@ const pathsExample = await highlight(
   `// src/routes/blog/[slug].tsx
 export async function getStaticPaths() {
   const posts = await getPosts();
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-  }));
+  return posts.map((post) => ({ slug: post.slug }));
 }`,
   'tsx',
 );
