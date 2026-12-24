@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 import { effect, flushSync, createScope, signal } from '@mikata/reactivity';
 import {
   persistedSignal,
@@ -117,51 +117,51 @@ describe('persistedSignal - versioned migration', () => {
 });
 
 describe('persistedSignal - cross-tab sync', () => {
-  it('receives updates from a BroadcastChannel message', async () => {
-    const [theme] = persistedSignal('theme', 'light');
+  function openThemeChannel() {
     const bc = new BroadcastChannel('mikata:persist:theme');
+    onTestFinished(() => bc.close());
+    return bc;
+  }
+
+  // Check delivery to a live peer before asserting that disposed peers stayed unchanged.
+  async function broadcastAndVerifyTheme() {
+    const peer = persistedSignal('theme', 'light');
+    onTestFinished(peer.dispose);
+    const bc = openThemeChannel();
     bc.postMessage({ type: 'set', raw: JSON.stringify('dark') });
-    // BroadcastChannel delivery is async in jsdom.
-    await new Promise((r) => setTimeout(r, 0));
-    expect(theme()).toBe('dark');
-    bc.close();
-  });
+    await vi.waitFor(() => expect(peer[0]()).toBe('dark'));
+  }
+
+  it('receives updates from a BroadcastChannel message', broadcastAndVerifyTheme);
 
   it('does not echo its own writes back through the channel', async () => {
     const handle = persistedSignal('theme', 'light');
+    onTestFinished(handle.dispose);
     const echoes: unknown[] = [];
-    const bc = new BroadcastChannel('mikata:persist:theme');
+    const bc = openThemeChannel();
     bc.onmessage = (e) => echoes.push(e.data);
     handle[1]('dark');
-    await new Promise((r) => setTimeout(r, 0));
     // Exactly one broadcast, and it reflects the new value — not a re-echo.
-    expect(echoes).toHaveLength(1);
+    await vi.waitFor(() => expect(echoes).toHaveLength(1));
     expect(echoes[0]).toMatchObject({ type: 'set', raw: JSON.stringify('dark') });
-    bc.close();
-    handle.dispose();
   });
 
   it('clear() broadcasts a null-raw message to reset peers', async () => {
     const handle = persistedSignal('theme', 'light');
+    onTestFinished(handle.dispose);
     const received: unknown[] = [];
-    const bc = new BroadcastChannel('mikata:persist:theme');
+    const bc = openThemeChannel();
     bc.onmessage = (e) => received.push(e.data);
     handle[1]('dark');
     handle.clear();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(received.at(-1)).toMatchObject({ type: 'set', raw: null });
-    bc.close();
-    handle.dispose();
+    await vi.waitFor(() => expect(received.at(-1)).toMatchObject({ type: 'set', raw: null }));
   });
 
   it('dispose() stops receiving cross-tab messages', async () => {
     const handle = persistedSignal('theme', 'light');
     handle.dispose();
-    const bc = new BroadcastChannel('mikata:persist:theme');
-    bc.postMessage({ type: 'set', raw: JSON.stringify('dark') });
-    await new Promise((r) => setTimeout(r, 0));
+    await broadcastAndVerifyTheme();
     expect(handle[0]()).toBe('light');
-    bc.close();
   });
 
   it('disposes with the scope it was created in', async () => {
@@ -170,11 +170,8 @@ describe('persistedSignal - cross-tab sync', () => {
       handle = persistedSignal('theme', 'light');
     });
     scope.dispose();
-    const bc = new BroadcastChannel('mikata:persist:theme');
-    bc.postMessage({ type: 'set', raw: JSON.stringify('dark') });
-    await new Promise((r) => setTimeout(r, 0));
+    await broadcastAndVerifyTheme();
     expect(handle[0]()).toBe('light');
-    bc.close();
   });
 
   it('does not subscribe the calling effect when set() runs inside it', () => {
@@ -196,16 +193,13 @@ describe('persistedSignal - cross-tab sync', () => {
     handle.dispose();
   });
 
-  it('session storage defaults sync off', async () => {
+  it('session storage defaults sync off', () => {
+    const post = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
+    onTestFinished(() => post.mockRestore());
     const handle = persistedSignal('draft', '', { storage: 'session' });
-    const received: unknown[] = [];
-    const bc = new BroadcastChannel('mikata:persist:draft');
-    bc.onmessage = (e) => received.push(e.data);
+    onTestFinished(handle.dispose);
     handle[1]('typing');
-    await new Promise((r) => setTimeout(r, 0));
-    expect(received).toHaveLength(0);
-    bc.close();
-    handle.dispose();
+    expect(post).not.toHaveBeenCalled();
   });
 });
 
