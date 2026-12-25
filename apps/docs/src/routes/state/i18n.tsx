@@ -97,8 +97,8 @@ export default function I18n() {
 
       <h2>Use translations</h2>
       <p>
-        Provide the instance near the app root, then call <code>useI18n()</code>
-        in descendant components. The returned <code>locale</code> and
+        Provide the instance near the app root, then call <code>useI18n()</code>{' '}
+        in descendant components. The returned <code>locale</code> and{' '}
         <code>loading</code> values are read signals.
       </p>
       <CodeBlock html={usageExample} />

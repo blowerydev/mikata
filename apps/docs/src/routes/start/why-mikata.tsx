@@ -45,7 +45,7 @@ export default function WhyMikata() {
           and stale render closures are not part of day-to-day work.
         </li>
         <li>
-          <strong>Use only what you need.</strong> The <code>mikata</code>
+          <strong>Use only what you need.</strong> The <code>mikata</code>{' '}
           package re-exports the main stack, while focused packages such as{' '}
           <code>@mikata/reactivity</code>, <code>@mikata/router</code>, and{' '}
           <code>@mikata/ui</code> are available when a package boundary matters.

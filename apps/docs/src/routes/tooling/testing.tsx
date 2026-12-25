@@ -43,10 +43,11 @@ const providerTest = await highlight(
 import { provideRouter, createTestRouter } from '@mikata/router';
 import { ThemeProvider } from '@mikata/ui';
 import { App } from './App';
+import { Home } from './pages/Home';
 
-const router = createTestRouter({
-  routes: [{ path: '/', component: App }],
-});
+const router = createTestRouter([
+  { path: '/', component: Home },
+], '/');
 
 const view = renderComponent(() => {
   provideRouter(router);
@@ -72,7 +73,7 @@ export default function TestingTooling() {
     <article>
       <h1>Testing</h1>
       <p>
-        Mikata tests usually run in Vitest with jsdom. The
+        Mikata tests usually run in Vitest with jsdom. The{' '}
         <code>@mikata/testing</code> package wraps the runtime renderer with
         ergonomic query helpers, event helpers, and update flushing.
       </p>
@@ -83,9 +84,9 @@ export default function TestingTooling() {
 
       <h2>Basic component test</h2>
       <p>
-        <code>renderComponent()</code> appends a detached container to
-        <code>document.body</code>, renders the component, and returns helpers
-        for querying and cleanup.
+        <code>renderComponent()</code> appends a new container to{' '}
+        <code>document.body</code>, renders the component into it, and returns
+        helpers for querying and cleanup.
       </p>
       <CodeBlock html={componentTest} />
 
@@ -140,7 +141,7 @@ export default function TestingTooling() {
 
       <h2>Query helpers</h2>
       <p>
-        The render result includes <code>get()</code>, <code>query()</code>,
+        The render result includes <code>get()</code>, <code>query()</code>,{' '}
         <code>getAll()</code>, <code>findByText()</code>, <code>text()</code>,
         and <code>html()</code>. <code>get()</code> throws with the container
         HTML when nothing matches, which makes failed assertions easier to read.

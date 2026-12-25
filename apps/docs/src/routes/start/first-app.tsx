@@ -26,7 +26,7 @@ function TodoList() {
       <input
         value={input()}
         onInput={(e) => setInput(e.currentTarget.value)}
-        onKeydown={(e) => e.key === 'Enter' && add()}
+        onKeyDown={(e) => e.key === 'Enter' && add()}
       />
       <button onClick={add}>Add</button>
 
@@ -78,8 +78,9 @@ export default function FirstApp() {
 
       <h2>Create the app</h2>
       <p>
-        Start from the minimal template, then replace <code>src/App.tsx</code>
-        or <code>src/main.tsx</code> with the example below.
+        Start from the minimal template, then replace the contents of{' '}
+        <code>src/main.tsx</code> with the example below. It mounts itself, so
+        you can delete <code>src/App.tsx</code>.
       </p>
       <CodeBlock html={runCommands} />
 
@@ -98,9 +99,10 @@ export default function FirstApp() {
           a dependency it read changes.
         </li>
         <li>
-          <code>each</code> renders a keyed reactive list without
-          re-creating rows. <code>show</code> does the same for a single
-          branch.
+          <code>each</code> renders a reactive list keyed by item reference.
+          Adding a todo leaves the other rows alone. Toggling one gives it a
+          new object, so only that row is created again. <code>show</code>{' '}
+          mounts a branch while its condition holds.
         </li>
         <li>
           Event handlers receive native events, typed against the element

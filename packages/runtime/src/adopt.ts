@@ -54,8 +54,12 @@ export function endHydration(): void {
  *
  * Claims element, text (including whitespace-only) and comment nodes;
  * other node types are skipped.
+ *
+ * `tag` is the lowercase tag the caller is about to use. Icons built by hand
+ * (`createIcon()`) never claim their server `<svg>`, so one left at the cursor
+ * is stepped over when the caller wants something else.
  */
-export function adoptNext(): Node | null {
+export function adoptNext(tag?: string): Node | null {
   if (!hydrating || stack.length === 0) return null;
   const frame = stack[stack.length - 1]!;
   let node = frame.next;
@@ -64,7 +68,8 @@ export function adoptNext(): Node | null {
     // Only adopt element / text / comment nodes the compiler actually
     // produces. DocumentType and friends never appear in compiled output.
     const t = node.nodeType;
-    if (t === 1 || t === 3 || t === 8) return node;
+    const unclaimedIcon = tag !== undefined && tag !== 'svg' && (node as Element).localName === 'svg';
+    if (!unclaimedIcon && (t === 1 || t === 3 || t === 8)) return node;
     node = frame.next;
   }
   return null;

@@ -71,7 +71,7 @@ export default function Layouts() {
 
       <h2>Nested layouts</h2>
       <p>
-        Layouts compose from parent to child. In this tree, requests for
+        Layouts compose from parent to child. In this tree, requests for{' '}
         <code>/dashboard/settings</code> render the root layout, then the
         dashboard layout, then the settings page.
       </p>
@@ -91,20 +91,30 @@ export default function Layouts() {
         Guards run before the URL changes on programmatic navigation. Their
         third argument is an abort signal for that attempt. Once a destination
         commits, Kit aborts obsolete loads and waits for route imports and data.
-        <code> afterNavigate</code> observes the commit. To wait for route work,
+        {' '}
+        <code>afterNavigate</code> observes the commit. To wait for route work,
         await <code>router.navigate(to)</code> and then <code>router.whenReady()</code>.
         Check <code>router.navigationError()</code> after it settles.
       </p>
       <p>
+        Guards do not run for the URL the app opens on. Check access in a
+        server loader or action as well, because a visitor can load any URL
+        directly. The <Link to="/routing/router">client router guide</Link>{' '}
+        covers guard order and redirects.
+      </p>
+      <p>
         <code>router.isNavigating()</code> includes guards.
-        <code> router.pending()</code> covers imports and data after commit.
+        {' '}
+        <code>router.pending()</code> covers imports and data after commit.
         Pass <code>lazyFallback</code> to show a loading view or
-        <code> errorFallback(error, retry)</code> for custom recovery. The
+        {' '}
+        <code>errorFallback(error, retry)</code> for custom recovery. The
         default alert offers Retry without adding another history entry.
       </p>
       <p>
         Outlets swap pages directly. Remove the formerly ignored
-        <code> transition</code> option from routes, router configuration and
+        {' '}
+        <code>transition</code> option from routes, router configuration and
         outlet calls. Use <code>routeOutlet()</code> without arguments. Component
         transitions and their types remain available from <code>@mikata/runtime</code>.
       </p>

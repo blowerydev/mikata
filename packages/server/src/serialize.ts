@@ -31,7 +31,8 @@ export function serializeNode(node: SNode): string {
     // the extra comment desynchronises every lookup. Dropping the marker
     // leaves [static, content, static], which matches the template
     // structurally (single-root dynamic content replaces the marker).
-    // Named comments (e.g. `<!--each-->`) are runtime-created and kept.
+    // Named comments are kept: `<!--each-->` is runtime-created, and the
+    // runtime names a marker `<!--slot-->` when its slot rendered nothing.
     if (data === '') return '';
     return `<!--${escapeComment(data)}-->`;
   }

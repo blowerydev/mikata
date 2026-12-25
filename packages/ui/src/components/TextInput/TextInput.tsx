@@ -44,7 +44,7 @@ export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
     adoptElement<HTMLInputElement>('input', (input) => {
       // setAttribute so the type attribute lands in SSR HTML. The shim's
       // property setter doesn't reflect to the attribute bag.
-      input.setAttribute('type', 'text');
+      renderEffect(() => { input.setAttribute('type', props.type ?? 'text'); });
       input.id = id;
       renderEffect(() => {
         input.className = mergeClasses('mkt-text-input__input', props.classNames?.input);

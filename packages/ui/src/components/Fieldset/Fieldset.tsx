@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { FieldsetProps } from './Fieldset.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './Fieldset.css';
 
 export function Fieldset(userProps: FieldsetProps = {}): HTMLFieldSetElement {
@@ -31,14 +32,7 @@ export function Fieldset(userProps: FieldsetProps = {}): HTMLFieldSetElement {
       });
     }
 
-    const children = props.children;
-    if (children) {
-      if (Array.isArray(children)) {
-        for (const c of children) if (c.parentNode !== el) el.appendChild(c);
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, props.children);
 
     assignRef(props.ref, el);
   });

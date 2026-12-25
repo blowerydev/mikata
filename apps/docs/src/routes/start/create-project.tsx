@@ -54,7 +54,7 @@ export default function CreateProject() {
 
       <h2>Presets</h2>
       <p>
-        Presets are shortcuts for common starting points. <code>minimal</code>
+        Presets are shortcuts for common starting points. <code>minimal</code>{' '}
         is a plain Vite app with signals and JSX, <code>spa</code> adds the
         router and tests, <code>ssr</code> adds Kit and tests, and{' '}
         <code>full</code> adds the client-side app stack.
@@ -81,7 +81,7 @@ export default function CreateProject() {
             <td>
               <code>--router</code>
             </td>
-            <td>Client-side routes with <code>@mikata/router</code>.</td>
+            <td>Client-side routes, a navigation shell, and two pages.</td>
           </tr>
           <tr>
             <td>
@@ -142,7 +142,9 @@ export default function CreateProject() {
         <li>
           <code>--kit</code> includes file-based routing, so the scaffold drops
           {' '}
-          <code>--router</code> when both are selected.
+          <code>--router</code> when both are selected. Other features work with
+          Kit: providers go in <code>src/routes/_layout.tsx</code> and examples
+          in <code>src/routes/index.tsx</code>.
         </li>
         <li>
           Use <code>--pm pnpm</code>, <code>--pm npm</code>,{' '}
@@ -162,8 +164,8 @@ export default function CreateProject() {
           first component you are likely to edit.
         </li>
         <li>
-          <Link to="/tooling/create-mikata">CLI reference</Link> tracks the
-          complete command reference as the tooling docs fill in.
+          <Link to="/tooling/create-mikata">CLI reference</Link> lists every
+          preset and flag.
         </li>
       </ul>
     </article>

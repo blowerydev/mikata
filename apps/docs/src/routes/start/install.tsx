@@ -81,9 +81,11 @@ export default function Install() {
 
       <h2>Add Mikata to an existing Vite project</h2>
       <p>
-        If you already have a Vite project, Mikata is two packages: the
-        runtime (<code>mikata</code>) and the Vite JSX plugin
-        (<code>@mikata/compiler</code>).
+        If you already have a Vite project, install the umbrella package{' '}
+        <code>mikata</code> and the Vite JSX plugin{' '}
+        <code>@mikata/compiler</code>. Compiled JSX imports{' '}
+        <code>@mikata/runtime</code> and <code>@mikata/reactivity</code>{' '}
+        directly, so list those as dependencies too.
       </p>
       <CodeBlock html={manualDeps} />
       <p>

@@ -4,6 +4,31 @@ import { CodeBlock, highlight } from '../../components/CodeBlock';
 
 export const nav = { title: 'ESLint plugin', section: 'Tooling', order: 3 };
 
+const recommendedConfig = await highlight(
+  `import tseslint from 'typescript-eslint';
+import mikata from '@mikata/eslint-plugin';
+
+export default [
+  { ignores: ['dist', 'node_modules'] },
+  ...tseslint.configs.recommended,
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    // Kit apps: use mikata.configs['recommended-kit'] instead.
+    ...mikata.configs.recommended,
+  },
+];`,
+  'js',
+);
+
+const legacyConfig = await highlight(
+  `{
+  "parser": "@typescript-eslint/parser",
+  "plugins": ["@mikata"],
+  "extends": ["plugin:@mikata/legacy-recommended"]
+}`,
+  'json',
+);
+
 const flatConfig = await highlight(
   `import tseslint from 'typescript-eslint';
 import mikata from '@mikata/eslint-plugin';
@@ -57,17 +82,44 @@ export default function EslintTooling() {
         selection subscriptions, and Kit route mistakes.
       </p>
 
-      <h2>Flat config</h2>
+      <h2>Recommended config</h2>
+      <p>
+        Spread the shipped config into an entry that selects your files. The
+        plugin does not set a parser, so TypeScript projects also need{' '}
+        <code>typescript-eslint</code>, which the first two lines provide.
+      </p>
+      <CodeBlock html={recommendedConfig} />
+      <p>
+        These configs register the plugin as <code>@mikata</code>, so rule names
+        look like <code>@mikata/rules-of-setup</code>. Every rule is an error
+        except <code>prefer-selector-in-each</code>, which is a warning.{' '}
+        <code>recommended-kit</code> adds the two Kit rules below.
+      </p>
+
+      <h2>Choosing rules yourself</h2>
+      <p>
+        List the rules when you want your own severities. The scaffold's{' '}
+        <code>--eslint</code> option generates this form. It registers the
+        plugin as <code>mikata</code> and starts two rules as warnings, so the
+        prefix and severities differ from the shipped configs.
+      </p>
       <CodeBlock html={flatConfig} />
+
+      <h2>Legacy config</h2>
+      <p>
+        Projects still on <code>.eslintrc</code> can extend{' '}
+        <code>legacy-recommended</code> or <code>legacy-recommended-kit</code>.
+      </p>
+      <CodeBlock html={legacyConfig} />
 
       <h2>Kit route rules</h2>
       <p>
-        Add these rules for file routes that use actions, loaders, API handlers,
-        and redirects.
+        If you list rules yourself, add this entry after the one above for file routes that use actions,
+        loaders, API handlers, and redirects.
       </p>
       <CodeBlock html={kitRules} />
 
-      <h2>Recommended rules</h2>
+      <h2>Core rules</h2>
       <table>
         <thead>
           <tr>
@@ -121,6 +173,14 @@ export default function EslintTooling() {
         </tbody>
       </table>
 
+      <h2>Component library rule</h2>
+      <p>
+        <code>no-imperative-dom-in-ui</code> is not part of any config. It
+        reports <code>document.createElement()</code> in component code, where
+        creating nodes by hand breaks hydration. Turn it on for packages that
+        ship components.
+      </p>
+
       <h2>Tuning severity</h2>
       <p>
         New projects can start with cleanup and prop-destructuring rules as
@@ -131,7 +191,7 @@ export default function EslintTooling() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/packages/eslint-plugin">@mikata/eslint-plugin reference</Link>
+          <Link to="/packages/eslint-plugin">@mikata/eslint-plugin reference</Link>{' '}
           covers the package entry.
         </li>
         <li>

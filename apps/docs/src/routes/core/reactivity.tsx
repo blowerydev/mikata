@@ -38,6 +38,8 @@ effect(() => {
   console.log('hello,', name());
 });
 
+// logs: hello, world
+
 setName('mikata');
 // logs: hello, mikata`,
   'tsx',
@@ -74,16 +76,22 @@ batch(() => {
   'tsx',
 );
 const cleanupExample = await highlight(
-  `import { effect, onCleanup } from '@mikata/reactivity';
+  `import { createScope, effect, onCleanup } from '@mikata/reactivity';
 
-effect(() => {
-  const controller = new AbortController();
-  fetch('/api/search', { signal: controller.signal });
+// Components create a scope for you. Outside one, make your own.
+const scope = createScope(() => {
+  effect(() => {
+    const controller = new AbortController();
+    void fetch('/api/search?q=' + query(), { signal: controller.signal });
 
-  return () => controller.abort();
+    // Runs before the next run and when the scope is disposed.
+    return () => controller.abort();
+  });
+
+  onCleanup(() => console.log('scope disposed'));
 });
 
-onCleanup(() => console.log('component or scope disposed'));`,
+scope.dispose();`,
   'tsx',
 );
 const selectorExample = await highlight(
@@ -155,8 +163,10 @@ export default function Reactivity() {
       <h2>Direct subscriptions</h2>
       <p>
         <code>subscribe(signal, fn)</code> is a lightweight observer for one
-        signal. It calls the callback immediately, calls it again on each
-        write, and returns an unsubscribe function. Use it for store-style
+        signal. It calls the callback immediately, calls it again each time
+        the value changes, and returns an unsubscribe function. Notifications
+        are synchronous, even inside <code>batch()</code>, and only signal
+        getters are accepted, not computeds. Use it for store-style
         fanout; use <code>effect()</code> when the callback needs dynamic
         dependency tracking, cleanup, or component scope disposal.
       </p>
@@ -176,7 +186,8 @@ export default function Reactivity() {
         Components and control-flow branches create reactive scopes. Effects
         created inside a scope are disposed with it. An effect may return a
         cleanup function, and <code>onCleanup()</code> registers teardown on the
-        current scope.
+        current scope. Called with no scope, <code>onCleanup()</code> warns in
+        development and never runs.
       </p>
       <CodeBlock html={cleanupExample} />
 

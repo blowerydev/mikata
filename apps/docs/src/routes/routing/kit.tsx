@@ -1,5 +1,6 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
+import { each } from '@mikata/runtime';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
 
 export const nav = {
@@ -68,6 +69,24 @@ export default function Post() {
   'tsx',
 );
 
+const subpaths = [
+  ['@mikata/kit', 'vite.config.ts', 'mikataKit, scanRoutes'],
+  ['@mikata/kit/client', 'Client entry', 'mount, ErrorBoundary'],
+  ['@mikata/kit/server', 'Server entry', 'renderRoute'],
+  ['@mikata/kit/loader', 'Route files', 'useLoaderData, LoadContext'],
+  ['@mikata/kit/action', 'Route files', 'redirect, useActionData, ActionContext'],
+  ['@mikata/kit/form', 'Route files', 'Form'],
+  ['@mikata/kit/head', 'Route files', 'useMeta'],
+  ['@mikata/kit/api', 'API routes', 'ApiContext, ApiHandler'],
+  ['@mikata/kit/cookies', 'Server code', 'createCookies, parseCookieHeader, serializeCookie'],
+  ['@mikata/kit/session', 'Server code', 'createSessionCookie'],
+  ['@mikata/kit/csrf', 'Components', 'useCsrfToken, CSRF_FORM_FIELD, CSRF_HEADER'],
+  ['@mikata/kit/csrf-server', 'Server code', 'verifyCsrfFromRequest'],
+  ['@mikata/kit/adapter-node', 'server.js', 'createRequestHandler'],
+  ['@mikata/kit/adapter-edge', 'Worker entry', 'createFetchHandler'],
+  ['@mikata/kit/prerender', 'Build scripts', 'prerender'],
+] as const;
+
 export default function KitPage() {
   useMeta({
     title: '@mikata/kit - Routing, loaders, SSR & SSG',
@@ -84,8 +103,11 @@ export default function KitPage() {
 
       <h2>File-based routing</h2>
       <p>
-        Any <code>.tsx</code>/<code>.jsx</code>/<code>.mdx</code> file under{' '}
-        <code>src/routes/</code> becomes a route. Dynamic segments are written
+        Any <code>.tsx</code>, <code>.jsx</code>, <code>.ts</code>,{' '}
+        <code>.js</code>, or <code>.mdx</code> file under{' '}
+        <code>src/routes/</code> becomes a route. The Mikata compiler only
+        transforms <code>.tsx</code> and <code>.jsx</code>, so <code>.mdx</code>{' '}
+        routes need an MDX plugin that outputs Mikata components. Dynamic segments are written
         as <code>[id].tsx</code>; catch-alls as <code>[...rest].tsx</code>;
         nested <code>_layout.tsx</code> files wrap their subtree.
       </p>
@@ -97,15 +119,17 @@ export default function KitPage() {
         server for the initial request and on the client for subsequent
         navigations. Its return value is made available via{' '}
         <code>useLoaderData()</code>. Use a browser-accessible API for this
-        pattern. Put database or filesystem access in a server-only
-        <Link to="/app/loaders"> loader companion</Link> behind a live Kit server.
+        pattern. Put database or filesystem access in a server-only{' '}
+        <Link to="/app/loaders">loader companion</Link> behind a live Kit server.
       </p>
       <CodeBlock html={loaderExample} />
 
       <h2>SSR and SSG</h2>
       <p>
-        Server-render in dev and production with no extra setup - Kit's
-        Vite plugin installs the SSR middleware. Set{' '}
+        Kit's Vite plugin server-renders pages in development through your{' '}
+        <code>src/entry-server</code> file. Production needs a client build, a
+        server build, and an <Link to="/app/deployment">adapter</Link>; the{' '}
+        <code>--kit</code> scaffold sets up all three. Set{' '}
         <code>prerender: true</code> to emit static HTML at build time
         for every discoverable route; the output in{' '}
         <code>dist/static/</code> is ready for GitHub Pages, Netlify,
@@ -117,6 +141,33 @@ export default function KitPage() {
         the prerenderer knows which concrete URLs to render.
       </p>
       <CodeBlock html={staticPaths} />
+
+      <h2>Import paths</h2>
+      <p>
+        Each part of Kit has its own import path, so server code stays out of
+        browser bundles.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Import from</th>
+            <th>Use in</th>
+            <th>Main exports</th>
+          </tr>
+        </thead>
+        <tbody>
+          {each(
+            () => subpaths,
+            ([path, where, names]) => (
+              <tr>
+                <td><code>{path}</code></td>
+                <td>{where}</td>
+                <td><code>{names}</code></td>
+              </tr>
+            )
+          )}
+        </tbody>
+      </table>
 
       <h2>This site</h2>
       <p>

@@ -120,7 +120,7 @@ export default function Inputs() {
       <p>Enter a date such as <code>2027-04-17</code> and press Enter, or choose a day from the calendar.</p>
       <DateExample />
       <p>
-        Text and checkbox-style controls match Mikata's native
+        Text and checkbox-style controls match Mikata's native{' '}
         <code>model()</code> helper shape. Selection controls expose native
         change events so you can write the selected value directly.
       </p>
@@ -130,8 +130,8 @@ export default function Inputs() {
       <p>Try a two-letter name, correct it and submit again. Toggle loading to see the form while validation is pending.</p>
       <FormExample />
       <p>
-        Inputs that use the shared wrapper accept <code>label</code>,
-        <code>description</code>, <code>error</code>, <code>required</code>, and
+        Inputs that use the shared wrapper accept <code>label</code>,{' '}
+        <code>description</code>, <code>error</code>, <code>required</code>, and{' '}
         <code>aria-invalid</code>. Keep validation text close to the control it
         describes.
       </p>
@@ -176,7 +176,7 @@ export default function Inputs() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/core/model-binding">Model binding</Link> explains
+          <Link to="/core/model-binding">Model binding</Link> explains{' '}
           <code>model()</code> for native and UI controls.
         </li>
         <li>

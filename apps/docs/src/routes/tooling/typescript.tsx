@@ -12,11 +12,13 @@ const appTsconfig = await highlight(
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
     "jsx": "preserve",
     "jsxImportSource": "mikata",
-    "types": ["vite/client"],
     "noEmit": true
   },
   "include": ["src"]
@@ -36,6 +38,7 @@ const focusedTsconfig = await highlight(
 
 const typedParams = await highlight(
   `import {
+  defineRoutes,
   useParams,
   useSearchParams,
   searchParam,
@@ -47,7 +50,12 @@ const search = {
   tab: searchParam.string('overview'),
 };
 
-export function UserPage() {
+// Attach the schema to its route: that is what parses the query string.
+export const routes = defineRoutes([
+  { path: '/users/:id', component: UserPage, search },
+]);
+
+function UserPage() {
   const params = useParams<{ id: string }>();
   const [query] = useSearchParams<InferSearchSchema<typeof search>>();
 
@@ -87,8 +95,9 @@ export default function TypeScriptTooling() {
 
       <h2>App tsconfig</h2>
       <p>
-        This is the scaffold baseline for umbrella-package apps. The important
-        parts are <code>moduleResolution: "bundler"</code>,
+        This is the scaffold baseline for umbrella-package apps. Kit projects
+        use <code>@mikata/runtime</code> as the import source and add{' '}
+        <code>"types": ["vite/client"]</code>. The important parts are <code>moduleResolution: "bundler"</code>,{' '}
         <code>jsx: "preserve"</code>, and the JSX import source.
       </p>
       <CodeBlock html={appTsconfig} />
@@ -111,8 +120,10 @@ export default function TypeScriptTooling() {
       <h2>Typed route state</h2>
       <p>
         Path params are usually typed at the call site. Search params can be
-        described with <code>searchParam</code> helpers and inferred through
-        router types.
+        described with <code>searchParam</code> helpers. Put the schema in the
+        route's <code>search</code> field and pass its inferred type to{' '}
+        <code>useSearchParams</code>. The type argument alone does not parse
+        anything.
       </p>
       <CodeBlock html={typedParams} />
 

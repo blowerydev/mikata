@@ -72,6 +72,7 @@ it.concurrent.each([
   ['full', ['--template', 'full']],
   ['saved', ['--persist', '--i18n', '--testing', '--icons', '--eslint']],
   ['ssr', ['--template', 'ssr', '--eslint', '--form', '--ui']],
+  ['ssr-full', ['--template', 'full', '--kit', '--persist']],
 ])('the %s app typechecks, passes its tests and lints', async (name, flags) => {
   const { dir, bin } = await scaffold(name, flags);
   const checks = [run(bin('typescript', 'lib/tsc.js'), ['--noEmit'], dir)];

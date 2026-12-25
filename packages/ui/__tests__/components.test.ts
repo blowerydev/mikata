@@ -335,6 +335,11 @@ describe('Skeleton', () => {
 // ─── TextInput ─────────────────────────────────────────────
 
 describe('TextInput', () => {
+  it('uses type="text" unless another type is given', () => {
+    expect(TextInput({ label: 'Name' }).querySelector('input')!.type).toBe('text');
+    expect(TextInput({ label: 'Email', type: 'email' }).querySelector('input')!.type).toBe('email');
+  });
+
   it('renders an input inside a wrapper', () => {
     const el = TextInput({ label: 'Name' });
     const input = el.querySelector('input');

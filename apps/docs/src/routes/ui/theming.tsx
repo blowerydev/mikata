@@ -66,7 +66,7 @@ export default function Theming() {
       <h2>Theme provider</h2>
       <p>
         Use <code>createTheme()</code> for structured overrides. Component
-        defaults are read by components such as <code>Button</code>,
+        defaults are read by components such as <code>Button</code>,{' '}
         <code>Alert</code>, and <code>TextInput</code> through the provider.
       </p>
       <CodeBlock html={providerExample} />

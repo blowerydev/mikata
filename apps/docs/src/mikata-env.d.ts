@@ -33,3 +33,7 @@ declare module 'virtual:docs-index' {
 declare module 'virtual:package-guides' {
   export const guides: readonly import('../package-docs').PackageDoc[];
 }
+
+declare module 'virtual:ui-components' {
+  export const componentGroups: readonly import('../ui-props').ComponentGroup[];
+}

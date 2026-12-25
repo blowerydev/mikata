@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { GridProps } from './Grid.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './Grid.css';
 
 export function Grid(userProps: GridProps = {}): HTMLElement {
@@ -20,14 +21,7 @@ export function Grid(userProps: GridProps = {}): HTMLElement {
       else delete el.dataset.gap;
     });
 
-    const children = props.children;
-    if (children) {
-      if (Array.isArray(children)) {
-        for (const c of children) if (c.parentNode !== el) el.appendChild(c);
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, props.children);
 
     assignRef(props.ref, el);
   });

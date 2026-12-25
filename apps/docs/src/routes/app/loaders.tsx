@@ -73,9 +73,9 @@ export default function Loaders() {
         can see and check authorization on each request.
       </p>
       <p>
-        During navigation Kit sends a same-origin GET to the page URL with
-        <code> x-mikata-loader: 1</code>. Forward <code>request</code> and
-        <code> cookieHeader</code> to <code>renderRoute</code> and return its
+        During navigation Kit sends a same-origin GET to the page URL with{' '}
+        <code>x-mikata-loader: 1</code>. Forward <code>request</code> and{' '}
+        <code>cookieHeader</code> to <code>renderRoute</code> and return its
         full result. This requires a live Kit server. Static hosting supports
         universal loaders backed by a browser-accessible service.
       </p>
@@ -153,7 +153,7 @@ export default function Loaders() {
 
       <h2>Redirects</h2>
       <p>
-        Current Kit redirects are action-oriented: return <code>redirect()</code>
+        Current Kit redirects are action-oriented: return <code>redirect()</code>{' '}
         from an <code>action</code> after a form submission. For loader-time
         access control, render an appropriate page state or throw and handle it
         with your route boundary until loader redirects are added.

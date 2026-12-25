@@ -748,3 +748,14 @@ a:hover {
   .playground { grid-template-columns: minmax(0, 1fr); }
   .playground-controls { border-left: 0; border-top: 1px solid var(--mkt-color-border); }
 }
+
+.props-reference { border-bottom: 1px solid var(--mkt-color-border); }
+.props-reference details { border-top: 1px solid var(--mkt-color-border); scroll-margin-top: calc(var(--topbar-height) + 1rem); }
+.props-reference summary { cursor: pointer; padding: .55rem 0; }
+.props-reference dl { margin: 0 0 1rem; padding-left: 1.1rem; }
+.props-reference dl > div { padding-block: .35rem; }
+.props-reference dt { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.props-reference dt code { overflow-wrap: anywhere; }
+.props-reference dt code + code { color: var(--mkt-color-text-dimmed); background: none; }
+.props-reference dt strong { font-size: .8rem; }
+.props-reference dd { margin: .2rem 0 0; color: var(--mkt-color-text-dimmed); }

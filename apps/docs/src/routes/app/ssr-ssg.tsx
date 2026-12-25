@@ -11,8 +11,46 @@ import * as manifest from 'virtual:mikata-routes';
 
 export function render(ctx: { url: string; request?: Request; cookieHeader?: string | null }) {
   return renderRoute(manifest, ctx);
-}`,
+}
+
+// The prerenderer walks \`routes\`; the adapters and the dev server
+// dispatch \`apiRoutes\` before rendering a page.
+export const { routes, apiRoutes } = manifest;`,
   'tsx',
+);
+
+const htmlTemplate = await highlight(
+  `<!-- index.html -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--mikata-head-->
+  </head>
+  <body>
+    <div id="root"><!--ssr-outlet--></div>
+    <script type="module" src="/src/entry-client.tsx"></script>
+  </body>
+</html>`,
+  'html',
+);
+
+const prerenderScript = await highlight(
+  `// scripts/prerender.mjs, run after both Vite builds
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { prerender } from '@mikata/kit/prerender';
+import * as serverEntry from '../dist/server/entry-server.js';
+
+await prerender({
+  template: await readFile('dist/client/index.html', 'utf8'),
+  clientDir: resolve('dist/client'),
+  outDir: resolve('dist/static'),
+  serverEntry,
+  routes: serverEntry.routes,
+  paths: ['/preview/launch'],
+});`,
+  'js',
 );
 
 const clientEntry = await highlight(
@@ -27,7 +65,7 @@ mount(manifest, document.getElementById('root')!);`,
 const pathsExample = await highlight(
   `// src/routes/blog/[slug].tsx
 export async function getStaticPaths() {
-  const posts = await getPosts();
+  const posts: { slug: string }[] = await getPosts();
   return posts.map((post) => ({ slug: post.slug }));
 }`,
   'tsx',
@@ -35,7 +73,8 @@ export async function getStaticPaths() {
 
 const viteExample = await highlight(
   `mikataKit({
-  ssr: { entry: '/src/entry-server.tsx' },
+  // Path without an extension. This is the default.
+  ssr: { entry: 'src/entry-server' },
   prerender: {
     outDir: 'dist/static',
     clientDir: 'dist/client',
@@ -82,6 +121,15 @@ export default function SsrSsg() {
         and returns HTML plus serialized route state.
       </p>
       <CodeBlock html={serverEntry} />
+      <p>
+        Pass the whole manifest, not just its <code>routes</code>. It also
+        carries the not-found page and Vite's <code>base</code>. The HTML
+        template needs two markers. Kit puts head tags at{' '}
+        <code>&lt;!--mikata-head--&gt;</code> (or before{' '}
+        <code>&lt;/head&gt;</code> if it is missing) and the page at{' '}
+        <code>&lt;!--ssr-outlet--&gt;</code>.
+      </p>
+      <CodeBlock html={htmlTemplate} />
 
       <h2>String emitters</h2>
       <p>
@@ -102,15 +150,32 @@ export default function SsrSsg() {
         are reconnected before interactive navigation begins.
       </p>
       <CodeBlock html={clientEntry} />
+      <p>
+        <code>mount()</code> takes the client router options, such as{' '}
+        <code>beforeNavigate</code>, <code>scrollBehavior</code>, and{' '}
+        <code>errorFallback</code>, plus two of its own.{' '}
+        <code>hydrate: false</code> renders from scratch.{' '}
+        <code>defer</code> delays hydration: <code>'css'</code> waits for
+        stylesheets, <code>'load'</code> for the window load event,{' '}
+        <code>'idle'</code> for an idle period, and an async function for
+        anything else. The returned <code>ready</code> promise settles when the
+        page is interactive.
+      </p>
 
       <h2>Static generation</h2>
       <p>
-        The prerenderer discovers route leaves and renders concrete URLs to
+        The prerenderer discovers route leaves and renders concrete URLs to{' '}
         <code>dist/static</code>. Static routes are discovered automatically.
         Parametric routes need <code>getStaticPaths()</code> or explicit paths
         in plugin config.
       </p>
       <CodeBlock html={pathsExample} />
+      <p>
+        Prerendering normally runs at the end of the server build. Use{' '}
+        <code>@mikata/kit/prerender</code> directly when a separate script
+        decides which URLs to write.
+      </p>
+      <CodeBlock html={prerenderScript} />
 
       <h2>Plugin options</h2>
       <p>

@@ -5,6 +5,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
 import type { NavLinkProps } from './NavLink.types';
+import { appendChildren } from '../../utils/append-children';
 import './NavLink.css';
 
 export function NavLink(userProps: NavLinkProps): HTMLElement {
@@ -135,9 +136,7 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
         childContainer.className = mergeClasses('mkt-navlink__children', props.classNames?.children);
       });
       childContainer.hidden = !isOpen;
-      for (const child of children!) {
-        if (child.parentNode !== childContainer) childContainer.appendChild(child);
-      }
+      appendChildren(childContainer, children);
     });
 
     controlLink.addEventListener('click', (e) => {

@@ -79,7 +79,7 @@ export default function FAQ() {
 
       <h2>What should I use for forms?</h2>
       <p>
-        Use native inputs and <code>model</code> for very small forms. Use
+        Use native inputs and <code>model</code> for very small forms. Use{' '}
         <code>@mikata/form</code> when you need validation, field state,
         submit lifecycle, or field arrays. In Kit apps, pair forms with
         actions for progressive enhancement and server-side mutation handling.

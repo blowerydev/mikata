@@ -4,6 +4,8 @@ import type { InputWrapperParts } from '../_internal/InputWrapper.types';
 export type TextInputParts = InputWrapperParts | 'input';
 
 export interface TextInputProps extends MikataBaseProps {
+  /** Native input type. Default: `'text'`. Use `PasswordInput` for passwords. */
+  type?: 'text' | 'email' | 'search' | 'tel' | 'url';
   value?: string;
   defaultValue?: string;
   placeholder?: string;

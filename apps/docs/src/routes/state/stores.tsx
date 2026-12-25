@@ -123,7 +123,7 @@ export default function Stores() {
 
       <h2>Selectors</h2>
       <p>
-        <code>createSelector()</code> is re-exported from
+        <code>createSelector()</code> is re-exported from{' '}
         <code>@mikata/reactivity</code>. It is useful for keyed UI state, where
         many rows need to ask whether they match the same selected value.
       </p>
@@ -131,15 +131,16 @@ export default function Stores() {
 
       <h2>Mutation rules</h2>
       <p>
-        Update stores through the setter. In development, direct writes to the
-        returned store proxy report a clear error. Arrays are supported inside a
+        Update stores through the setter. In development, writing to a top-level
+        field of the returned store reports an error. Writes to nested objects
+        and arrays are not caught, so keep those in the setter too. Arrays are supported inside a
         store object, but creating a store from an array root is discouraged.
       </p>
 
       <h2>SSR registry</h2>
       <p>
-        The package also exports query registry helpers used by server rendering:
-        <code>beginCollect</code>, <code>collectAll</code>, <code>endCollect</code>,
+        The package also exports query registry helpers used by server rendering:{' '}
+        <code>beginCollect</code>, <code>collectAll</code>, <code>endCollect</code>,{' '}
         <code>readHydratedData</code>, and <code>stableStringify</code>. Most apps
         use these indirectly through queries and the server integration.
       </p>

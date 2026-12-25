@@ -71,7 +71,7 @@ export default function Queries() {
       <h2>Create a query</h2>
       <p>
         Provide a reactive <code>key</code> and an async <code>fn</code>. The
-        fetch function receives the current key and an <code>AbortSignal</code>
+        fetch function receives the current key and an <code>AbortSignal</code>{' '}
         so it can cancel older requests when the key changes.
       </p>
       <CodeBlock html={queryExample} />
@@ -130,11 +130,11 @@ export default function Queries() {
         with its normal retry policy.
       </p>
       <p>
-        On the client, matching keys read from
+        On the client, matching keys read from{' '}
         <code>window.__MIKATA_STATE__</code> instead of fetching. That payload
         only describes the page as served, so each key is dropped after the
         hydration pass: a query created later, after a client-side navigation,
-        fetches fresh data. If the server uses a custom
+        fetches fresh data. If the server uses a custom{' '}
         <code>stateGlobal</code>, call <code>setHydrationGlobal()</code> with
         the same name on the client.
       </p>
@@ -157,7 +157,7 @@ export default function Queries() {
           Use <code>enabled</code> to wait for required params or auth state.
         </li>
         <li>
-          Use <code>suspend: true</code> inside a Mikata <code>&lt;Suspense&gt;</code>
+          Use <code>suspend: true</code> inside a Mikata <code>&lt;Suspense&gt;</code>{' '}
           boundary for the first fetch only.
         </li>
         <li>
@@ -166,12 +166,12 @@ export default function Queries() {
         </li>
         <li>
           Use <code>staleTime</code> to reuse data when a key comes back while
-          it is still fresh, such as switching tabs back and forth. Explicit
-          <code> refetch()</code> and tag invalidation always fetch.
+          it is still fresh, such as switching tabs back and forth. Explicit{' '}
+          <code>refetch()</code> and tag invalidation always fetch.
         </li>
         <li>
-          Each query retains up to 100 keys by default. Set
-          <code> maxCacheEntries</code> to a smaller number for large responses
+          Each query retains up to 100 keys by default. Set{' '}
+          <code>maxCacheEntries</code> to a smaller number for large responses
           or zero to disable reuse. The least recently used key is evicted
           first, even if it is fresh. Reading a cached value keeps its original
           expiration time.

@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { FlexProps } from './Flex.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './Flex.css';
 
 const sizeMap: Record<string, string> = {
@@ -37,14 +38,7 @@ export function Flex(userProps: FlexProps = {}): HTMLElement {
     renderEffect(() => { el.style.rowGap = resolveGap(props.rowGap) ?? ''; });
     renderEffect(() => { el.style.columnGap = resolveGap(props.columnGap) ?? ''; });
 
-    const children = props.children;
-    if (children) {
-      if (Array.isArray(children)) {
-        for (const c of children) if (c.parentNode !== el) el.appendChild(c);
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, props.children);
 
     assignRef(props.ref, el);
   });

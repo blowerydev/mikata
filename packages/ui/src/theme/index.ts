@@ -4,6 +4,7 @@ import type { MikataTheme, ColorScheme, Direction, ThemeProviderProps, ThemeCont
 import { flattenTheme } from './flatten';
 import { provideComponentDefaults } from './component-defaults';
 import { emitColoredRules } from './colored-registry';
+import { appendChildren } from '../utils/append-children';
 import './registrations';
 
 const ThemeContext = createContext<ThemeContextValue>();
@@ -131,19 +132,8 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
     // scope) ensures descendants' `inject()` walks through ThemeProvider
     // and finds the ThemeContext provided above. The compiler emits
     // children as a getter so this is a one-shot evaluation in the
-    // right scope. During hydration the children are already inside the
-    // wrapper, so the parentNode check skips the append (re-appending
-    // would move them to the end).
-    const children = (props as { children?: Node | Node[] }).children;
-    if (children) {
-      if (Array.isArray(children)) {
-        for (const child of children) {
-          if (child.parentNode !== el) el.appendChild(child);
-        }
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    // right scope.
+    appendChildren(el, (props as { children?: Node | Node[] }).children);
   });
 }
 

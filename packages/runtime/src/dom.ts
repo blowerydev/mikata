@@ -4,7 +4,8 @@
  */
 
 import { renderEffect, suppressLeakTracking } from '@mikata/reactivity';
-import { isHydrating, adoptNext, peekNext, pushFrame, popFrame } from './adopt';
+import { isHydrating, adoptNext, peekNext, pushFrame, popFrame, withoutHydration } from './adopt';
+import { isSSR } from './env';
 import { _latestNode } from './replaced-nodes';
 
 // Matches `<script`, `javascript:`, or inline `onXxx=` handlers - the three
@@ -106,7 +107,7 @@ export function adoptElement<T extends HTMLElement = HTMLElement>(
 ): T {
   let el: T;
   if (isHydrating()) {
-    const adopted = adoptNext();
+    const adopted = adoptNext(tag.toLowerCase());
     if (
       adopted &&
       adopted.nodeType === 1 &&
@@ -133,11 +134,11 @@ export function adoptElement<T extends HTMLElement = HTMLElement>(
     el = document.createElement(tag) as unknown as T;
   }
 
-  // Auto-attach to an enclosing `adoptElement` setup's element. Adopted
-  // nodes are normally already in place, and appendChild would move them
-  // to the end, so only attach when the parent differs.
+  // Auto-attach a new element to the enclosing `adoptElement` setup's one.
+  // Adopted nodes are already in place, possibly inside a plain element
+  // between the two, so they must not move.
   const parent = currentSetupParent();
-  if (parent && el.parentNode !== parent) {
+  if (parent && !el.parentNode) {
     parent.appendChild(el);
   }
 
@@ -237,6 +238,46 @@ export function _setProp(
 }
 
 /**
+ * Comment the server leaves for a slot that rendered nothing. Compiled code
+ * finds slots by position, so an empty one still has to occupy a node.
+ */
+const EMPTY_SLOT = 'slot';
+
+/** Server only: keep the slot's template marker in the HTML while it is empty. */
+function markEmptySlot(marker: Node | undefined, nodes: Node[]): void {
+  if (!isSSR() || marker?.nodeType !== 8) return;
+  const empty = nodes.every((node) => node.nodeType === 3 && !(node as Text).data);
+  (marker as Comment).data = empty ? EMPTY_SLOT : '';
+}
+
+/**
+ * Server only: whether `nodes` is text that sits next to other text. The
+ * browser parses adjacent text as one node, which would leave the slot
+ * without a node of its own.
+ */
+function mergesWithText(marker: Node | undefined, nodes: Node[]): boolean {
+  if (!isSSR() || !marker || nodes.length !== 1 || nodes[0].nodeType !== 3) return false;
+  // Unnamed markers are dropped from the HTML, so look past them.
+  const dropped = (node: Node | null) => node?.nodeType === 8 && !(node as Comment).data;
+  let before = marker.previousSibling;
+  while (dropped(before)) before = before!.previousSibling;
+  let after = marker.nextSibling;
+  while (dropped(after)) after = after!.nextSibling;
+  return before?.nodeType === 3 || after?.nodeType === 3;
+}
+
+function createSlot(nodes: Node[]): HTMLElement {
+  const slot = document.createElement('mkt-slot');
+  slot.setAttribute('style', 'display:contents');
+  for (const node of nodes) slot.appendChild(node);
+  return slot;
+}
+
+function isEmptySlot(marker: Node | undefined): boolean {
+  return marker?.nodeType === 8 && (marker as Comment).data === EMPTY_SLOT;
+}
+
+/**
  * Insert a child into a parent element. Handles static values,
  * reactive expressions (functions), arrays, and nodes.
  */
@@ -268,6 +309,15 @@ export function _insert(
     renderEffect(() => {
       const hydrate = firstRun && isHydrating();
 
+      if (hydrate && isEmptySlot(marker)) {
+        // Nothing to adopt. Usually the client renders nothing here either;
+        // if it does render something, build it fresh.
+        firstRun = false;
+        currentNodes = resolveNodes(withoutHydration(accessor as () => unknown));
+        for (const node of currentNodes) parent.insertBefore(node, marker!);
+        return;
+      }
+
       if (hydrate) {
         // SSR may have already wrapped this slot. When the marker we
         // navigated to is a `<mkt-slot>`, enter it so adoption pops
@@ -286,15 +336,23 @@ export function _insert(
       try {
         const value = (accessor as () => unknown)();
         const newNodes = resolveNodes(value);
+        markEmptySlot(marker, newNodes);
 
         if (hydrate) {
           // Primitive results allocate a detached Text. Retain the actual
           // server text so the next update replaces it instead of appending.
-          const existing = marker ?? parent.firstChild;
-          if (!slot && existing?.nodeType === 3 && newNodes.length === 1 &&
-              newNodes[0].nodeType === 3 && !newNodes[0].parentNode &&
-              existing.nodeValue === newNodes[0].nodeValue) {
-            newNodes[0] = existing;
+          // The client's value wins when they differ, e.g. one read from
+          // localStorage.
+          const host = slot ?? parent;
+          const existing = slot ? slot.firstChild : marker ?? parent.firstChild;
+          if (existing?.nodeType === 3 && newNodes.length === 1 &&
+              newNodes[0].nodeType === 3 && !newNodes[0].parentNode) {
+            const text = newNodes[0].nodeValue;
+            const ownsText = marker !== undefined || host.childNodes.length === 1;
+            if (existing.nodeValue === text || ownsText) {
+              if (existing.nodeValue !== text) existing.nodeValue = text;
+              newNodes[0] = existing;
+            }
           }
           currentNodes = newNodes;
           if (slot) {
@@ -361,10 +419,9 @@ export function _insert(
         // so the SSR/HTML structural count stays at 1 per dynamic slot.
         // Skip the wrap for tail slots (no marker) and single-node
         // slots — those don't desync.
-        if (newNodes.length > 1 && marker !== undefined) {
-          slot = document.createElement('mkt-slot');
-          slot.setAttribute('style', 'display:contents');
-          for (const node of newNodes) slot.appendChild(node);
+        // The server also wraps text that would merge with its neighbour.
+        if ((newNodes.length > 1 && marker !== undefined) || mergesWithText(marker, newNodes)) {
+          slot = createSlot(newNodes);
           if (anchor) {
             parent.insertBefore(slot, anchor);
           } else {
@@ -395,13 +452,16 @@ export function _insert(
     if (isHydrating()) {
       pushFrame(parent, marker ?? null);
       try {
-        resolveNodes(accessor);
+        const nodes = resolveNodes(accessor);
+        if (isEmptySlot(marker)) for (const node of nodes) parent.insertBefore(node, marker!);
       } finally {
         popFrame();
       }
       return;
     }
-    const nodes = resolveNodes(accessor);
+    let nodes = resolveNodes(accessor);
+    markEmptySlot(marker, nodes);
+    if (mergesWithText(marker, nodes)) nodes = [createSlot(nodes)];
     for (const node of nodes) {
       if (marker) {
         parent.insertBefore(node, marker);

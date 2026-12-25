@@ -5,13 +5,33 @@ import { CodeBlock, highlight } from '../../components/CodeBlock';
 export const nav = { title: 'Context', section: 'Core Concepts', order: 6 };
 
 const contextExample = await highlight(
-  `import { createContext, provide, inject, signal } from 'mikata';
+  `import { createContext, provide, inject } from 'mikata';
 
 const ThemeContext = createContext<'light' | 'dark'>('light');
 
 function ThemeProvider(props: { children: Node }) {
-  const [theme, setTheme] = signal<'light' | 'dark'>('dark');
-  provide(ThemeContext, theme());
+  provide(ThemeContext, 'dark');
+  return <section data-theme="dark">{props.children}</section>;
+}
+
+function Toolbar() {
+  const theme = inject(ThemeContext);
+  return <p>Current theme: {theme}</p>;
+}`,
+  'tsx',
+);
+
+const reactiveContext = await highlight(
+  `import { createContext, provide, inject, signal } from 'mikata';
+
+type Theme = 'light' | 'dark';
+const ThemeContext = createContext<() => Theme>(() => 'light');
+
+function ThemeProvider(props: { children: Node }) {
+  const [theme, setTheme] = signal<Theme>('dark');
+  // Provide the getter. provide(ThemeContext, theme()) would freeze
+  // consumers on the first value.
+  provide(ThemeContext, theme);
 
   return (
     <section data-theme={theme()}>
@@ -25,23 +45,7 @@ function ThemeProvider(props: { children: Node }) {
 
 function Toolbar() {
   const theme = inject(ThemeContext);
-  return <p>Current theme: {theme}</p>;
-}`,
-  'tsx',
-);
-
-const reactiveContext = await highlight(
-  `const SessionContext = createContext<() => Session | null>();
-
-function SessionProvider(props: { children: Node }) {
-  const [session, setSession] = signal<Session | null>(null);
-  provide(SessionContext, session);
-  return props.children;
-}
-
-function AccountMenu() {
-  const session = inject(SessionContext);
-  return <span>{session()?.email ?? 'Signed out'}</span>;
+  return <p>Current theme: {theme()}</p>;
 }`,
   'tsx',
 );
@@ -65,7 +69,7 @@ export default function Context() {
       <h2>Create and provide</h2>
       <CodeBlock html={contextExample} />
       <p>
-        <code>provide()</code> must run inside a component or reactive scope.
+        <code>provide()</code> must run inside a component or reactive scope.{' '}
         <code>inject()</code> returns the nearest provided value, or the default
         passed to <code>createContext()</code>.
       </p>
@@ -93,8 +97,8 @@ export default function Context() {
           subtrees that preserve context ownership.
         </li>
         <li>
-          <Link to="/app/sessions">Sessions</Link> will show a server-backed
-          context pattern for auth.
+          <Link to="/app/sessions">Sessions</Link> covers signed cookies for
+          server-side sign-in state.
         </li>
       </ul>
     </article>

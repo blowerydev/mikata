@@ -24,7 +24,13 @@ function ProfileForm() {
 );
 
 const controlled = await highlight(
-  `<>
+  `import { signal, model } from 'mikata';
+
+const [name, setName] = signal('');
+const [plan, setPlan] = signal('free');
+const [color, setColor] = signal('red');
+
+<>
   <input
     value={name()}
     onInput={(event) => setName(event.currentTarget.value)}
@@ -34,6 +40,10 @@ const controlled = await highlight(
     <option value="free">Free</option>
     <option value="team">Team</option>
   </select>
+
+  {/* A radio needs its own value as the fourth argument. */}
+  <input type="radio" name="color" {...model(color, setColor, 'radio', 'red')} />
+  <input type="radio" name="color" {...model(color, setColor, 'radio', 'blue')} />
 </>`,
   'tsx',
 );
@@ -91,8 +101,8 @@ export default function ModelBinding() {
           input props.
         </li>
         <li>
-          <Link to="/packages/form">Form package</Link> tracks the validation
-          and submit API.
+          <Link to="/state/forms">Forms and validation</Link> covers field
+          errors, schema resolvers, field arrays, and submit handling.
         </li>
       </ul>
     </article>

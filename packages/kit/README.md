@@ -7,8 +7,11 @@ Put files under `src/routes/`, add the Vite plugin, and every request is rendere
 ## Install
 
 ```bash
-pnpm add @mikata/kit @mikata/runtime @mikata/reactivity @mikata/router @mikata/server vite
+pnpm add @mikata/kit @mikata/runtime @mikata/reactivity @mikata/router @mikata/server
+pnpm add -D @mikata/compiler vite
 ```
+
+`pnpm create mikata my-app --kit` generates the files below for you.
 
 A runnable reference app lives at [`examples/kit-ssr/`](../../examples/kit-ssr/).
 
@@ -43,28 +46,28 @@ export default defineConfig({ plugins: [mikata(), mikataKit()] });
 ```tsx
 // src/entry-client.tsx
 import { mount } from '@mikata/kit/client';
-import routes, { notFound } from 'virtual:mikata-routes';
+import * as manifest from 'virtual:mikata-routes';
 
-mount(routes, document.getElementById('root')!, { notFound });
+mount(manifest, document.getElementById('root')!);
 ```
 
 ```tsx
 // src/entry-server.tsx
 import { renderRoute } from '@mikata/kit/server';
-import routes, { notFound, apiRoutes } from 'virtual:mikata-routes';
+import * as manifest from 'virtual:mikata-routes';
 
 export async function render(ctx: {
   url: string;
   request?: Request;
   cookieHeader?: string | null;
 }) {
-  return renderRoute(routes, { ...ctx, notFound });
+  return renderRoute(manifest, ctx);
 }
 
-export { apiRoutes };
+export const { routes, apiRoutes } = manifest;
 ```
 
-`virtual:mikata-routes` is emitted by the plugin — it's your `src/routes/` tree as dynamic imports.
+`virtual:mikata-routes` is emitted by the plugin — it's your `src/routes/` tree as dynamic imports, plus the 404 page and Vite's `base`. Pass the whole manifest so those are kept.
 
 Run `pnpm dev` and the dev server renders each request on the server (loaders run, head tags splice in, CSRF cookie is issued) before handing off to the client.
 
@@ -84,7 +87,7 @@ src/routes/
     └── ping.ts            →  GET /api/ping (API route — see below)
 ```
 
-Files prefixed `_` are ignored (except `_layout.tsx`, which has special meaning). Route files are any of `.tsx`, `.jsx`, `.ts`, `.js`.
+Files prefixed `_` are ignored (except `_layout.tsx`, which has special meaning). Route files are any of `.tsx`, `.jsx`, `.ts`, `.js`, `.mdx` (MDX needs its own compile plugin).
 
 ## Loaders
 
@@ -105,7 +108,35 @@ export default function User() {
 }
 ```
 
-`LoadContext` carries `{ params, url, cookies, request? }`. A thrown error surfaces through the nearest `ErrorBoundary`; the first-paint HTML still flushes with status 500. Error messages ship to the browser, so production replaces them with `Internal Server Error` (and logs the original) unless the error has `expose: true`.
+`LoadContext` carries `{ signal, params, url, cookies }`. `url` is a string, and `signal` aborts when a newer navigation replaces this one. A thrown error surfaces through the nearest `ErrorBoundary`; the first-paint HTML still flushes with status 500. Error messages ship to the browser, so production replaces them with `Internal Server Error` (and logs the original) unless the error has `expose: true`.
+
+### Server-only loaders
+
+`load()` in a route file also ships to the browser. For database access or secrets, put it in a companion file named after the route:
+
+```ts
+// src/routes/users/[id].loader.ts
+import type { LoadContext } from '@mikata/kit/loader';
+import { db } from '../../db';
+
+export async function load({ params }: LoadContext) {
+  const user = await db.users.find(params.id);
+  return { name: user.name };
+}
+```
+
+```tsx
+// src/routes/users/[id].tsx
+import { useLoaderData } from '@mikata/kit/loader';
+import type { load } from './[id].loader';
+
+export default function User() {
+  const data = useLoaderData<typeof load>();
+  return <p>Hello, {data()?.name}!</p>;
+}
+```
+
+Client navigations fetch the result from the server, so this needs a running Kit server rather than static hosting. The returned value is JSON and visible to the browser.
 
 ## Actions + `<Form>`
 
@@ -113,14 +144,14 @@ Non-GET requests to a page route invoke its `action()` export. `<Form>` is a pla
 
 ```tsx
 // src/routes/login.tsx
+import { show } from '@mikata/runtime';
 import { Form } from '@mikata/kit/form';
 import { redirect, useActionData, type ActionContext } from '@mikata/kit/action';
 
 export async function action({ request, cookies }: ActionContext) {
   const form = await request.formData();
   const name = String(form.get('name') ?? '').trim();
-  // expose: a user-facing message, kept in production builds.
-  if (!name) throw Object.assign(new Error('Name is required.'), { expose: true });
+  if (!name) return { error: 'Name is required.' };
   // ...sign a session cookie, etc.
   return redirect('/');
 }
@@ -131,13 +162,16 @@ export default function Login() {
     <Form method="post">
       <input name="name" required />
       <button type="submit">Log in</button>
-      {result()?.error ? (
-        <p class="error">{result()!.error.message}</p>
-      ) : null}
+      {show(
+        () => result()?.error,
+        (message) => <p class="error">{message}</p>,
+      )}
     </Form>
   );
 }
 ```
+
+Return validation problems as data. If an action throws, `useActionData()` rethrows the error to the nearest `ErrorBoundary`.
 
 `redirect(url, status?)` returns a `Response` with a `Location` header — the adapter converts it to an HTTP 302 (or your chosen status). The URL is a real URL, so include the router `base` when the app is mounted under one. Enhanced submits follow in-app targets through the router and other origins with a full navigation. Action data clears automatically on navigation, so the next page doesn't see a stale submit.
 
@@ -145,7 +179,7 @@ If an enhanced submit fails without a per-route result (CSRF `403`, body too lar
 
 ## API routes
 
-A route file with **no default export** and at least one of `GET / POST / PUT / PATCH / DELETE` becomes an API route. Path rules are identical to page routes; layouts don't apply.
+A route file with **no default export** and at least one of `GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS` becomes an API route. Path rules are identical to page routes; layouts don't apply.
 
 ```ts
 // src/routes/api/users/[id].ts
@@ -156,7 +190,7 @@ export async function GET({ params }: ApiContext): Promise<Response> {
 }
 ```
 
-The plugin classifies API vs page routes automatically — your `entry-server.tsx` re-exports `apiRoutes` and kit's adapter dispatches them before touching the renderer.
+The plugin classifies API vs page routes automatically — your `entry-server.tsx` re-exports `apiRoutes` and kit's adapter dispatches them before touching the renderer. `HEAD` falls back to `GET`, and other verbs without a handler get a `405`.
 
 ## Cookies & sessions
 
@@ -197,13 +231,15 @@ Automatic. On every render, kit issues an HttpOnly `mikata_csrf` cookie and embe
 
 The cookie is signed. In production set `MIKATA_CSRF_SECRET` (or pass `renderRoute(..., { csrf: { secret } })`) to a value shared by every server instance; otherwise kit uses a per-process random key, and submissions fail after a restart or when they reach a different instance.
 
-Opt out per-form for public webhook endpoints:
+Forms that post to an API route or another site don't need the token, so leave it out:
 
 ```tsx
-<Form method="post" csrf={false}>…</Form>
+<Form method="post" action="/api/subscribe" csrf={false}>…</Form>
 ```
 
-API routes are **not** CSRF-protected — their auth model is different (Bearer tokens, API keys) and a cookie handshake would break non-browser clients.
+This only omits the token. Page actions still require it and answer `403` without it. For a hand-written `<form>`, read the token with `useCsrfToken()` from `@mikata/kit/csrf`.
+
+API routes are **not** CSRF-protected — their auth model is different (Bearer tokens, API keys) and a cookie handshake would break non-browser clients. If an API route trusts cookies, call `verifyCsrfFromRequest(request, cookies)` from `@mikata/kit/csrf-server` first.
 
 ## Head management
 
@@ -258,6 +294,40 @@ createServer(handler).listen(Number(process.env.PORT) || 3000);
 
 The adapter serves hashed Vite assets from `dist/client/`, dispatches API routes, then falls through to SSR for page routes. `req` / `res` are plain `node:http` — drop the handler into Express/Fastify as middleware if you need extras.
 
+Request bodies are capped at 1 MiB; change that with `maxBodyBytes`. `trustProxy` makes the adapter use `X-Forwarded-Host` and `X-Forwarded-Proto`. Leave it off unless a proxy in front of the server overwrites both headers.
+
+### Static sites
+
+Set `prerender: true` to write every page to `dist/static/` at the end of the server build. Dynamic routes list their pages with `getStaticPaths()`:
+
+```ts
+// vite.config.ts
+mikataKit({ prerender: true });
+```
+
+```tsx
+// src/routes/posts/[slug].tsx
+export function getStaticPaths() {
+  return [{ slug: 'welcome' }, { slug: 'getting-started' }];
+}
+```
+
+The server entry must export `routes`, as in the quickstart. Actions, API routes, and `.loader.ts` navigations need a server and don't work on a static host.
+
+### Edge runtimes
+
+`@mikata/kit/adapter-edge` returns a `(request: Request) => Promise<Response>` handler. It doesn't serve assets or read files, so pass the built `index.html` as a string:
+
+```ts
+import { createFetchHandler } from '@mikata/kit/adapter-edge';
+import template from './dist/client/index.html?raw';
+import * as serverEntry from './dist/server/entry-server.js';
+
+export default { fetch: createFetchHandler({ template, serverEntry }) };
+```
+
+The server renderer and session helper import `node:crypto`, so the host must provide it (`nodejs_compat` on Cloudflare Workers).
+
 ## Subpath reference
 
 Every concern lives on its own export so bundlers can split cleanly between Vite config, browser, and Node.
@@ -268,6 +338,8 @@ Every concern lives on its own export so bundlers can split cleanly between Vite
 | `@mikata/kit/client` | `entry-client.tsx` | `mount`, `ErrorBoundary` |
 | `@mikata/kit/server` | `entry-server.tsx` | `renderRoute` |
 | `@mikata/kit/adapter-node` | `server.js` | `createRequestHandler` |
+| `@mikata/kit/adapter-edge` | edge worker entry | `createFetchHandler` |
+| `@mikata/kit/prerender` | build scripts | `prerender` |
 | `@mikata/kit/loader` | route files | `useLoaderData`, `LoadContext` |
 | `@mikata/kit/action` | route files | `useActionData`, `redirect`, `ActionContext` |
 | `@mikata/kit/form` | route files | `Form` |

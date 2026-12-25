@@ -28,7 +28,7 @@ const notificationExample = await highlight(
   </Notification>
 
   <Loader size="sm" />
-  <Skeleton height={16} width="60%" />
+  <Skeleton height="16px" width="60%" />
 </>`,
   'tsx',
 );

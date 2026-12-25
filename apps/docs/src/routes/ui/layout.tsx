@@ -5,7 +5,7 @@ import { CodeBlock, highlight } from '../../components/CodeBlock';
 export const nav = { title: 'Layout', section: 'UI', order: 3 };
 
 const primitivesExample = await highlight(
-  `import { Container, Stack, Group, Paper, Divider } from '@mikata/ui';
+  `import { Container, Stack, Group, Paper, Divider, Text } from '@mikata/ui';
 
 <Container size="lg">
   <Stack gap="lg">
@@ -15,7 +15,7 @@ const primitivesExample = await highlight(
     </Group>
 
     <Paper withBorder padding="md">
-      Project activity
+      <Text>Project activity</Text>
     </Paper>
 
     <Divider />

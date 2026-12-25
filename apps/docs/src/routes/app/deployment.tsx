@@ -18,27 +18,37 @@ mikataKit({
 
 const nodeServer = await highlight(
   `// server.js
-import http from 'node:http';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { createRequestHandler } from '@mikata/kit/adapter-node';
 import * as serverEntry from './dist/server/entry-server.js';
 
 const handler = createRequestHandler({
-  clientDir: 'dist/client',
+  clientDir: fileURLToPath(new URL('./dist/client', import.meta.url)),
   serverEntry,
-  trustProxy: true,
+  // Turn on only behind a proxy that overwrites X-Forwarded-Host and
+  // X-Forwarded-Proto. Otherwise clients can forge request.url.
+  // trustProxy: true,
 });
 
-http.createServer(handler).listen(process.env.PORT ?? 3000);`,
+createServer(handler).listen(Number(process.env.PORT) || 3000);`,
   'js',
 );
 
 const edgeHandler = await highlight(
-  `import { createFetchHandler } from '@mikata/kit/adapter-edge';
+  `// worker.ts (Cloudflare Workers with an ASSETS binding)
+import { createFetchHandler } from '@mikata/kit/adapter-edge';
 import template from './dist/client/index.html?raw';
 import * as serverEntry from './dist/server/entry-server.js';
 
+const handler = createFetchHandler({ template, serverEntry });
+
 export default {
-  fetch: createFetchHandler({ template, serverEntry }),
+  async fetch(request: Request, env: { ASSETS: { fetch(request: Request): Promise<Response> } }) {
+    // Try the built assets first. Page requests fall through to Kit.
+    const asset = await env.ASSETS.fetch(request);
+    return asset.status === 404 ? handler(request) : asset;
+  },
 };`,
   'ts',
 );
@@ -78,14 +88,30 @@ export default function Deployment() {
         built client assets and dispatches dynamic requests through Kit.
       </p>
       <CodeBlock html={nodeServer} />
+      <p>
+        Request bodies are limited to 1 MiB. Raise <code>maxBodyBytes</code>{' '}
+        for larger uploads. Set <code>MIKATA_CSRF_SECRET</code> to one value
+        shared by every instance, otherwise form submissions fail after a
+        restart or when another instance receives them.
+      </p>
 
       <h2>Edge runtime</h2>
       <p>
         Use the edge adapter for platforms that call a Fetch handler. The
         platform should serve static assets; the adapter handles SSR, API
         dispatch, enhanced forms, redirects, and cookies for dynamic requests.
+        It reads no files, so bundle the built <code>index.html</code> as a
+        string.
       </p>
       <CodeBlock html={edgeHandler} />
+      <p>
+        Kit's server renderer and session helper import{' '}
+        <code>node:crypto</code>, so the host must provide that module. On
+        Cloudflare Workers, enable the <code>nodejs_compat</code> flag. Exclude
+        the built <code>index.html</code> from the asset binding, or requests
+        for <code>/</code> receive the empty template. Your host sets its own
+        body size limit; the edge adapter does not add one.
+      </p>
 
       <h2>Host checklist</h2>
       <table>
@@ -110,7 +136,7 @@ export default function Deployment() {
           </tr>
           <tr>
             <td>Global low-latency SSR</td>
-            <td>Edge runtime, if dependencies are Fetch-compatible.</td>
+            <td>Edge runtime, if it provides node:crypto and your dependencies are Fetch-compatible.</td>
           </tr>
         </tbody>
       </table>

@@ -26,8 +26,8 @@ export default function Introduction() {
     <article>
       <h1>Introduction</h1>
       <p>
-        Mikata is a UI framework built on three ideas: <strong>signals</strong>,
-        <strong> no virtual DOM</strong>, and <strong>components that run
+        Mikata is a UI framework built on three ideas: <strong>signals</strong>,{' '}
+        <strong>no virtual DOM</strong>, and <strong>components that run
         exactly once</strong>. Together they add up to code that's easier to
         write, cheaper to run, and simpler to reason about.
       </p>

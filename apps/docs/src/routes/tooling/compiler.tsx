@@ -77,8 +77,8 @@ export default function CompilerTooling() {
 
       <h2>TypeScript setup</h2>
       <p>
-        Keep JSX preserved so the compiler sees it. The scaffold uses
-        <code>jsxImportSource: "mikata"</code> for umbrella-package apps and
+        Keep JSX preserved so the compiler sees it. The scaffold uses{' '}
+        <code>jsxImportSource: "mikata"</code> for umbrella-package apps and{' '}
         <code>@mikata/runtime</code> for focused Kit templates.
       </p>
       <CodeBlock html={tsconfig} />
@@ -98,7 +98,7 @@ export default function CompilerTooling() {
               <code>dev</code>
             </td>
             <td>
-              <code>true</code>
+              On unless Vite runs in <code>production</code> mode
             </td>
             <td>Enables development diagnostics and sets <code>__DEV__</code>.</td>
           </tr>

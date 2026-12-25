@@ -36,8 +36,8 @@ export default function Home() {
           adapters for Node and edge.
         </li>
         <li>
-          <strong>@mikata/ui</strong> - 80+ accessible components with live
-          playgrounds on the docs pages.
+          <strong>@mikata/ui</strong> - 80+ accessible components with themes,
+          generated props tables, and live examples of the common ones.
         </li>
         <li>
           <strong>Optional packages</strong> for stores, forms, persistence,

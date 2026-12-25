@@ -20,6 +20,7 @@ import { FEATURES } from './types.js';
 import {
   generateAppTest,
   generateAppTsx,
+  generateKitFiles,
   generateKitTest,
   generateMainTsx,
   generateRouterAbout,
@@ -114,6 +115,7 @@ function writeProject(cfg: ResolvedConfig, targetDir: string): void {
 
   // Strip unselected conditional blocks and write to disk.
   const selected = new Set<Feature>(features);
+  const styled = selected.has('ui') || selected.has('tailwind');
   const unknownTags = new Set<string>();
   for (const [relPath, content] of files) {
     // feature.json files only carry package.json patches - not project output.
@@ -121,7 +123,11 @@ function writeProject(cfg: ResolvedConfig, targetDir: string): void {
     // _package.json is the merge source - the final package.json is written below.
     if (relPath === '_package.json') continue;
 
-    const processed = applyConditionalBlocks(content, selected, unknownTags);
+    let processed = applyConditionalBlocks(content, selected, unknownTags);
+    // Kit links stylesheets from the plugin so the first paint is styled.
+    if (selected.has('kit') && styled && relPath === 'vite.config.ts') {
+      processed = processed.replace('mikataKit(),', `mikataKit({ css: '/src/index.css' }),`);
+    }
     const outPath = join(targetDir, renameDotfiles(relPath));
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, processed);
@@ -138,7 +144,12 @@ function writeProject(cfg: ResolvedConfig, targetDir: string): void {
 
   // Kit apps drive everything through file-based routes in src/routes/ - the
   // client/server entries come from the kit feature overlay, not this generator.
-  if (!selected.has('kit')) {
+  if (selected.has('kit')) {
+    for (const [relPath, content] of generateKitFiles(selected)) {
+      writeFileSync(join(targetDir, relPath), content);
+      process.stdout.write(pc.dim(`  ${pc.green('+')} ${relPath}\n`));
+    }
+  } else {
     mkdirSync(join(targetDir, 'src'), { recursive: true });
     writeFileSync(join(targetDir, 'src', 'main.tsx'), generateMainTsx(selected));
     process.stdout.write(pc.dim(`  ${pc.green('+')} src/main.tsx\n`));
@@ -159,7 +170,7 @@ function writeProject(cfg: ResolvedConfig, targetDir: string): void {
   }
 
   if (selected.has('kit') && selected.has('testing')) {
-    writeFileSync(join(targetDir, 'src', 'app.test.ts'), generateKitTest());
+    writeFileSync(join(targetDir, 'src', 'app.test.ts'), generateKitTest(selected));
     process.stdout.write(pc.dim(`  ${pc.green('+')} src/app.test.ts\n`));
   }
 

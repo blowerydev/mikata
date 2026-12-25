@@ -41,8 +41,8 @@ const contentExample = await highlight(
 
   <Timeline
     items={[
-      { title: 'Created', description: 'Project opened' },
-      { title: 'Reviewed', description: 'Ready for approval' },
+      { title: 'Created', children: <p>Project opened</p> },
+      { title: 'Reviewed', children: <p>Ready for approval</p> },
     ]}
   />
 </>`,

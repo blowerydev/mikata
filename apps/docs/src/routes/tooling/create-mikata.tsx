@@ -16,10 +16,9 @@ const fullStack = await highlight(
   `pnpm create mikata dashboard \\
   --template full \\
   --kit \\
-  --ui \\
-  --testing \\
-  --eslint \\
-  --pm pnpm`,
+  --persist \\
+  --pm pnpm \\
+  --yes`,
   'shell',
 );
 
@@ -95,7 +94,7 @@ export default function CreateMikataTooling() {
       <h2>Feature flags</h2>
       <p>
         Explicit flags are merged with the preset. A <code>--no-*</code> flag
-        removes a preset feature. When <code>--kit</code> and
+        removes a preset feature. When <code>--kit</code> and{' '}
         <code>--router</code> are both selected, the scaffold keeps Kit and
         drops the manual router because Kit provides file-based routing.
       </p>
@@ -108,13 +107,13 @@ export default function CreateMikataTooling() {
         </thead>
         <tbody>
           {[
-            ['--router', '@mikata/router and src/pages examples'],
+            ['--router', 'A route table, Link navigation, and src/pages examples'],
             ['--kit', '@mikata/kit entries, src/routes, API route, and server.js'],
             ['--ui', '@mikata/ui, stylesheet import, and ThemeProvider'],
             ['--icons', '@mikata/icons examples'],
-            ['--form', '@mikata/form example code'],
-            ['--i18n', '@mikata/i18n dictionaries and provider setup'],
-            ['--store', '@mikata/store query example'],
+            ['--form', 'A contact form built with createForm'],
+            ['--i18n', 'English and French messages and provider setup'],
+            ['--store', 'A createQuery example'],
             ['--persist', '@mikata/persist counter state'],
             ['--testing', 'Vitest, jsdom, @mikata/testing, and a sample test'],
             ['--eslint', 'ESLint 9 flat config and Mikata rules'],
@@ -129,6 +128,13 @@ export default function CreateMikataTooling() {
           ))}
         </tbody>
       </table>
+      <p>
+        Router, form, i18n, and store examples import from{' '}
+        <code>mikata</code>, so those flags do not add a separate dependency.
+        With <code>--kit</code>, the same examples appear on{' '}
+        <code>src/routes/index.tsx</code> and providers are set up in{' '}
+        <code>src/routes/_layout.tsx</code>.
+      </p>
 
       <h2>Non-interactive scaffolds</h2>
       <p>
@@ -156,7 +162,7 @@ export default function CreateMikataTooling() {
           the generated files.
         </li>
         <li>
-          <Link to="/packages/create-mikata">create-mikata package reference</Link>
+          <Link to="/packages/create-mikata">create-mikata package reference</Link>{' '}
           lists the CLI surface.
         </li>
       </ul>

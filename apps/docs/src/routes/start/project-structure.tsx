@@ -172,6 +172,13 @@ export default function ProjectStructure() {
         adds <code>vitest.config.ts</code> and <code>src/App.test.tsx</code>,
         and Tailwind adds <code>src/index.css</code> plus PostCSS config.
       </p>
+      <p>
+        Kit apps wire the same features into the route tree. Stylesheets are
+        listed in the <code>css</code> option of <code>mikataKit()</code>,
+        providers are set up in <code>src/routes/_layout.tsx</code>, examples
+        appear on <code>src/routes/index.tsx</code>, and the sample test is{' '}
+        <code>src/app.test.ts</code>, which renders the home page on the server.
+      </p>
 
       <h2>Where next</h2>
       <ul>

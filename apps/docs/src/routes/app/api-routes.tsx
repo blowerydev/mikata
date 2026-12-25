@@ -27,7 +27,9 @@ export async function PATCH({ request, params }: ApiContext) {
 );
 
 const cookieExample = await highlight(
-  `export function POST({ cookies }: ApiContext) {
+  `import type { ApiContext } from '@mikata/kit/api';
+
+export function POST({ cookies }: ApiContext) {
   cookies.set('seen-api', '1', {
     path: '/',
     httpOnly: true,
@@ -56,8 +58,8 @@ export default function ApiRoutes() {
 
       <h2>Method handlers</h2>
       <p>
-        Export <code>GET</code>, <code>POST</code>, <code>PUT</code>,
-        <code>PATCH</code>, <code>DELETE</code>, <code>HEAD</code>, or
+        Export <code>GET</code>, <code>POST</code>, <code>PUT</code>,{' '}
+        <code>PATCH</code>, <code>DELETE</code>, <code>HEAD</code>, or{' '}
         <code>OPTIONS</code>. A module with method exports and no default export
         is treated as an API endpoint.
       </p>
@@ -96,7 +98,11 @@ export default function ApiRoutes() {
           </tr>
           <tr>
             <td>CSRF</td>
-            <td>Not applied automatically. Protect credentialed APIs explicitly.</td>
+            <td>
+              Not applied automatically. Protect credentialed APIs with{' '}
+              <code>verifyCsrfFromRequest()</code> from{' '}
+              <Link to="/app/sessions">@mikata/kit/csrf-server</Link>.
+            </td>
           </tr>
         </tbody>
       </table>

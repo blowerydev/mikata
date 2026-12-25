@@ -28,7 +28,7 @@ export function ContactForm() {
         <Stack gap="sm">
           <Title order={3}>Contact</Title>
           <TextInput label="Name" {...form.getInputProps('name')} />
-          <TextInput label="Email" {...form.getInputProps('email')} />
+          <TextInput type="email" label="Email" {...form.getInputProps('email')} />
           <Button type="submit">Send</Button>
         </Stack>
       </form>

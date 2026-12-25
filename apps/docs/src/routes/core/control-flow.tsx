@@ -28,11 +28,13 @@ const staticShowExample = await highlight(
 );
 
 const eachExample = await highlight(
-  `import { each } from 'mikata';
+  `import { each, signal } from 'mikata';
+
+const [todos, setTodos] = signal([{ id: 1, text: 'Write docs' }]);
 
 <ul>
   {each(
-    () => todos(),
+    todos,
     (todo, index) => <li>{index() + 1}. {todo.text}</li>,
     () => <li>No todos yet</li>,
     { key: (todo) => todo.id }
@@ -46,8 +48,8 @@ const staticEachExample = await highlight(
 
 <ul>
   {each(
-    () => menuItems,
-    (item) => <li>{item.label}</li>,
+    () => ['Overview', 'Billing', 'Team'],
+    (item) => <li>{item}</li>,
     { static: true }
   )}
 </ul>`,
@@ -55,10 +57,12 @@ const staticEachExample = await highlight(
 );
 
 const switchExample = await highlight(
-  `import { switchMatch, Dynamic } from 'mikata';
+  `import { signal, switchMatch, Dynamic } from 'mikata';
+
+const [status, setStatus] = signal<'idle' | 'loading' | 'error' | 'success'>('idle');
 
 {switchMatch(
-  () => status(),
+  status,
   {
     loading: () => <Spinner />,
     error: () => <ErrorMessage />,
@@ -94,7 +98,7 @@ export default function ControlFlow() {
       </p>
       <p>
         A branch stays mounted while the condition keeps selecting it: a
-        boolean condition going from <code>true</code> to <code>true</code>
+        boolean condition going from <code>true</code> to <code>true</code>{' '}
         does not rebuild anything. The main branch remounts only when the
         truthy value itself changes (by <code>Object.is</code>), since that
         value is what the render callback received. Signals read while a
@@ -143,7 +147,7 @@ export default function ControlFlow() {
         store, or a signal read inside the row) rather than item fields.
       </p>
       <p>
-        The second argument receives an index signal. Call <code>index()</code>
+        The second argument receives an index signal. Call <code>index()</code>{' '}
         inside JSX when the visible row number should update after moves.
       </p>
       <p>

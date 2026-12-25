@@ -90,7 +90,7 @@ export default function Overlays() {
       <p>Open the dialog, then choose Manage access. Tab stays inside the active panel. Press Escape once per layer to return to the original button.</p>
       <DialogExample />
       <p>
-        Keep open state outside the overlay. <code>Modal</code> and
+        Keep open state outside the overlay. <code>Modal</code> and{' '}
         <code>Drawer</code> require <code>onClose</code> so escape, close
         buttons, and outside clicks can all request the same state transition.
       </p>
@@ -139,7 +139,7 @@ export default function Overlays() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/ui/navigation">Navigation</Link> covers <code>Menu</code>
+          <Link to="/ui/navigation">Navigation</Link> covers <code>Menu</code>{' '}
           and route-oriented controls.
         </li>
         <li>

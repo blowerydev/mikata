@@ -25,6 +25,9 @@ function staticNode(html: string, slot: unknown) {
   };
 }
 
+/** Text next to other text is wrapped in `<mkt-slot>`; look through it. */
+const unwrapped = (html: string) => html.replace(/<\/?mkt-slot[^>]*>/g, '');
+
 describe('renderRoute', () => {
   it('renders the matching route to HTML', async () => {
     const Home = staticNode('<h1>Home <!>!</h1>', 'page');
@@ -34,11 +37,11 @@ describe('renderRoute', () => {
       { path: '/about', component: () => _createComponent(About, {}) },
     ];
     const { html: homeHtml } = await renderRoute(routes, { url: '/' });
-    expect(homeHtml).toContain('Home page');
+    expect(unwrapped(homeHtml)).toContain('Home page');
     expect(homeHtml).not.toContain('About');
 
     const { html: aboutHtml } = await renderRoute(routes, { url: '/about' });
-    expect(aboutHtml).toContain('About page');
+    expect(unwrapped(aboutHtml)).toContain('About page');
     expect(aboutHtml).not.toContain('Home');
   });
 
@@ -56,7 +59,7 @@ describe('renderRoute', () => {
     ];
     const { html } = await renderRoute(routes, { url: '/lazy' });
     expect(importCount).toBe(1);
-    expect(html).toContain('lazy loaded');
+    expect(unwrapped(html)).toContain('lazy loaded');
   });
 
   it('does not eagerly import non-matching lazy routes', async () => {
@@ -100,7 +103,7 @@ describe('renderRoute', () => {
     ];
     const { html } = await renderRoute(routes, { url: '/app/detail' });
     expect(childLoaded).toBe(true);
-    expect(html).toContain('child hi');
+    expect(unwrapped(html)).toContain('child hi');
   });
 
   it('strips query string and fragment from match URL', async () => {
@@ -109,7 +112,7 @@ describe('renderRoute', () => {
       { path: '/about', component: () => _createComponent(About, {}) },
     ];
     const { html } = await renderRoute(routes, { url: '/about?foo=1#bar' });
-    expect(html).toContain('about ok');
+    expect(unwrapped(html)).toContain('about ok');
   });
 
   it('returns status 200 for a matched route', async () => {
@@ -141,7 +144,7 @@ describe('renderRoute', () => {
     it('matches /docs/about against route /about when base=/docs', async () => {
       const { html, status } = await renderRoute(routes, { url: '/docs/about', base: '/docs' });
       expect(status).toBe(200);
-      expect(html).toContain('About page');
+      expect(unwrapped(html)).toContain('About page');
     });
 
     it('preloads lazy routes after stripping the base', async () => {
@@ -162,19 +165,19 @@ describe('renderRoute', () => {
       });
       expect(status).toBe(200);
       expect(loaded).toBe(1);
-      expect(html).toContain('Lazy page');
+      expect(unwrapped(html)).toContain('Lazy page');
     });
 
     it('treats the bare base path as the route root', async () => {
       const { html, status } = await renderRoute(routes, { url: '/docs', base: '/docs' });
       expect(status).toBe(200);
-      expect(html).toContain('Home page');
+      expect(unwrapped(html)).toContain('Home page');
     });
 
     it('preserves the search/hash when stripping the base off a base-only URL', async () => {
       const { html, status } = await renderRoute(routes, { url: '/docs?q=1', base: '/docs' });
       expect(status).toBe(200);
-      expect(html).toContain('Home page');
+      expect(unwrapped(html)).toContain('Home page');
     });
 
     it('normalizes absolute URLs before stripping the base', async () => {
@@ -183,7 +186,7 @@ describe('renderRoute', () => {
         base: '/docs',
       });
       expect(status).toBe(200);
-      expect(html).toContain('About page');
+      expect(unwrapped(html)).toContain('About page');
     });
 
     it('treats an absolute base-only URL as the route root', async () => {
@@ -192,7 +195,7 @@ describe('renderRoute', () => {
         base: '/docs',
       });
       expect(status).toBe(200);
-      expect(html).toContain('Home page');
+      expect(unwrapped(html)).toContain('Home page');
     });
 
     it('does not strip an incidental base prefix (/docsfoo vs base=/docs)', async () => {
@@ -210,7 +213,7 @@ describe('renderRoute', () => {
     it('is a no-op when base is empty', async () => {
       const { html, status } = await renderRoute(routes, { url: '/about' });
       expect(status).toBe(200);
-      expect(html).toContain('About page');
+      expect(unwrapped(html)).toContain('About page');
     });
   });
 
@@ -239,7 +242,7 @@ describe('renderRoute', () => {
         url: '/users/42',
       });
       expect(loadCount).toBe(1);
-      expect(html).toContain('hello user-42');
+      expect(unwrapped(html)).toContain('hello user-42');
       expect(stateScript).toContain(LOADER_DATA_GLOBAL);
       expect(stateScript).toContain('"name":"user-42"');
     });
@@ -314,7 +317,7 @@ describe('renderRoute', () => {
         }),
       });
       expect(status).toBe(404);
-      expect(html).toContain('not found');
+      expect(unwrapped(html)).toContain('not found');
       expect(html).not.toContain('home');
     });
 
@@ -636,7 +639,7 @@ describe('renderRoute', () => {
         url: '/c',
         ...csrf,
       });
-      expect(html).toContain('status saved');
+      expect(unwrapped(html)).toContain('status saved');
     });
 
     it('rethrows action errors through ErrorBoundary in the rendered tree', async () => {
@@ -871,7 +874,7 @@ describe('renderRoute', () => {
       },
     ];
     const { html } = await renderRoute(routes, { url: '/page' });
-    expect(html).toContain('child hi');
+    expect(unwrapped(html)).toContain('child hi');
     expect(html).not.toContain('[object Object]');
   });
 
@@ -888,12 +891,12 @@ describe('renderRoute', () => {
     };
 
     const { html: hit } = await renderRoute(manifest, { url: '/' });
-    expect(hit).toContain('home ok');
+    expect(unwrapped(hit)).toContain('home ok');
 
     const { html: miss, status } = await renderRoute(manifest, {
       url: '/nope',
     });
-    expect(miss).toContain('missing page');
+    expect(unwrapped(miss)).toContain('missing page');
     expect(status).toBe(404);
   });
 
@@ -915,7 +918,7 @@ describe('renderRoute', () => {
           _createComponent(FromOptions, {}) as unknown as Node | null,
       }),
     });
-    expect(html).toContain('options 404');
+    expect(unwrapped(html)).toContain('options 404');
     expect(html).not.toContain('manifest 404');
   });
 });

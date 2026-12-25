@@ -6,6 +6,7 @@ import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import type { AvatarProps, AvatarGroupProps } from './Avatar.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './Avatar.css';
 
 const UserSilhouette: IconNode = [
@@ -97,9 +98,7 @@ export function AvatarGroup(userProps: AvatarGroupProps): HTMLElement {
     });
     renderEffect(() => { el.dataset.spacing = props.spacing ?? 'sm'; });
 
-    for (const child of props.children) {
-      if (child.parentNode !== el) el.appendChild(child);
-    }
+    appendChildren(el, props.children);
 
     assignRef(props.ref, el);
   });

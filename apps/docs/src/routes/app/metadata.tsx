@@ -31,9 +31,13 @@ export default defineConfig({
   plugins: [
     mikata(),
     mikataKit({
-      css: ['/assets/app.css'],
+      css: '/src/styles.css',
       colorSchemeInit: true,
-      preHydrate: ['/assets/pre-hydrate.js'],
+      // Inlined into <head>, so it must not use imports or outer variables.
+      preHydrate: () => {
+        const density = localStorage.getItem('density');
+        if (density) document.documentElement.dataset.density = density;
+      },
     }),
   ],
 });`,
@@ -110,10 +114,20 @@ export default function Metadata() {
       <h2>Pre-hydration assets</h2>
       <p>
         The Vite plugin can inject render-blocking styles, color-scheme
-        initialization, and scripts that should run before hydration. Use this
-        for tiny setup code that must affect the first paint.
+        initialization, and code that must run before the first paint.{' '}
+        <code>preHydrate</code> takes a function, or an array of functions, and
+        inlines its source into the page. Each function must be self-contained:
+        no imports, closures, or <code>await</code>.
       </p>
       <CodeBlock html={viteExample} />
+      <p>
+        <code>colorSchemeInit</code> reads{' '}
+        <code>localStorage['mikata-color-scheme']</code>, falls back to the
+        system preference, and sets <code>data-mkt-color-scheme</code> on{' '}
+        <code>&lt;html&gt;</code>. Pass an object with <code>storageKey</code>,{' '}
+        <code>attribute</code>, or <code>fallback</code> to change that. The
+        storage key must match the one your theme toggle writes.
+      </p>
 
       <h2>Where next</h2>
       <ul>

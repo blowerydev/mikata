@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { ListProps, ListItemProps } from './List.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './List.css';
 
 export function ListItem(userProps: ListItemProps = {}): HTMLLIElement {
@@ -30,10 +31,8 @@ export function ListItem(userProps: ListItemProps = {}): HTMLLIElement {
       if (children != null) {
         if (typeof children === 'string') {
           if (body.textContent !== children) body.textContent = children;
-        } else if (Array.isArray(children)) {
-          for (const c of children) if (c.parentNode !== body) body.appendChild(c);
-        } else if (children.parentNode !== body) {
-          body.appendChild(children);
+        } else {
+          appendChildren(body, children);
         }
       }
     });
@@ -78,8 +77,8 @@ export function List(userProps: ListProps = {}): HTMLElement {
           iconWrap.appendChild(typeof icon === 'function' ? icon() : icon.cloneNode(true));
           child.insertBefore(iconWrap, child.firstChild);
         }
-        if (child.parentNode !== el) el.appendChild(child);
       }
+      appendChildren(el, arr);
     }
 
     assignRef(props.ref, el);

@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { codeToHtml } from 'shiki';
 import type { Plugin } from 'vite';
 import { PACKAGE_DOCS } from './package-docs';
+import { componentDocFiles, readComponentDocs } from './ui-props';
 
 export function parsePage(source: string, file: string) {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -41,12 +42,13 @@ export function docsPlugin(): Plugin {
   let root: string;
   const indexId = 'virtual:docs-index';
   const packagesId = 'virtual:package-guides';
+  const componentsId = 'virtual:ui-components';
   return {
     name: 'mikata-docs',
     enforce: 'pre',
     configResolved(config) { root = join(config.root, 'src/routes'); },
     resolveId(id) {
-      if (id === indexId || id === packagesId) return '\0' + id;
+      if (id === indexId || id === packagesId || id === componentsId) return '\0' + id;
     },
     async load(id) {
       if (id === '\0' + packagesId) {
@@ -56,6 +58,11 @@ export function docsPlugin(): Plugin {
           install: await highlight(pkg.install, 'shell'),
         })));
         return 'export const guides = ' + JSON.stringify(guides);
+      }
+      if (id === '\0' + componentsId) {
+        const uiSrc = join(root, '../../../../packages/ui/src');
+        for (const file of componentDocFiles(uiSrc)) this.addWatchFile(file);
+        return 'export const componentGroups = ' + JSON.stringify(readComponentDocs(uiSrc));
       }
       if (id !== '\0' + indexId) return;
       const outlines: Record<string, { title: string; id: string }[]> = {};

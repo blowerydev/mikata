@@ -19,12 +19,13 @@ pnpm create mikata my-app --template full
 pnpm create mikata my-app --router --ui --icons
 ```
 
-Available features include `router`, `ui`, `icons`, `form`, `i18n`, `store`, `persist`, `testing`, `eslint`, `tailwind`, and `kit`.
+Add `--yes` to skip the prompts. Available features include `router`, `ui`, `icons`, `form`, `i18n`, `store`, `persist`, `testing`, `eslint`, `tailwind`, and `kit`.
 
 Install individual packages:
 
 ```bash
-pnpm add @mikata/runtime @mikata/reactivity @mikata/compiler
+pnpm add @mikata/runtime @mikata/reactivity
+pnpm add -D @mikata/compiler
 ```
 
 Or install the umbrella package. Compiled JSX imports the runtime and reactivity packages directly, so add those too:
@@ -33,6 +34,17 @@ Or install the umbrella package. Compiled JSX imports the runtime and reactivity
 pnpm add mikata @mikata/runtime @mikata/reactivity
 pnpm add -D @mikata/compiler
 ```
+
+Then add the compiler to your Vite config:
+
+```ts
+import { defineConfig } from 'vite';
+import mikata from '@mikata/compiler';
+
+export default defineConfig({ plugins: [mikata()] });
+```
+
+For type checking, set `"jsx": "preserve"` and `"jsxImportSource": "mikata"` in `tsconfig.json` (or `"@mikata/runtime"` without the umbrella package).
 
 ## Example
 
@@ -58,13 +70,13 @@ function TodoList() {
       <input
         value={input()}
         onInput={(e) => setInput(e.currentTarget.value)}
-        onKeydown={(e) => e.key === 'Enter' && add()}
+        onKeyDown={(e) => e.key === 'Enter' && add()}
       />
       <button onClick={add}>Add</button>
 
       <ul>
         {/* Rows are keyed by item reference: `toggle` gives only the
-            changed todo a new object, so only that row re-renders. */}
+            changed todo a new object, so only that row is recreated. */}
         {each(todos, (todo) => (
           <li
             style={{ textDecoration: todo.done ? 'line-through' : 'none' }}
@@ -90,7 +102,7 @@ render(() => <TodoList />, document.getElementById('app')!);
 
 Mikata can be used as a small reactive runtime or as a fuller app stack.
 
-- `mikata`: umbrella package that re-exports the most commonly used pieces
+- `mikata`: umbrella package that re-exports reactivity, runtime, router, store, form, and i18n
 - Core: `@mikata/reactivity`, `@mikata/runtime`, `@mikata/compiler`
 - App stack: `@mikata/router`, `@mikata/server`, `@mikata/kit`
 - Extras: `@mikata/ui`, `@mikata/store`, `@mikata/persist`, `@mikata/i18n`, `@mikata/form`, `@mikata/icons`, `@mikata/testing`, `@mikata/eslint-plugin`
@@ -109,7 +121,7 @@ The docs site goes into package-level detail, SSR, routing, UI components, forms
 
 The [project roadmap](docs/roadmap.md) tracks stability fixes, upcoming features and release checks.
 
-Requires Node 18+ and pnpm 10+.
+Requires Node 20.19+, 22.13+ or 24+, and pnpm 10+.
 
 ```bash
 pnpm install
@@ -128,6 +140,9 @@ Repo layout:
 - `playground/`: dev-only app wired to workspace packages
 - `integration/`: cross-package integration tests
 - `apps/docs/`: source for the docs site
+- `bench/`: performance benchmarks
+- `docs/`: project roadmap
+- `scripts/`: repository tooling
 
 ## License
 

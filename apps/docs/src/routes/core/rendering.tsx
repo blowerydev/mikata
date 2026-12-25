@@ -37,7 +37,7 @@ export default function Rendering() {
     <article>
       <h1>Rendering &amp; hydration</h1>
       <p>
-        <code>render()</code> mounts a fresh client tree. <code>hydrate()</code>
+        <code>render()</code> mounts a fresh client tree. <code>hydrate()</code>{' '}
         adopts server-rendered DOM and wires events and reactive bindings onto
         the nodes that are already on the page.
       </p>
@@ -62,7 +62,7 @@ export default function Rendering() {
       <h2>Deferred hydration</h2>
       <p>
         Pass <code>defer</code> when the client should wait before walking the
-        SSR DOM. <code>'css'</code> waits for stylesheets, <code>'load'</code>
+        SSR DOM. <code>'css'</code> waits for stylesheets, <code>'load'</code>{' '}
         waits for the window load event, and <code>'idle'</code> waits for idle
         time. You can also provide a custom readiness function.
       </p>

@@ -50,13 +50,18 @@ const rules: Record<string, Rule.RuleModule> = {
   'prefer-selector-in-each': preferSelectorInEach,
 };
 
-const plugin: ESLint.Plugin = {
+type ConfigName = 'recommended' | 'recommended-kit';
+type LegacyConfigName = 'legacy-recommended' | 'legacy-recommended-kit';
+type Configs = Record<ConfigName, Linter.FlatConfig> & Record<LegacyConfigName, Linter.LegacyConfig>;
+
+const plugin: ESLint.Plugin & { configs: Configs } = {
   meta: {
     name: '@mikata/eslint-plugin',
     version: '0.1.0',
   },
   rules,
-  configs: {},
+  // Filled in below: the flat configs refer back to the plugin.
+  configs: {} as Configs,
 };
 
 // Flat config - listed directly in the exported config array.
@@ -101,14 +106,14 @@ const recommendedKitLegacy: Linter.LegacyConfig = {
   rules: recommendedKitFlat.rules,
 };
 
-(plugin.configs as Record<string, unknown>).recommended = recommendedFlat;
-(plugin.configs as Record<string, unknown>)['recommended-kit'] = recommendedKitFlat;
-(plugin.configs as Record<string, unknown>)['legacy-recommended'] = recommendedLegacy;
-(plugin.configs as Record<string, unknown>)['legacy-recommended-kit'] = recommendedKitLegacy;
+plugin.configs.recommended = recommendedFlat;
+plugin.configs['recommended-kit'] = recommendedKitFlat;
+plugin.configs['legacy-recommended'] = recommendedLegacy;
+plugin.configs['legacy-recommended-kit'] = recommendedKitLegacy;
 
 // ESLint reads `rules` and `configs` straight off a required plugin, so the
 // CommonJS build needs them as named exports next to `default`.
-const configs: ESLint.Plugin['configs'] = plugin.configs;
+const configs: Configs = plugin.configs;
 const meta: ESLint.Plugin['meta'] = plugin.meta;
 
 export default plugin;

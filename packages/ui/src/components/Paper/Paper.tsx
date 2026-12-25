@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { PaperProps } from './Paper.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './Paper.css';
 
 export function Paper(userProps: PaperProps = {}): HTMLElement {
@@ -24,14 +25,7 @@ export function Paper(userProps: PaperProps = {}): HTMLElement {
     renderEffect(() => { el.dataset.radius = props.radius ?? 'sm'; });
     renderEffect(() => { el.dataset.padding = props.padding ?? 'md'; });
 
-    const children = props.children;
-    if (children) {
-      if (Array.isArray(children)) {
-        for (const c of children) if (c.parentNode !== el) el.appendChild(c);
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, props.children);
 
     assignRef(props.ref, el);
   });

@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { StackProps } from './Stack.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './Stack.css';
 
 export function Stack(userProps: StackProps = {}): HTMLElement {
@@ -28,14 +29,7 @@ export function Stack(userProps: StackProps = {}): HTMLElement {
     renderEffect(() => { el.style.alignItems = props.align ?? ''; });
     renderEffect(() => { el.style.justifyContent = props.justify ?? ''; });
 
-    const children = props.children;
-    if (children) {
-      if (Array.isArray(children)) {
-        for (const c of children) if (c.parentNode !== el) el.appendChild(c);
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, props.children);
 
     assignRef(props.ref, el);
   });

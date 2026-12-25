@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { VisuallyHiddenProps } from './VisuallyHidden.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './VisuallyHidden.css';
 
 export function VisuallyHidden(userProps: VisuallyHiddenProps = {}): HTMLElement {
@@ -18,10 +19,8 @@ export function VisuallyHidden(userProps: VisuallyHiddenProps = {}): HTMLElement
     if (children != null) {
       if (typeof children === 'string') {
         if (el.textContent !== children) el.textContent = children;
-      } else if (Array.isArray(children)) {
-        for (const c of children) if (c.parentNode !== el) el.appendChild(c);
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
+      } else {
+        appendChildren(el, children);
       }
     }
 

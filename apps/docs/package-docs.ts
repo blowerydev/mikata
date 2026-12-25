@@ -30,10 +30,10 @@ export const PACKAGE_DOCS: readonly PackageDoc[] = [
     title: 'mikata',
     description:
       'Umbrella package that re-exports the most common app APIs from reactivity, runtime, router, store, form, i18n, and icons.',
-    install: 'pnpm add mikata',
+    install: 'pnpm add mikata @mikata/runtime @mikata/reactivity\npnpm add -D @mikata/compiler',
     imports: ['signal, computed, render, show, each', 'createRouter, Link, routeOutlet', 'createStore, createQuery, createForm'],
     source: 'packages/mikata',
-    tests: ['packages/mikata/src/index.ts'],
+    tests: ['packages/mikata/__tests__'],
     whenToUse: [
       'App code that wants one simple import surface.',
       'Docs, tutorials, and starter templates where copy-paste clarity matters.',
@@ -83,12 +83,19 @@ render(() => <Counter />, document.getElementById('root')!);`,
     ],
     apis: [
       { name: 'signal(initial)', kind: 'State', description: 'Creates a read signal and setter pair.' },
-      { name: 'subscribe(signal, fn)', kind: 'State', description: 'Direct store-style subscription for a single signal value.' },
+      { name: 'subscribe(signal, fn)', kind: 'State', description: 'Calls fn immediately, then synchronously on every change to one signal, even inside batch().' },
       { name: 'computed(fn)', kind: 'Derived', description: 'Caches a derived value and tracks dependencies automatically.' },
       { name: 'effect(fn), renderEffect(fn)', kind: 'Effects', description: 'Runs side effects when tracked reads change.' },
       { name: 'reactive(object)', kind: 'Objects', description: 'Wraps object properties in fine-grained reactive tracking.' },
       { name: 'batch(fn), untrack(fn), on(source, fn)', kind: 'Control', description: 'Tune dependency tracking and update scheduling.' },
       { name: 'createScope(fn), onCleanup(fn)', kind: 'Lifecycle', description: 'Group effects and teardown work.' },
+      { name: 'getCurrentScope(), runWithOwner(scope, fn)', kind: 'Lifecycle', description: 'Save the active scope and return to it, for example after an await.' },
+      { name: 'createLazyScope(fn)', kind: 'Lifecycle', description: 'Like createScope(fn), but returns null when fn registered nothing to clean up.' },
+      { name: 'handleError(scope, error)', kind: 'Lifecycle', description: 'Pass an error to the nearest error boundary above a scope.' },
+      { name: 'Scope', kind: 'Type', description: 'The scope class: owns effects, cleanup and context, and has dispose().' },
+      { name: 'isSignal(value), isReactive(value)', kind: 'Objects', description: 'Test for a signal getter or a reactive object.' },
+      { name: 'getGraphSnapshot(), getStats(), getNodesByKind(kind)', kind: 'Debugging', description: 'Read the reactive graph. This and the next row are what DevTools uses, and only return data in development builds.' },
+      { name: 'findNodeById, findNodesByLabel, traceDependencies, traceSubscribers', kind: 'Debugging', description: 'Look up nodes in the graph and follow their links.' },
     ],
     example: `import { signal, computed, effect, onCleanup } from '@mikata/reactivity';
 
@@ -131,6 +138,11 @@ setFirst('Grace');`,
       { name: 'show, each, switchMatch, Dynamic', kind: 'Control flow', description: 'Render conditional, list, branch, and dynamic component regions. show() and each() include static options for plain hot paths; the compiler auto-marks obvious static show() JSX.' },
       { name: 'createContext, provide, inject', kind: 'Context', description: 'Pass dependencies through the component tree.' },
       { name: 'Suspense, lazy, ErrorBoundary', kind: 'Boundaries', description: 'Handle async components and rendering failures.' },
+      { name: 'portal, transition, transitionGroup', kind: 'Placement', description: 'Render into another element, and animate content as it enters and leaves.' },
+      { name: 'mergeProps, splitProps, reactiveProps, createDerivedSignal', kind: 'Props', description: 'Add defaults, forward props and build them in code without losing reactivity.' },
+      { name: 'useEventListener, useInterval, useTimeout, useSubscription', kind: 'Lifecycle', description: 'Listeners, timers and subscriptions that end with their component.' },
+      { name: 'useResizeObserver, useMutationObserver, useIntersectionObserver', kind: 'Lifecycle', description: 'Browser observers that disconnect with their component.' },
+      { name: 'installDevTools, installErrorOverlay, reportOverlayError', kind: 'Development', description: 'Set up the DevTools panel and error overlay when not using render() or hydrate().' },
     ],
     example: `import { render, show, each, onMount } from '@mikata/runtime';
 import { signal } from '@mikata/reactivity';
@@ -155,6 +167,8 @@ render(() => <TodoList />, document.getElementById('root')!);`,
     related: [
       { label: 'Runtime guide', href: '/core/runtime' },
       { label: 'Control flow', href: '/core/control-flow' },
+      { label: 'Boundaries and transitions', href: '/core/boundaries' },
+      { label: 'Props and lifecycle helpers', href: '/core/props-lifecycle' },
       { label: 'Rendering and hydration', href: '/core/rendering' },
     ],
   },
@@ -174,7 +188,7 @@ render(() => <TodoList />, document.getElementById('root')!);`,
     ],
     apis: [
       { name: 'mikata(options?)', kind: 'Vite plugin', description: 'Configures JSX preservation, __DEV__, transform, source maps, and HMR.' },
-      { name: 'MikataPluginOptions.dev', kind: 'Option', description: 'Enables development diagnostics; defaults to true.' },
+      { name: 'MikataPluginOptions.dev', kind: 'Option', description: 'Enables development diagnostics; on unless Vite runs in production mode.' },
       { name: 'MikataPluginOptions.hmr', kind: 'Option', description: 'Enables component hot replacement during Vite serve.' },
       { name: 'mikataJSXPlugin', kind: 'Babel plugin', description: 'Low-level transform used by the Vite plugin.' },
     ],
@@ -211,12 +225,16 @@ export default defineConfig({
       'Apps with nested layouts or typed query strings.',
     ],
     apis: [
-      { name: 'createRouter(options)', kind: 'Router', description: 'Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards also run on back/forward; a blocked move is undone.' },
+      { name: 'createRouter(options)', kind: 'Router', description: 'Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards also run on back/forward; a blocked move is undone. They do not run for the initial URL.' },
       { name: 'defineRoutes(routes)', kind: 'Routes', description: 'Preserves route definitions and path types.' },
-      { name: 'searchParam', kind: 'Search', description: 'Defines typed string, number, boolean, array, enum, and JSON search params.' },
+      { name: 'searchParam', kind: 'Search', description: 'Defines typed string, number, boolean, enum, and JSON search params.' },
       { name: 'provideRouter, routeOutlet', kind: 'Rendering', description: 'Provide router context and render matched route components.' },
       { name: 'Link', kind: 'Navigation', description: 'Anchor component with base-aware href, active state, click interception, and lazy-route preload on hover or visibility.' },
       { name: 'useParams, useSearchParams, useMatch', kind: 'Hooks', description: 'Read current route state from components.' },
+      { name: 'useRouter, useRoute, useGuard', kind: 'Hooks', description: 'Get the router, the match that rendered this component, and block or redirect navigation.' },
+      { name: 'createBrowserHistory, createHashHistory, createMemoryHistory', kind: 'History', description: 'Ready-made history adapters; pass your own to createRouter to replace them.' },
+      { name: 'createTestRouter(options)', kind: 'Testing', description: 'A router on in-memory history, started at a path you choose.' },
+      { name: 'joinPaths, fillParams, normalizeBase, stripBase, compilePattern, execPattern', kind: 'Paths', description: 'The path helpers the router uses, for tools built on it.' },
     ],
     example: `import { createRouter, provideRouter, routeOutlet, Link } from '@mikata/router';
 import { render } from '@mikata/runtime';
@@ -240,6 +258,7 @@ function App() {
 
 render(() => <App />, document.getElementById('root')!);`,
     related: [
+      { label: 'Client router', href: '/routing/router' },
       { label: 'Kit routing', href: '/routing/kit' },
       { label: 'Layouts', href: '/app/layouts' },
     ],
@@ -261,10 +280,14 @@ render(() => <App />, document.getElementById('root')!);`,
     apis: [
       { name: 'mikataKit(options)', kind: 'Vite plugin', description: 'Scans routes, emits manifests, injects setup HTML, and runs prerender.' },
       { name: 'mount(manifest, root, options?)', kind: 'Client', description: 'Preloads the initial match and hydrates the app.' },
-      { name: 'renderRoute(manifest, url, options?)', kind: 'Server', description: 'Renders a route to HTML for SSR or prerender.' },
-      { name: 'loader, useLoaderData', kind: 'Data', description: 'Server/client data loading with typed route data.' },
+      { name: 'renderRoute(manifest, { url, request?, cookieHeader? })', kind: 'Server', description: 'Runs the action and loaders for a URL and renders it to HTML for SSR or prerender.' },
+      { name: 'load, useLoaderData', kind: 'Data', description: 'Server/client data loading with typed route data.' },
       { name: 'action, Form, useActionData', kind: 'Mutations', description: 'Progressively enhanced form submissions.' },
       { name: 'useMeta', kind: 'Head', description: 'Declare titles, descriptions, and head tags from route components.' },
+      { name: 'createBrowserCookies()', kind: 'Cookies', description: 'The cookies object that loaders receive, backed by document.cookie.' },
+      { name: 'ensureCsrfToken(cookies, options?), provideCsrfToken(token)', kind: 'Custom hosts', description: 'Create the CSRF cookie and make its token available to Form. renderRoute() and mount() do both.' },
+      { name: 'dispatchApiRoute(url, method, apiRoutes, request)', kind: 'Custom hosts', description: 'Runs a matching API route, or returns null when there is none.' },
+      { name: 'provideLoaderData, provideActionData, provideFormContext, provideMetaRegistry', kind: 'Custom hosts', description: 'Supply the data that Kit hooks and Form read, when rendering without mount() or renderRoute().' },
     ],
     example: `import { defineConfig } from 'vite';
 import mikata from '@mikata/compiler';
@@ -311,6 +334,7 @@ export default defineConfig({
       { name: 'escapeAttr(value)', kind: 'Serialization', description: 'Escapes attribute values for custom string emitters.' },
       { name: 'renderStateScript(state, global)', kind: 'Serialization', description: 'Builds an inline state payload script.' },
       { name: 'isSSR', kind: 'Runtime flag', description: 'Reports whether runtime code is executing during server rendering.' },
+      { name: 'runWithRenderLock(fn)', kind: 'SSR', description: 'Runs fn when no other render is in progress. Do not call renderToString() inside it, because that waits forever.' },
     ],
     example: `import { renderToString } from '@mikata/server';
 import { App } from './App';
@@ -354,7 +378,7 @@ export async function renderPage(url: string) {
       { name: 'createSelector(source)', kind: 'Selectors', description: 'Efficient keyed boolean checks for selected rows/items.' },
       { name: 'createQuery(options)', kind: 'Async', description: 'Fetch state with cache keys, tags, retry, staleTime, and hydration support.' },
       { name: 'createMutation(options)', kind: 'Mutations', description: 'Async write state with success/error callbacks.' },
-      { name: 'invalidateTag(s)', kind: 'Cache', description: 'Marks related queries stale and triggers refreshes.' },
+      { name: 'invalidateTag(tag), invalidateTags(tags)', kind: 'Cache', description: 'Marks queries with a matching tag stale and refetches them.' },
     ],
     example: `import { createStore, createQuery, invalidateTag } from '@mikata/store';
 
@@ -395,14 +419,14 @@ invalidateTag('users');`,
       { name: 'persistedSignal(key, initial, options?)', kind: 'State', description: 'Creates a signal synchronized to a storage adapter.' },
       { name: 'localStorageAdapter', kind: 'Storage', description: 'Default browser localStorage adapter.' },
       { name: 'sessionStorageAdapter', kind: 'Storage', description: 'Per-tab storage adapter.' },
-      { name: 'indexedDBStorage(name)', kind: 'Storage', description: 'Async IndexedDB-backed storage adapter.' },
+      { name: 'indexedDBStorage({ dbName?, storeName? })', kind: 'Storage', description: 'Creates an async IndexedDB-backed storage adapter.' },
       { name: 'migrate, serialize, deserialize', kind: 'Options', description: 'Customize versioning and non-JSON values.' },
     ],
     example: `import { persistedSignal } from '@mikata/persist';
 
 const [theme, setTheme] = persistedSignal('theme', 'system', {
   version: 1,
-  syncTabs: true,
+  sync: true,
 });
 
 setTheme('dark');
@@ -432,6 +456,7 @@ console.log(theme());`,
       { name: 'form.getInputProps(path, options?)', kind: 'Fields', description: 'Connects DOM/UI inputs to form state.' },
       { name: 'form.onSubmit(onValid, onInvalid?)', kind: 'Submit', description: 'Validates and dispatches submit callbacks.' },
       { name: 'createFieldArray(form, path)', kind: 'Arrays', description: 'Manages repeatable nested fields.' },
+      { name: 'zodResolver, valibotResolver, yupResolver, joiResolver, superstructResolver', kind: 'Resolvers', description: 'Validate with a schema library. Each is imported from @mikata/form/resolvers/<library>.' },
       { name: 'getPath, setPath', kind: 'Utilities', description: 'Read and write nested values by dotted path.' },
     ],
     example: `import { createForm } from '@mikata/form';
@@ -439,8 +464,8 @@ console.log(theme());`,
 const form = createForm({
   initialValues: { email: '', password: '' },
   validate: {
-    email: (value) => value.includes('@') ? null : 'Enter an email',
-    password: (value) => value.length >= 8 ? null : 'Use at least 8 characters',
+    email: (value) => String(value).includes('@') ? null : 'Enter an email',
+    password: (value) => String(value).length >= 8 ? null : 'Use at least 8 characters',
   },
 });
 
@@ -454,6 +479,7 @@ export function LoginForm() {
   );
 }`,
     related: [
+      { label: 'Forms guide', href: '/state/forms' },
       { label: 'Model binding', href: '/core/model-binding' },
       { label: 'Inputs', href: '/ui/inputs' },
     ],
@@ -485,8 +511,8 @@ const i18n = createI18n({
   locale: 'en',
   fallbackLocale: 'en',
   messages: {
-    en: { hello: 'Hello, {name}!' },
-    fr: { hello: 'Bonjour, {name}!' },
+    en: { hello: 'Hello, {{name}}!' },
+    fr: { hello: 'Bonjour, {{name}}!' },
   },
 });
 
@@ -517,10 +543,12 @@ export function App() {
     ],
     apis: [
       { name: 'ThemeProvider, createTheme', kind: 'Theme', description: 'Provide tokens, color scheme, direction, and component defaults.' },
+      { name: 'defaultTheme, darkTheme, BUILT_IN_COLORS', kind: 'Theme', description: 'The base tokens, their dark values, and the built-in palette names.' },
+      { name: 'toast', kind: 'Feedback', description: 'Show, update and dismiss notifications from code.' },
       { name: 'Layout components', kind: 'Layout', description: 'Box, Stack, Group, Grid, Flex, Container, AppShell, ScrollArea, and more.' },
-      { name: 'Input components', kind: 'Inputs', description: 'Text, select, checkbox, slider, date, file, chip, and rating controls.' },
+      { name: 'Input components', kind: 'Inputs', description: 'Text, select, checkbox, slider, date, file, chip, and rating controls. See Component props for all of them.' },
       { name: 'Overlay components', kind: 'Overlays', description: 'Modal, Drawer, Popover, Tooltip, HoverCard, Overlay, and Affix.' },
-      { name: 'Utility hooks', kind: 'Utilities', description: 'Disclosure, clipboard, media query, storage, hotkeys, focus trap, and observers.' },
+      { name: 'create* and on* helpers', kind: 'Utilities', description: 'Disclosure, clipboard, media query, storage, hotkeys, focus trap, and observers.' },
     ],
     example: `import { ThemeProvider, Button, TextInput, Stack } from '@mikata/ui';
 import '@mikata/ui/styles.css';
@@ -537,6 +565,8 @@ export function Signup() {
 }`,
     related: [
       { label: 'UI overview', href: '/ui/overview' },
+      { label: 'Component props', href: '/ui/components' },
+      { label: 'UI utilities', href: '/ui/utilities' },
       { label: 'Theming', href: '/ui/theming' },
       { label: 'Button', href: '/ui/button' },
     ],
@@ -557,7 +587,10 @@ export function Signup() {
     ],
     apis: [
       { name: 'createIcon(node, props?)', kind: 'Render', description: 'Creates an SVG element from an icon tuple.' },
-      { name: 'Built-in icons', kind: 'Icons', description: 'Exports common icons such as Copy, Check, Github, Sun, Moon, and ChevronRight.' },
+      { name: 'ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ExternalLink', kind: 'Icons', description: 'Direction and link icons.' },
+      { name: 'Info, Warning, CheckCircle, ErrorCircle', kind: 'Icons', description: 'Status icons.' },
+      { name: 'Check, Close, Copy, Edit, Minus, Plus, Refresh, Search, Trash', kind: 'Icons', description: 'Action icons.' },
+      { name: 'DotsVertical, Eye, EyeOff, Github, Home, Menu, Monitor, Moon, Settings, Star, Sun, User', kind: 'Icons', description: 'Menu, visibility, theme and other icons.' },
       { name: 'IconNode', kind: 'Type', description: 'Tuple representation of an SVG root and children.' },
       { name: 'IconProps', kind: 'Type', description: 'Size, stroke width, class, aria, and SVG attributes.' },
     ],
@@ -590,7 +623,7 @@ export function GitHubLink() {
       'Reactive assertions that need updates flushed predictably.',
     ],
     apis: [
-      { name: 'renderComponent(Component, props?)', kind: 'Render', description: 'Mounts a component into a detached container and returns query helpers.' },
+      { name: 'renderComponent(Component, props?)', kind: 'Render', description: 'Mounts a component into a new container in document.body and returns query helpers.' },
       { name: 'renderContent(fn)', kind: 'Render', description: 'Mounts arbitrary DOM-producing content.' },
       { name: 'fireEvent', kind: 'Events', description: 'Dispatches click, input, change, key, focus, blur, and submit events.' },
       { name: 'waitForUpdate()', kind: 'Async', description: 'Flushes synchronous updates, then awaits one microtask.' },
@@ -619,7 +652,7 @@ it('increments on click', async () => {
     title: '@mikata/eslint-plugin',
     description:
       'ESLint rules and recommended configs that catch common Mikata component, signal, effect, and Kit route mistakes.',
-    install: 'pnpm add -D @mikata/eslint-plugin eslint',
+    install: 'pnpm add -D @mikata/eslint-plugin eslint typescript-eslint',
     imports: ['default plugin export', 'rules named export', 'configs.recommended, configs.recommended-kit'],
     source: 'packages/eslint-plugin',
     tests: ['packages/eslint-plugin/__tests__'],
@@ -629,22 +662,22 @@ it('increments on click', async () => {
       'Kit apps that want route-specific lint rules.',
     ],
     apis: [
-      { name: 'configs.recommended', kind: 'Config', description: 'Flat config with core Mikata rules.' },
-      { name: 'configs.recommended-kit', kind: 'Config', description: 'Adds Kit route rules for redirects and API route exports.' },
+      { name: 'configs.recommended', kind: 'Config', description: 'Flat config with core Mikata rules under the @mikata/ prefix.' },
+      { name: 'configs.recommended-kit', kind: 'Config', description: 'The recommended rules plus Kit route rules for redirects and API route exports.' },
+      { name: 'configs.legacy-recommended, configs.legacy-recommended-kit', kind: 'Config', description: 'The same rule sets in .eslintrc format.' },
       { name: 'rules', kind: 'Rules', description: 'Named rule modules for custom ESLint config composition.' },
       { name: 'rules-of-setup', kind: 'Rule', description: 'Ensures setup-only APIs run in valid component/scope positions.' },
       { name: 'require-effect-cleanup', kind: 'Rule', description: 'Flags effects/listeners/timers without cleanup.' },
       { name: 'prefer-selector-in-each', kind: 'Rule', description: 'Warns when repeated rows compare a shared signal to each item key instead of using createSelector().' },
     ],
-    example: `import mikata from '@mikata/eslint-plugin';
+    example: `import tseslint from 'typescript-eslint';
+import mikata from '@mikata/eslint-plugin';
 
 export default [
-  mikata.configs.recommended,
   {
-    files: ['src/routes/**/*.{ts,tsx}'],
-    rules: {
-      ...mikata.configs['recommended-kit'].rules,
-    },
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: { parser: tseslint.parser },
+    ...mikata.configs.recommended,
   },
 ];`,
     exampleLang: 'js',
@@ -661,7 +694,7 @@ export default [
     install: 'pnpm create mikata my-app',
     imports: ['CLI command: create-mikata', '--template minimal|spa|ssr|full', '--router, --kit, --ui, --testing, --eslint'],
     source: 'packages/create-mikata',
-    tests: ['packages/create-mikata/src', 'packages/create-mikata/templates'],
+    tests: ['packages/create-mikata/__tests__', 'packages/create-mikata/templates'],
     whenToUse: [
       'Starting a new Mikata app from a maintained template.',
       'Creating a router, Kit SSR, UI, testing, or full-stack starter.',
@@ -671,7 +704,7 @@ export default [
       { name: '--template <preset>', kind: 'Preset', description: 'Selects minimal, spa, ssr, or full feature sets.' },
       { name: '--router / --kit', kind: 'Routing', description: 'Adds SPA router or Kit file routing and SSR setup.' },
       { name: '--ui / --icons', kind: 'Interface', description: 'Adds component styles, ThemeProvider, and icon examples.' },
-      { name: '--form / --i18n / --store', kind: 'Features', description: 'Adds examples and dependencies for app features.' },
+      { name: '--form / --i18n / --store', kind: 'Features', description: 'Adds example code that uses the APIs re-exported by mikata.' },
       { name: '--testing / --eslint', kind: 'Tooling', description: 'Adds Vitest helpers and Mikata lint rules.' },
       { name: '--yes, --pm', kind: 'Automation', description: 'Skips prompts and chooses the install command hint.' },
     ],

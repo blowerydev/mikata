@@ -1,7 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 
-export const nav = { title: 'Framework comparison', section: 'Core Concepts', order: 8 };
+export const nav = { title: 'Framework comparison', section: 'Core Concepts', order: 11 };
 
 export default function FrameworkComparison() {
   useMeta({
@@ -103,7 +103,7 @@ export default function FrameworkComparison() {
         scheduler batching pressure.
       </p>
       <p>
-        Run <code>pnpm bench:frameworks:quick</code> for a smoke comparison or
+        Run <code>pnpm bench:frameworks:quick</code> for a smoke comparison or{' '}
         <code>pnpm bench:frameworks:all</code> for the full JSON-producing run
         after installing the optional packages in <code>bench/frameworks</code>.
         Treat the results as diagnostic signals for finding gaps, not as

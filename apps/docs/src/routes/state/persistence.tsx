@@ -35,7 +35,9 @@ await drafts.ready;`,
 );
 
 const serializerExample = await highlight(
-  `const lastSeen = persistedSignal('last-seen', new Date(0), {
+  `import { persistedSignal } from '@mikata/persist';
+
+const lastSeen = persistedSignal('last-seen', new Date(0), {
   serialize: (value) => value.toISOString(),
   deserialize: (raw) => new Date(raw),
 });`,
@@ -59,7 +61,7 @@ export default function Persistence() {
 
       <h2>Persist a signal</h2>
       <p>
-        <code>persistedSignal(key, initialValue, options)</code> returns
+        <code>persistedSignal(key, initialValue, options)</code> returns{' '}
         <code>[get, set]</code>, plus <code>ready</code>, <code>clear()</code>,
         and <code>dispose()</code>. The default storage is localStorage.
       </p>

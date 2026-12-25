@@ -97,14 +97,14 @@ export default function UIOverview() {
 
       <h2>Setup</h2>
       <p>
-        Import the stylesheet once, then wrap app UI in <code>ThemeProvider</code>
+        Import the stylesheet once, then wrap app UI in <code>ThemeProvider</code>{' '}
         when you want scoped theme values, component defaults, or direction.
       </p>
       <CodeBlock html={setupExample} />
 
       <h2>Whole-document theme</h2>
       <p>
-        Use <code>applyThemeToDocument()</code> at app bootstrap when
+        Use <code>applyThemeToDocument()</code> at app bootstrap when{' '}
         <code>html</code> and <code>body</code> need the same color-scheme
         tokens as the component tree. This is the usual choice for SSR and SSG
         apps to avoid a first-paint mismatch.
@@ -115,7 +115,7 @@ export default function UIOverview() {
       <p>
         The UI docs are grouped by workflow rather than alphabetically. Category
         pages list the relevant components, shared props, accessibility notes,
-        and examples. Detail pages such as <Link to="/ui/button">Button</Link>
+        and examples. Detail pages such as <Link to="/ui/button">Button</Link>{' '}
         are linked from those groups when a component needs a deeper playground
         and props table.
       </p>

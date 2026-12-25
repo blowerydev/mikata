@@ -4,6 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { ScrollAreaProps } from './ScrollArea.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 import './ScrollArea.css';
 
 function resolveSize(v: string | number | undefined): string | undefined {
@@ -42,14 +43,7 @@ export function ScrollArea(userProps: ScrollAreaProps): HTMLElement {
       renderEffect(() => {
         viewport.className = mergeClasses('mkt-scroll-area__viewport', props.classNames?.viewport);
       });
-      const children = props.children;
-      if (children) {
-        if (Array.isArray(children)) {
-          for (const c of children) if (c.parentNode !== viewport) viewport.appendChild(c);
-        } else if (children.parentNode !== viewport) {
-          viewport.appendChild(children);
-        }
-      }
+      appendChildren(viewport, props.children);
 
       let scrollEnd: ReturnType<typeof setTimeout> | undefined;
       viewport.addEventListener('scroll', () => {

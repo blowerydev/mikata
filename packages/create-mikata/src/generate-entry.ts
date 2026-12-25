@@ -15,8 +15,11 @@
 // shell replaces the App demo.
 //
 // App.test.tsx is generated only when testing is selected, and wraps App in the
-// same providers as main.tsx. Kit apps get app.test.ts instead, which renders a
-// route on the server.
+// same providers as main.tsx.
+//
+// Kit apps have no App or main.tsx. Their providers go in src/routes/_layout.tsx,
+// the demo in src/routes/index.tsx, stylesheets in src/index.css (linked through
+// the plugin's `css` option), and app.test.ts renders a route on the server.
 
 import type { Feature } from './types.js';
 
@@ -46,7 +49,11 @@ export function generateAppTsx(features: Set<Feature>): string {
  * selected features aren't orphaned by the router shell.
  */
 export function generateRouterHome(features: Set<Feature>): string {
-  return generateDemoModule(features, { exportName: 'Home', srcPath: '..' });
+  return generateDemoModule(features, {
+    exportName: 'Home',
+    srcPath: '..',
+    file: 'src/pages/Home.tsx',
+  });
 }
 
 export function generateRouterAbout(): string {
@@ -88,16 +95,77 @@ export function generateAppTest(features: Set<Feature>): string {
 }
 
 /** Sample test for kit apps: renders the home route the way the server does. */
-export function generateKitTest(): string {
+export function generateKitTest(features: Set<Feature>): string {
+  const store = features.has('store');
   return (
     `// @vitest-environment node\n` +
-    `import { expect, it } from 'vitest';\n` +
+    `import { expect, it${store ? ', vi' : ''} } from 'vitest';\n` +
     `import { render } from './entry-server';\n\n` +
+    (store
+      ? `// The home page loads todos during the server render. Keep the test offline.\n` +
+        `vi.stubGlobal('fetch', async () => Response.json([{ id: 1, title: 'Write a test' }]));\n\n`
+      : '') +
     `it('renders the home page', async () => {\n` +
     `  const { html, status } = await render({ url: '/' });\n` +
     `  expect(status).toBe(200);\n` +
-    `  expect(html).toContain('Hello, Mikata Kit!');\n` +
+    `  expect(html).toContain('${features.has('i18n') ? 'Hello World' : 'Hello, Mikata Kit!'}');\n` +
+    (store ? `  expect(html).toContain('Write a test');\n` : '') +
     `});\n`
+  );
+}
+
+const DEMO_FEATURES: Feature[] = ['ui', 'icons', 'form', 'i18n', 'store', 'persist'];
+
+/**
+ * Files a kit app needs for the selected features, keyed by project path.
+ * They replace the plain pages from the kit template, which are kept when no
+ * feature needs wiring.
+ */
+export function generateKitFiles(features: Set<Feature>): Map<string, string> {
+  const files = new Map<string, string>();
+  const styles: string[] = [];
+  if (features.has('ui')) styles.push('@mikata/ui/styles.css');
+  if (features.has('tailwind')) styles.push('tailwindcss');
+  if (styles.length > 0) {
+    files.set('src/index.css', styles.map((s) => `@import "${s}";\n`).join(''));
+  }
+  if (features.has('ui') || features.has('i18n')) {
+    files.set('src/routes/_layout.tsx', generateKitLayout(features));
+  }
+  if (DEMO_FEATURES.some((f) => features.has(f))) {
+    files.set(
+      'src/routes/index.tsx',
+      generateDemoModule(features, {
+        exportName: 'Home',
+        srcPath: '..',
+        file: 'src/routes/index.tsx',
+        kit: true,
+      })
+    );
+  }
+  return files;
+}
+
+function generateKitLayout(features: Set<Feature>): string {
+  const ui = features.has('ui');
+  const i18n = features.has('i18n');
+  const imports = [`import { routeOutlet, Link } from '@mikata/router';`];
+  if (ui) imports.push(`import { ThemeProvider } from '@mikata/ui';`);
+  if (i18n) imports.push(`import { provideI18n } from 'mikata';`, `import { createAppI18n } from '../i18n';`);
+  const linkClass = ui ? ` class="mkt-anchor"` : '';
+  const shell = `<div style={{ padding: '2rem', maxWidth: '48rem', margin: '0 auto', fontFamily: 'system-ui, sans-serif' }}>
+  <nav style={{ marginBottom: '1.5rem' }}>
+    <Link${linkClass} to="/" style="margin-right: 1rem">Home</Link>
+    <Link${linkClass} to="/about">About</Link>
+  </nav>
+  {routeOutlet()}
+</div>`;
+  const tree = ui ? `<ThemeProvider>\n${indent(shell, 2)}\n</ThemeProvider>` : shell;
+  return (
+    imports.join('\n') +
+    '\n\nexport default function Layout() {\n' +
+    (i18n ? `  provideI18n(createAppI18n());\n` : '') +
+    `  return (\n${indent(tree, 4)}\n  );\n}\n`
   );
 }
 
@@ -160,17 +228,17 @@ export function App() {
 }
 
 function generateSimpleApp(features: Set<Feature>): string {
-  return generateDemoModule(features, { exportName: 'App', srcPath: '.' });
+  return generateDemoModule(features, { exportName: 'App', srcPath: '.', file: 'src/App.tsx' });
 }
 
 /**
- * Shared demo content used by the non-router App.tsx and by the router
- * Home.tsx. The only differences are the exported name and the relative
- * path to `src/`.
+ * Shared demo content used by the non-router App.tsx, the router Home.tsx and
+ * the kit home route. `file` is the path shown in the "edit this" hint. Kit
+ * routes also need a default export and set their page title.
  */
 function generateDemoModule(
   features: Set<Feature>,
-  opts: { exportName: string; srcPath: string }
+  opts: { exportName: string; srcPath: string; file: string; kit?: boolean }
 ): string {
   const hasUi = features.has('ui');
   const hasIcons = features.has('icons');
@@ -189,7 +257,10 @@ function generateDemoModule(
   if (hasForm) imports.push(`import { ContactForm } from '${opts.srcPath}/ContactForm';`);
   if (hasI18n) imports.push(`import { useI18n } from 'mikata';`, `import type { Messages } from '${opts.srcPath}/i18n';`);
 
+  if (opts.kit) imports.push(`import { useMeta } from '@mikata/kit/head';`);
+
   const body: string[] = [];
+  if (opts.kit) body.push(`  useMeta({ title: 'Home — Mikata Kit' });`);
   body.push(
     hasPersist
       ? `  const [count, setCount] = persistedSignal('count', 0);`
@@ -207,11 +278,11 @@ function generateDemoModule(
   });`);
   }
 
-  const titleText = hasI18n ? `{t('greeting', { name: 'World' })}` : 'Hello, Mikata!';
-  const introText = hasI18n ? `{t('intro')}` : 'Edit src/App.tsx and save to reload.';
+  const titleText = hasI18n ? `{t('greeting', { name: 'World' })}` : `Hello, Mikata${opts.kit ? ' Kit' : ''}!`;
+  const introText = hasI18n ? `{t('intro')}` : `Edit ${opts.file} and save to reload.`;
 
   const sections: string[] = [];
-  const icon = `{createIcon(Star, { size: 28${hasUi ? `, color: 'var(--mkt-color-primary)'` : ''} })}`;
+  const icon = `{createIcon(Star, { size: 28${hasUi ? `, color: 'var(--mkt-color-primary-filled)'` : ''} })}`;
   sections.push(
     hasUi
       ? `        <Group>\n${hasIcons ? `          ${icon}\n` : ''}          <Title order={1}>${titleText}</Title>\n        </Group>`
@@ -243,14 +314,19 @@ function generateDemoModule(
 
   if (hasForm) sections.push(`${hasUi ? '  ' : ''}      <ContactForm />`);
 
-  const wrap = hasUi
+  const wrap = opts.kit
+    ? // The layout route supplies the page width and font.
+      hasUi
+      ? `    <main>\n      <Stack gap="lg">\n${sections.join('\n')}\n      </Stack>\n    </main>`
+      : `    <main>\n${sections.join('\n')}\n    </main>`
+    : hasUi
     ? `    <main style={{ maxWidth: '720px', margin: '0 auto', padding: '2rem' }}>\n      <Stack gap="lg">\n${sections.join('\n')}\n      </Stack>\n    </main>`
     : `    <main style={{ maxWidth: '720px', margin: '2rem auto', padding: '0 1rem', fontFamily: 'system-ui' }}>\n${sections.join('\n')}\n    </main>`;
 
   return (
     imports.join('\n') +
     '\n\n' +
-    `export function ${opts.exportName}() {\n` +
+    `export ${opts.kit ? 'default ' : ''}function ${opts.exportName}() {\n` +
     body.join('\n') +
     '\n' +
     '  return (\n' +

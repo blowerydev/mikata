@@ -49,7 +49,7 @@ export function _template(html: string): Node {
     : root.cloneNode.bind(root);
   (root as unknown as { cloneNode: (deep?: boolean) => Node }).cloneNode = (deep?: boolean) => {
     if (isHydrating()) {
-      const adopted = adoptNext();
+      const adopted = adoptNext(root.nodeType === 1 ? (root as Element).localName : undefined);
       if (adopted) return adopted;
     }
     if (fastClone) return fastClone(deep !== false);

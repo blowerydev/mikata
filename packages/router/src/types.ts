@@ -36,7 +36,8 @@ export type PathParams<P extends string> = [ExtractParams<P>] extends [never]
 
 export interface SearchParamDef<T = unknown> {
   parse: (raw: string | null) => T;
-  serialize: (value: T) => string;
+  // Method syntax, so a def for any `T` fits a route's `search` record.
+  serialize(value: T): string;
   defaultValue: T;
   /**
    * Phantom field used only by `InferSearchSchema` to recover the parsed type

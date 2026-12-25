@@ -5,7 +5,7 @@
 ## Core Mental Model
 
 - **Components run once.** A component function is a setup function, not a render function. It executes once to create DOM nodes and set up reactive bindings. It is never called again.
-- **No virtual DOM.** JSX compiles to `document.createElement` calls + reactive effects that update specific DOM properties. There is no diffing or reconciliation of a virtual tree.
+- **No virtual DOM.** JSX compiles to cloned HTML templates + reactive effects that update specific DOM properties. There is no diffing or reconciliation of a virtual tree.
 - **Fine-grained reactivity.** When a signal changes, only the specific DOM text node or attribute bound to it updates. The component function does not re-run.
 - **Signals are [getter, setter] tuples.** Not `.value` (Vue), not `setState` (React), not `[get, set]` accessors. The getter is a function call: `count()` not `count.value` or `count`.
 - **Reactive proxies for objects.** Use `reactive()` for objects/arrays. Reads and writes are tracked automatically at the property level. No need for signals for every nested field.
@@ -15,6 +15,8 @@
 - `@mikata/reactivity` - signals, computed, reactive proxies, effects, scopes, batching
 - `@mikata/runtime` - DOM rendering, components, control flow, context, lifecycle, portals, form bindings, error boundaries, `hydrate()` for SSR
 - `@mikata/store` - createStore, derived, createSelector, createQuery, createMutation, tag-based invalidation, SSR query registry
+- `@mikata/router` - client router: nested routes, typed search params, guards, lazy routes
+- `@mikata/i18n` - reactive translations, plurals, formatters, runtime locale loading
 - `@mikata/persist` - persistedSignal: storage-backed signals (localStorage/sessionStorage/IndexedDB) with cross-tab sync
 - `@mikata/compiler` - Vite/Babel plugin that transforms JSX to runtime calls
 - `@mikata/server` - renderToString: SSR via DOM shim, awaits createQuery fetches, emits hydration state script
@@ -22,8 +24,17 @@
 - `@mikata/testing` - testing utilities: renderComponent, fireEvent, waitForUpdate, query helpers
 - `@mikata/ui` - component library: buttons, inputs, layout, feedback, overlays with CSS variables theming
 - `@mikata/form` - form state, validation, schema resolvers (zod, yup, valibot, superstruct, joi)
-- `@mikata/icons` - zero-dep icon factory; Lucide/Tabler interop + ~25 built-in IconNodes
-- `mikata` - umbrella re-export of all packages
+- `@mikata/icons` - zero-dep icon factory; Lucide/Tabler interop + 30 built-in IconNodes
+- `@mikata/eslint-plugin` - lint rules for reactivity and component setup mistakes
+- `create-mikata` - project scaffolder: `pnpm create mikata my-app` (`--template full`, `--kit`, `--ui`, `--yes`, ...)
+- `mikata` - umbrella re-export of reactivity, runtime, router, store, form and i18n, plus `createIcon`. UI, Kit, persist, testing and the named icons are imported from their own packages
+
+Compiled JSX imports `@mikata/runtime` and `@mikata/reactivity` directly, so install both alongside `mikata`:
+
+```bash
+pnpm add mikata @mikata/runtime @mikata/reactivity
+pnpm add -D @mikata/compiler
+```
 
 ---
 
@@ -185,7 +196,7 @@ Run `fn` with `owner` as the current scope. Use it inside an effect for work tha
 
 ```tsx
 const owner = getCurrentScope();
-const rows = new Map<number, Scope>();
+const rows = new Map<number, ReturnType<typeof createScope>>();
 effect(() => {
   for (const id of visibleIds()) {
     if (!rows.has(id)) rows.set(id, runWithOwner(owner, () => createScope(() => mountRow(id))));
@@ -204,6 +215,7 @@ Fine-grained equality selector. Given a reactive `source` getter, returns an `is
 Use it any time a single shared reactive value decides which of N items is "active": list-row highlight, tab selection, route matching, expanded accordion, focused cell. A naive `source() === item.id` inside each row's effect subscribes every row to the source, so changing selection re-runs N effects. `createSelector` collapses that to 2 effect runs (the row losing selection + the row gaining it) regardless of list size.
 
 ```tsx
+const [rows, setRows] = signal([{ id: 1, label: 'First' }]);
 const [selectedId, setSelectedId] = signal<number | null>(null);
 const isSelected = createSelector(() => selectedId());
 
@@ -316,14 +328,16 @@ Keyed list rendering with reconciliation. Options may be passed as the
 third argument when no fallback is needed.
 
 ```tsx
+const [items, setItems] = signal([{ id: 1, name: 'First' }]);
+
 each(
-  () => items(),
-  (item, index) => <Card item={item} />,
+  items,
+  (item, index) => <li>{index() + 1}. {item.name}</li>,
   () => <EmptyState />,
   { key: (item) => item.id }
 )
 
-each(() => items(), (item) => <Card item={item} />, { key: (item) => item.id })
+each(items, (item) => <li>{item.name}</li>, { key: (item) => item.id })
 ```
 
 - `list` is a reactive getter returning an array
@@ -353,8 +367,10 @@ For "one selected row" patterns (highlight active, toggle class on selected), do
 Pattern matching for rendering. TypeScript enforces exhaustive matching when the value is a union type.
 
 ```tsx
+const [status, setStatus] = signal<'loading' | 'error' | 'success'>('loading');
+
 switchMatch(
-  () => status(),
+  status,
   {
     loading: () => <Spinner />,
     error: () => <ErrorIcon />,
@@ -369,10 +385,10 @@ switchMatch(
 Render a component whose identity can change at runtime. Reads `props.component` reactively and re-instantiates when it changes, forwarding all other props to the new component through reactive getters.
 
 ```tsx
-const kind = signal<'button' | 'link'>('button');
-const Current = computed(() => kind() === 'button' ? Button : Link);
+const [kind, setKind] = signal<'view' | 'edit'>('view');
+const Current = computed(() => kind() === 'edit' ? EditPanel : ViewPanel);
 
-<Dynamic component={Current()} label="Click" onClick={handle} />
+<Dynamic component={Current()} title="Profile" onClose={handleClose} />
 ```
 
 Pass `component={null}` or `component={undefined}` to render nothing. Every prop except `component` is forwarded via getter, so the inner component sees live values even though the props bag is built once.
@@ -481,6 +497,8 @@ function App() {
 Inject a value from the nearest ancestor that provides this context. Falls back to the context's default value.
 
 ```tsx
+const ThemeContext = createContext<'light' | 'dark'>('light');
+
 function ThemedButton() {
   const theme = inject(ThemeContext);  // 'dark'
   return <button class={theme}>Click</button>;
@@ -539,9 +557,10 @@ function LiveClock() {
   return <div>{now()}</div>;
 }
 
-function Editor({ editor }) {
+function Editor(props: { editor: Emitter }) {
   // Generic emitter bridge — takes a subscribe function that returns unsubscribe.
   useSubscription(() => {
+    const { editor } = props;
     editor.on('transaction', handleTx);
     return () => editor.off('transaction', handleTx);
   });
@@ -549,10 +568,15 @@ function Editor({ editor }) {
 
 function Sizer() {
   const ref = createRef<HTMLDivElement>();
-  useResizeObserver(() => ref.current, (entries) => { /* ... */ });
+  // A target function is called once, so wait until the element exists.
+  onMount(() => {
+    useResizeObserver(() => ref.current, (entries) => { /* ... */ });
+  });
   return <div ref={ref} />;
 }
 ```
+
+In a server-rendered app call anything that touches `window` or `document` inside `onMount()`, which does not run on the server.
 
 Prefer these over bare `addEventListener` + manual `onCleanup` — the manual form is still correct but easier to get wrong. The `@mikata/eslint-plugin` rule `require-effect-cleanup` flags the manual form when it sees a missing teardown.
 
@@ -617,7 +641,7 @@ effect(() => {
 For a group of effects that should all dispose together (e.g., a drag session or a temporary modal), create an explicit scope and dispose it manually.
 
 ```tsx
-import { createScope } from '@mikata/reactivity';
+import { createScope, effect } from '@mikata/reactivity';
 
 function startDrag() {
   const scope = createScope(() => {
@@ -693,16 +717,19 @@ const [agreed, setAgreed] = signal(false);
 const [age, setAge] = signal(0);
 const [color, setColor] = signal('red');
 
-<input {...model(name, setName)} />
-<input type="checkbox" {...model(agreed, setAgreed, 'checkbox')} />
-<input type="number" {...model(age, setAge, 'number')} />
-<select {...model(color, setColor, 'select')}>
-  <option value="red">Red</option>
-  <option value="blue">Blue</option>
-</select>
+<form>
+  <input {...model(name, setName)} />
+  <input type="checkbox" {...model(agreed, setAgreed, 'checkbox')} />
+  <input type="number" {...model(age, setAge, 'number')} />
+  <input type="radio" name="color" {...model(color, setColor, 'radio', 'red')} />
+  <select {...model(color, setColor, 'select')}>
+    <option value="red">Red</option>
+    <option value="blue">Blue</option>
+  </select>
+</form>
 ```
 
-Supported types: `'text'` (default), `'checkbox'`, `'radio'`, `'number'`, `'select'`.
+Supported types: `'text'` (default), `'checkbox'`, `'radio'`, `'number'`, `'select'`. A radio takes its own value as the fourth argument.
 
 The return shape is narrowed per `type` via overloads — text/number/default → `{ value: T, onInput }`, checkbox/radio → `{ checked: boolean, onChange }`, select → `{ value: T, onChange }`. Destructuring gives you tightly-typed bindings (`const { checked, onChange } = model(agree, setAgree, 'checkbox')`) with no optionality — no `props.onChange!(e)` non-null assertion needed.
 
@@ -712,7 +739,7 @@ Render content into a different DOM subtree. Returns a comment placeholder in th
 
 ```tsx
 portal(
-  () => <Modal>Content</Modal>,
+  () => <div role="dialog">Content</div>,
   document.body           // or a CSS selector: '#modal-root'
 )
 ```
@@ -747,7 +774,7 @@ Catches errors thrown while its children are set up, and errors thrown later by 
 | Throw in the boundary's own `fallback` | Passed to the next boundary up |
 | Throw in `onMount` / `onCleanup` callbacks | ❌ |
 | Throw inside an event handler (`onClick`, etc.) | ❌ |
-| Promise rejection from `createQuery`/`createMutation` | ✅ when query opts in (`suspend: true` pairs with `<Suspense>`; otherwise read `query.error()` yourself) |
+| Promise rejection from `createQuery`/`createMutation` | ❌ read `query.error()` / `mutation.error()` yourself |
 
 Errors from later effect runs are routed by the scheduler to the nearest boundary above the effect's owner scope. An effect error with no boundary above it is rethrown once the flush completes; one failing effect never stops other effects from running.
 
@@ -816,23 +843,27 @@ Key points:
 - `fallback` accepts a `Node` or a factory - use a factory if the fallback itself creates effects.
 - **Sticky**: once the boundary has shown its children, it never reverts to the fallback. Later refetches or new queries don't re-trigger it - use each query's `isFetching` for per-query spinners.
 - Nesting works: inner boundaries catch their own queries; outer boundaries only see what their direct children create.
-- `Suspense` + `ErrorBoundary` compose: wrap Suspense in an ErrorBoundary to catch query rejections.
+- A failed query also counts as resolved: the children are shown and read `query.error()`. Rejections are not thrown to an `ErrorBoundary`.
 
 ### CSS class and style syntax
 
 Class accepts strings, objects, or arrays:
 
 ```tsx
-<div class="static" />
-<div class={{ active: isActive(), hidden: !visible() }} />
-<div class={['base', { highlight: selected() }]} />
+<>
+  <div class="static" />
+  <div class={{ active: isActive(), hidden: !visible() }} />
+  <div class={['base', { highlight: selected() }]} />
+</>
 ```
 
 Style accepts strings or camelCase objects:
 
 ```tsx
-<div style="color: red" />
-<div style={{ color: 'red', fontSize: '14px', backgroundColor: bg() }} />
+<>
+  <div style="color: red" />
+  <div style={{ color: 'red', fontSize: '14px', backgroundColor: bg() }} />
+</>
 ```
 
 ### JSX Type Checking
@@ -879,12 +910,14 @@ To enable JSX type checking, configure tsconfig:
 {
   "compilerOptions": {
     "jsx": "preserve",
-    "types": ["@mikata/runtime/jsx-global"]
+    "jsxImportSource": "mikata"
   }
 }
 ```
 
-Or import the JSX namespace directly:
+Use `"@mikata/runtime"` as the import source without the umbrella package.
+
+Import the JSX namespace to name its types:
 ```tsx
 import type { JSX } from '@mikata/runtime';
 ```
@@ -900,7 +933,7 @@ Higher-level reactive state management. Returns a read-only proxy and a `setStat
 ```tsx
 const [store, setStore] = createStore({
   user: { name: 'Alice' },
-  todos: [],
+  todos: [] as string[],
 });
 
 // Updater function (mutable draft):
@@ -941,10 +974,11 @@ const user = createQuery({
     return res.json();
   },
   staleTime: 30_000,   // ms a key's data stays fresh: switching back to it reuses the data
-  retry: 3,            // retry count on failure (default: 3; 0 during SSR collection)
+  retry: 3,            // retry count on failure (default: 3, false to disable; 0 during SSR collection)
+  maxCacheEntries: 100, // keys kept for reuse per query (0 disables reuse)
   enabled: () => !!userId(),  // reactive condition
   initialData: undefined,
-  tags: ['user', `user:${userId()}`],  // optional - see "Tag invalidation" below
+  tags: () => ['user', `user:${userId()}`],  // optional - see "Tag-based invalidation" below
 });
 
 user.data()       // T | undefined
@@ -963,7 +997,7 @@ For write operations with lifecycle callbacks.
 
 ```tsx
 const saveUser = createMutation({
-  fn: async (userData) => {
+  fn: async (userData: { name: string }) => {
     const res = await fetch('/api/users', { method: 'POST', body: JSON.stringify(userData) });
     return res.json();
   },
@@ -1003,7 +1037,10 @@ const logout = createMutation({ fn: api.logout, invalidates: ['auth'] });
 
 // Derived from result + variables
 const editUser = createMutation({
-  fn: (patch) => api.patch(`/users/${patch.id}`, patch),
+  fn: async (patch: { id: number; name: string }) => {
+    await api.patch(`/users/${patch.id}`, patch);
+    return patch;
+  },
   invalidates: (result) => ['user', `user:${result.id}`],
 });
 
@@ -1045,7 +1082,9 @@ const [getPrefs, setPrefs] = userPrefs;
 // Versioned schema with migration
 const [config] = persistedSignal('config', { layout: 'grid' }, {
   version: 2,
-  migrate: (old, oldVersion) => oldVersion === 1 ? { layout: old.viewMode } : { layout: 'grid' },
+  migrate: (old, oldVersion) => oldVersion === 1
+    ? { layout: (old as { viewMode: string }).viewMode }
+    : { layout: 'grid' },
 });
 
 // Clean up
@@ -1055,7 +1094,7 @@ userPrefs.dispose();       // stop receiving cross-tab updates
 
 Options:
 - `storage`: `'local'` (default) | `'session'` | a custom `StorageAdapter`
-- `sync`: cross-tab sync via BroadcastChannel; defaults `true` for local, `false` for session
+- `sync`: cross-tab sync via BroadcastChannel; defaults to `false` for session, otherwise `true`
 - `serialize` / `deserialize`: custom codecs (defaults to `JSON.stringify` / `JSON.parse`)
 - `version` + `migrate`: schema-versioned values for safe evolution
 
@@ -1091,13 +1130,16 @@ res.end(`<!doctype html>
 Options:
 - `stateGlobal`: name of the window global for the state payload (default `'__MIKATA_STATE__'`). When overriding it, call `setHydrationGlobal(name)` from `@mikata/store` on the client with the same name.
 - `skipQueryCollection`: skip the `createQuery` await phase; faster but HTML contains loading states
+- `verifyHydration`: hydrate the generated HTML in the shim and throw on a mismatch; doubles the render cost, on by default when prerendering with Kit
+
+Renders share process-wide state, so they are queued. `runWithRenderLock(fn)` runs other work that must not overlap a render; do not call `renderToString()` inside it.
 
 Returns:
 - `html`: fully-serialised HTML for the component subtree
 - `stateScript`: `<script>window.__MIKATA_STATE__ = {...}</script>`, safe to inline in the page shell. Empty when no queries were collected.
 - `state`: the raw collected query payload for custom embedding
 
-### hydrate(component, container) → dispose
+### hydrate(component, container, options?) → dispose
 
 Client-side counterpart to `renderToString`. Unlike `render()`, `hydrate()` adopts the pre-rendered DOM in place rather than clearing and rebuilding the container.
 
@@ -1106,6 +1148,10 @@ import { hydrate } from '@mikata/runtime';
 
 hydrate(() => <App />, document.getElementById('root')!);
 ```
+
+Options: `errorOverlay: false` turns off the dev error overlay; `defer: 'css' | 'load' | 'idle' | (() => Promise<unknown>)` waits before attaching and makes `hydrate()` return a promise of the dispose function.
+
+Server and client must render the same structure. A slot that rendered nothing is kept as a `<!--slot-->` comment, and text next to other text is wrapped in `<mkt-slot style="display:contents">`, so account for both when matching server HTML in tests or with `:only-child` style selectors. When a text value differs, the client's value wins.
 
 Hydration uses an adoption cursor: the compiled runtime walks the existing DOM in the same order it would create nodes, attaches event listeners via the shared `_delegate` path, and binds reactive text/attr updates to the adopted nodes. Comment markers emitted by `show`, `each`, `switchMatch`, and `Dynamic` round-trip through SSR so the client can resume at the right boundary without layout shift.
 
@@ -1128,6 +1174,7 @@ File-based routing + Vite plugin + dev-mode SSR middleware on top of `@mikata/ro
 - `@mikata/kit` — Node-safe: the plugin, scanner, manifest generator
 - `@mikata/kit/client` — `mount(manifest, container)` for the client entry
 - `@mikata/kit/server` — `renderRoute(manifest, { url })` for the server entry
+- `@mikata/kit/plugin` — the Vite plugin on its own
 - `@mikata/kit/loader` — `load()` API: `useLoaderData`, `provideLoaderData`, `LoadContext`
 - `@mikata/kit/action` — `action()` API + `redirect()` helper for form submits
 - `@mikata/kit/form` — enhanced `<Form>` component (progressive-enhancement submit)
@@ -1158,7 +1205,7 @@ Route modules are lazy by default — the plugin emits `{ path, lazy: () => impo
 
 ```ts
 // vite.config.ts
-import { mikata } from '@mikata/compiler';
+import mikata from '@mikata/compiler';
 import { mikataKit } from '@mikata/kit';
 
 export default { plugins: [mikata(), mikataKit()] };
@@ -1166,60 +1213,61 @@ export default { plugins: [mikata(), mikataKit()] };
 
 Options:
 - `routesDir`: directory scanned for routes (default `src/routes`)
-- `ssr`: `false` disables the dev SSR middleware (default enabled). Object form: `{ entry?: string, outletMarker?: string }` — `entry` defaults to `src/entry-server.tsx`, `outletMarker` defaults to `<!--ssr-outlet-->`.
+- `extensions`: route file extensions
+- `css`: stylesheet path(s) linked in `<head>`, so the first paint is styled
+- `colorSchemeInit`: `true` | options; inline script that applies the stored color scheme before first paint
+- `preHydrate`: extra inline scripts for `<head>`
+- `ssr`: `false` disables the dev SSR middleware (default enabled). Object form: `{ entry?: string, outletMarker?: string, trustProxy?: boolean }` — `entry` defaults to `src/entry-server.tsx`, `outletMarker` defaults to `<!--ssr-outlet-->`.
 - `prerender`: `true` | `{ outDir?, clientDir?, paths?, baseUrl?, notFoundHtml?, fallback? }`. Enables SSG — the plugin hooks the SSR build's `closeBundle`, imports the built entry, and writes a static site to `outDir` (default `dist/static`). See the `@mikata/kit/prerender` section below.
 
 The plugin:
 - resolves `virtual:mikata-routes` to a manifest of lazy imports plus a `base` constant pulled from Vite's resolved `base` config (so `mount` and `renderRoute` don't need it spelled out at every call site)
 - resolves `virtual:mikata-nav` to a flat sidebar / nav array generated from per-route `export const nav = ...` literals (see *Nav scanner* below)
 - HMRs both virtual modules when files are added / renamed / deleted
-- sets `appType: 'custom'` and installs a Connect middleware that reads `index.html`, transforms it via `server.transformIndexHtml`, loads the server entry via `server.ssrLoadModule`, calls `mod.render({ url, req })`, and splices the result at `<!--ssr-outlet-->`
+- sets `appType: 'custom'` and installs a Connect middleware that reads `index.html`, transforms it via `server.transformIndexHtml`, loads the server entry via `server.ssrLoadModule`, calls `mod.render({ url, req, request, cookieHeader })`, and splices the result at `<!--ssr-outlet-->`
 - on a render error, calls `server.ssrFixStacktrace(err)` and pushes `{ type: 'error', err }` via `server.ws.send(...)` so the Vite HMR overlay surfaces the crash on any connected page; simultaneously returns a 500 HTML shell that embeds `/@vite/client` (so a fresh load also gets the overlay) and the HTML-escaped error message
 
-Asset URLs (anything with an extension) and non-GET / non-HTML requests bypass the SSR middleware.
+Asset URLs (anything with an extension) and requests that accept neither HTML nor JSON bypass the SSR middleware. POST and other methods go through it, so actions and API routes work in dev.
 
-### renderRoute(manifest, { url }) → Promise<{ html, stateScript, state, status }>
+### renderRoute(manifest, { url, request, cookieHeader }) → Promise<RenderRouteResult>
 
 ```ts
 // src/entry-server.tsx
 import { renderRoute } from '@mikata/kit/server';
 import * as manifest from 'virtual:mikata-routes';
 
-export async function render(ctx: { url: string; req?: unknown }) {
-  return renderRoute(manifest, { url: ctx.url });
+export async function render(ctx: {
+  url: string;
+  request?: Request;
+  cookieHeader?: string | null;
+}) {
+  return renderRoute(manifest, {
+    url: ctx.url,
+    request: ctx.request,         // needed for actions
+    cookieHeader: ctx.cookieHeader, // needed for cookies, sessions and CSRF
+  });
 }
+
+// `routes` is read by prerender, `apiRoutes` by the adapters.
+export const { routes, apiRoutes } = manifest;
 ```
 
 The first argument is the whole manifest namespace (or just `routes` in the legacy form — see below). When you pass the namespace, `renderRoute` pulls `notFound` and `base` out of it automatically; you only spell out the per-request fields (`url`, `request`, `cookieHeader`).
 
-Returns everything `renderToString` does plus a `status` field:
+Other options: `csrf` (`{ secret, ... }`), `verifyHydration`, `notFound` and router options.
+
+Returns everything `renderToString` does plus `headTags`, `loaderData`, `actionData`, `setCookies`, `redirect` (when an action redirected) and `status`:
 - `200` when every matched route's `load()` (if any) resolved cleanly.
 - `404` when no route matched. Rendered output is whatever the virtual manifest's `notFound` export produces (see below); with no 404 route configured the outlet renders empty.
 - `500` when at least one matched loader threw. The error is serialised into `stateScript` so the first `useLoaderData()` read on the client rethrows for a parent `ErrorBoundary` to catch — same HTML both sides. In production the serialised message is `Internal Server Error` (the real error is logged server-side) unless the thrown error has `expose: true`.
 
 The middleware/adapter pick this up and set the HTTP status on the response.
 
-A top-level `src/routes/404.tsx` becomes the named `notFound` export on `virtual:mikata-routes`. When you pass the manifest namespace to `mount` / `renderRoute`, both helpers pick it up automatically — no need to thread it through:
-
-```tsx
-// src/entry-server.tsx
-import { renderRoute } from '@mikata/kit/server';
-import * as manifest from 'virtual:mikata-routes';
-export async function render(ctx: { url: string }) {
-  return renderRoute(manifest, { url: ctx.url });
-}
-```
-
-```tsx
-// src/entry-client.tsx
-import { mount } from '@mikata/kit/client';
-import * as manifest from 'virtual:mikata-routes';
-mount(manifest, document.getElementById('root')!);
-```
+A top-level `src/routes/404.tsx` becomes the named `notFound` export on `virtual:mikata-routes`. When you pass the manifest namespace to `mount` / `renderRoute`, both helpers pick it up automatically — no need to thread it through.
 
 Nested `404.tsx` files (e.g. `routes/foo/404.tsx`) stay on the normal route map — only the top-level file is special-cased.
 
-### mount(manifest, container) — client entry
+### mount(manifest, container, options?) — client entry
 
 ```tsx
 // src/entry-client.tsx
@@ -1228,6 +1276,8 @@ import * as manifest from 'virtual:mikata-routes';
 
 mount(manifest, document.getElementById('root')!);
 ```
+
+Options include `hydrate: false` (render fresh), `defer` (as for `hydrate()`) and router options such as `scrollBehavior`, `lazyFallback` and `errorFallback`.
 
 Internally calls `hydrate()` so the server-rendered DOM is adopted rather than re-created. On mount, any `window.__MIKATA_LOADER_DATA__` set by the server is handed to `provideLoaderData()` so `useLoaderData()` returns the seeded values during hydration.
 
@@ -1260,27 +1310,33 @@ Constraint: the `nav` value must be a self-contained literal (object or array of
 
 ### Route loaders (`@mikata/kit/loader`)
 
-A route module can export `load()` alongside its default component:
+A route module can export `load()` alongside its default component. Code that must stay on the server goes in a sibling `.loader.ts` file instead:
 
-```tsx
-// src/routes/users/[id].tsx
-import { useLoaderData, type LoadContext } from '@mikata/kit/loader';
-import { useParams } from '@mikata/router';
+```ts
+// src/routes/users/[id].loader.ts
+import type { LoadContext } from '@mikata/kit/loader';
 
 export async function load({ params }: LoadContext) {
   return { user: await db.users.find(params.id) };
 }
+```
+
+```tsx
+// src/routes/users/[id].tsx
+import { useLoaderData } from '@mikata/kit/loader';
+import type { load } from './[id].loader';   // type-only: keeps the database out of the bundle
 
 export default function UserPage() {
-  const params = useParams();
   const data = useLoaderData<typeof load>();
   return <h1>Hello, {data()?.user.name}!</h1>;
 }
 ```
 
-- `renderRoute` invokes `load()` for every matched route **in parallel** before rendering, passing `{ params, url }`. The results are keyed by `route.fullPath` and made available through `useLoaderData()` during the same render.
+- `renderRoute` invokes `load()` for every matched route **in parallel** before rendering, passing `{ params, url, cookies, signal }`. The results are keyed by `route.fullPath` and made available through `useLoaderData()` during the same render.
 - Loader results are JSON-embedded into `stateScript` under `window.__MIKATA_LOADER_DATA__`. The client's `mount()` reads it back so the first hydration pass returns the same data the server rendered — no refetch on load.
-- On client-side navigation, `mount()` re-invokes `load()` for each matched route whose `{ path + params }` changed and writes the result into the reactive loader store; `useLoaderData()` is a signal, so consuming components re-render automatically. A per-path sequence counter discards stale responses, so a slow loader for a route you've already navigated away from cannot clobber newer data. For data that refreshes on a cadence unrelated to navigation (poll, mutate-then-refetch, window focus), reach for `createQuery` — `load()` is URL-keyed, `createQuery` is key-agnostic.
+- On client-side navigation, a page's own `load()` runs **in the browser**, and so does everything it imports. Do not use databases or secrets there. The result goes into the reactive loader store and the run is aborted when a newer navigation starts.
+- **Server-only loaders:** put `load` in a sibling `.loader.ts` file (`about.loader.ts` for `about.tsx`). It never reaches the client bundle; on navigation the client sends a same-origin GET to the page URL with `x-mikata-loader: 1` and gets JSON back. This needs a live Kit server and an entry that forwards `request` and `cookieHeader`. Use one loader per page; layouts cannot have a `.loader` file.
+- For data that refreshes on a cadence unrelated to navigation (poll, mutate-then-refetch, window focus), reach for `createQuery` — `load()` is URL-keyed, `createQuery` is key-agnostic.
 - Loaders are only invoked for *lazy-loaded* routes (the default for `@mikata/kit` manifests). A route wired up by hand with `{ component: ... }` will not pick up its module's `load` export.
 
 Exports from `@mikata/kit/loader`:
@@ -1292,7 +1348,7 @@ Exports from `@mikata/kit/loader`:
 
 ### Form actions (`@mikata/kit/action`, `@mikata/kit/form`)
 
-A route module can export `action()` alongside `load()` and the default component. `action()` runs on non-GET requests (POST/PUT/PATCH/DELETE); use it for mutations:
+A route module can export `action()` alongside `load()` and the default component. `action()` runs on non-GET requests (POST/PUT/PATCH/DELETE); use it for mutations. It only runs on the server, but its code and imports are included in the browser bundle, so keep secrets out of it; API routes and `.loader.ts` files are never sent to the browser:
 
 ```tsx
 // src/routes/contact.tsx
@@ -1357,6 +1413,7 @@ Progressive enhancement:
 - `method?: 'post' | 'put' | 'patch' | 'delete'` — default `post`. GET is intentionally excluded; use `<Link>` for navigation.
 - `action?: string` — submission URL. Defaults to the current route's path.
 - `encType?: 'application/x-www-form-urlencoded' | 'multipart/form-data'` — default `x-www-form-urlencoded`. Use `multipart/form-data` when the form has a file input.
+- `csrf?: boolean` — default `true`: adds the hidden CSRF token field.
 - `reloadDocument?: boolean` — skip the fetch interception and let the browser POST natively.
 - `onSubmit?: (event: SubmitEvent) => void` — runs before the enhanced submit. Call `event.preventDefault()` to cancel the submission (useful for client validation).
 - Extra attributes (`class`, `id`, `aria-*`, ...) forward to the underlying `<form>` element.
@@ -1376,10 +1433,10 @@ Exports from `@mikata/kit/form`:
 
 ### Error handling (`@mikata/kit`)
 
-`@mikata/kit` re-exports `ErrorBoundary` from `@mikata/runtime` so route modules don't have to reach into the runtime directly. Wrap a suspect subtree — typically a loader-heavy route body — and provide a fallback:
+Use `ErrorBoundary` from `@mikata/runtime` (or `mikata`). Wrap a suspect subtree — typically a loader-heavy route body — and provide a fallback:
 
 ```tsx
-import { ErrorBoundary } from '@mikata/kit';
+import { ErrorBoundary } from '@mikata/runtime';
 
 export default function UserDetail() {
   return (
@@ -1469,19 +1526,20 @@ const handler = createRequestHandler({
 createServer(handler).listen(process.env.PORT ?? 3000);
 ```
 
-`createRequestHandler({ clientDir, serverEntry, outletMarker? })`:
+`createRequestHandler({ clientDir, serverEntry, outletMarker?, headMarker?, trustProxy?, maxBodyBytes? })`:
 
 - Reads `dist/client/index.html` once, caches the template. (Immutable for the lifetime of the process — rebuilding means redeploying.)
-- Asset requests — anything whose pathname has an extension — are served straight from `clientDir` with MIME detection. Vite-hashed filenames (matching `[.-][a-f0-9]{8,}.`) get `Cache-Control: public, max-age=31536000, immutable`; unhashed files (e.g. `favicon.ico`) are served without caching directives so you can control them at the CDN edge.
-- Non-asset requests call `serverEntry.render({ url, req })`, splice collected head tags at `headMarker` (default `<!--mikata-head-->`; falls back to injecting before `</head>` when the marker is absent), splice `html + stateScript` into the template at `outletMarker` (default `<!--ssr-outlet-->`), and flush with `text/html; charset=utf-8`. Status + extra headers from the render result are applied.
-- Non-`GET`/`HEAD` → `405` with `Allow: GET, HEAD`. Render errors → logged to stderr + `500 Internal Server Error` (terse body so no stack traces leak).
+- Asset requests — anything whose pathname has an extension — are served straight from `clientDir` with MIME detection; a missing file falls through to rendering. Files with a content hash in their name get `Cache-Control: public, max-age=31536000, immutable`; unhashed files (e.g. `favicon.ico`) are served without caching directives so you can control them at the CDN edge.
+- `serverEntry.apiRoutes` are tried first. Other requests call `serverEntry.render({ url, req, request, cookieHeader })`, splice collected head tags at `headMarker` (default `<!--mikata-head-->`; falls back to injecting before `</head>` when the marker is absent), splice `html + stateScript` into the template at `outletMarker` (default `<!--ssr-outlet-->`), and flush with `text/html; charset=utf-8`. Status + extra headers from the render result are applied.
+- POST, PUT, PATCH and DELETE reach the matched route's `action()`, with the body limited to `maxBodyBytes` (default 1 MiB, then `413`). Render errors → logged to stderr + `500 Internal Server Error` (terse body so no stack traces leak).
+- `trustProxy: true` builds `request.url` from `X-Forwarded-Host` / `X-Forwarded-Proto`. Turn it on only behind a proxy that overwrites those headers.
 - Path traversal is rejected with `403` — the resolved path must stay under `clientDir`.
 
 Gotchas:
 - The client Vite build emits `dist/client/index.html` *with* `<!--ssr-outlet-->` preserved — don't strip it in a post-build step.
-- The server bundle is ESM; import it via `import * as serverEntry from './dist/server/entry-server.js'`. Node ≥ 18 resolves the dynamic-import chunks in `dist/server/assets/` transparently.
+- The server bundle is ESM; import it via `import * as serverEntry from './dist/server/entry-server.js'`. Node (20.19+, 22.13+ or 24+) resolves the dynamic-import chunks in `dist/server/assets/` transparently.
 - `@mikata/kit/adapter-node` has zero dependencies (stdlib only) and no peer dep on `vite`, so it is safe to include in a production deploy image.
-- To put it behind a reverse proxy (e.g. nginx), mount the handler on any Connect-style host: `app.use(handler)`. The handler does not read `req.url` beyond the leading path, so rewrites upstream work as expected.
+- To put it behind a reverse proxy (e.g. nginx), mount the handler on any Connect-style host: `app.use(handler)`. Set `trustProxy` when loaders or actions need the public URL.
 
 ### Edge / Fetch deploy (`@mikata/kit/adapter-edge`)
 
@@ -1535,12 +1593,16 @@ The plugin keys off `config.build.ssr` so only the SSR build triggers it. After 
 ```tsx
 // src/entry-server.tsx
 import { renderRoute } from '@mikata/kit/server';
-import routes, { notFound, apiRoutes } from 'virtual:mikata-routes';
+import * as manifest from 'virtual:mikata-routes';
 
-export async function render(ctx) {
-  return renderRoute(routes, { ...ctx, notFound });
+export async function render(ctx: {
+  url: string;
+  request?: Request;
+  cookieHeader?: string | null;
+}) {
+  return renderRoute(manifest, ctx);
 }
-export { routes, apiRoutes };
+export const { routes, apiRoutes } = manifest;
 ```
 
 **Parametric routes — `getStaticPaths`:**
@@ -1700,16 +1762,17 @@ const form = createForm({
   validate: zodResolver(z.object({
     email: z.string().email(),
     password: z.string().min(8),
+    remember: z.boolean(),
   })),
   validateInputOnBlur: true,
   clearInputErrorOnChange: true,
 });
 
 <form onSubmit={form.onSubmit((values) => save(values))}>
-  <TextInput label="Email" {...form.getInputProps('email')} />
+  <TextInput label="Email" type="email" {...form.getInputProps('email')} />
   <PasswordInput label="Password" {...form.getInputProps('password')} />
   <Checkbox label="Remember" {...form.getInputProps('remember', { type: 'checkbox' })} />
-  <Button type="submit" disabled={!form.isValid()}>Sign in</Button>
+  <Button type="submit">Sign in</Button>
 </form>
 ```
 
@@ -1720,23 +1783,32 @@ const form = createForm({
 - `validateInputOnChange` (default `false`) - validate a field on every change.
 - `validateInputOnBlur` (default `false`) - validate a field on blur.
 - `clearInputErrorOnChange` (default `true`) - clear a field's error when its value changes.
-- `transformValues` - optional transform for `getTransformedValues()`.
+- `asyncDebounceMs` (default `0`) - delay validation on change; useful for validators that call a server.
+- `transformValues` - optional transform for `getTransformedValues()`. `onSubmit` receives the untransformed values.
 - `enhance` - called once with the form handle; attach custom helpers.
 
 ### Validator spec shapes
 
 **Object spec** - mirrors the values tree; leaves are `(value, values, path) => string | Node | null`. For arrays, pass the element-shape spec and it's applied to each element.
 ```ts
-validate: {
-  email: (v) => /@/.test(v) ? null : 'Invalid email',
-  address: { city: (v) => v ? null : 'Required' },
-  items: { name: (v) => v ? null : 'Required' },
-}
+const form = createForm({
+  initialValues: { email: '', address: { city: '' }, items: [{ name: '' }] },
+  validate: {
+    email: (value) => /@/.test(String(value)) ? null : 'Invalid email',  // value is unknown
+    address: { city: (value) => value ? null : 'Required' },
+    items: { name: (value) => value ? null : 'Required' },
+  },
+});
 ```
+
+A field validator may return a promise. It runs on change or blur when those options are on, but `validate()` and `onSubmit()` do NOT wait for it: check `form.isValidating(path?)` and validate again on the server.
 
 **Function spec** - whole values in, `FormErrors` out.
 ```ts
-validate: (values) => values.a < 10 ? { a: 'Too small' } : {}
+const form = createForm({
+  initialValues: { a: 0 },
+  validate: (values): Record<string, string> => values.a < 10 ? { a: 'Too small' } : {},
+});
 ```
 
 **Resolver** - from `@mikata/form/resolvers/{zod,yup,valibot,superstruct,joi}`. Each accepts optional `messages` for translation.
@@ -1758,6 +1830,8 @@ validate: (values) => values.a < 10 ? { a: 'Too small' } : {}
 - `onReset(handler?)` - returns a reset handler.
 - `getTransformedValues()` - values run through `transformValues` (or raw values).
 - `watch(path, callback)` - subscribe to a single field; returns dispose.
+- `fieldArray(path)` - list handle with a stable key per item; see Array fields.
+- `scope(path)` - the field methods relative to a nested path, e.g. `form.scope('address').getInputProps('city')`.
 
 ### getInputProps
 
@@ -1789,7 +1863,7 @@ For inputs with `onValueChange` (NumberInput, Slider, Rating) or array-shaped ch
 
 - `FormError = string | Node`. Pass `t('errors.invalidEmail')` from `@mikata/i18n` for a translated error. If you want the error element to update live on locale change without re-validating, pass a function: `() => t('errors.invalidEmail')`.
   ```ts
-  validate: { email: (v) => /@/.test(v) ? null : t('errors.invalidEmail') }
+  validate: { email: (v) => /@/.test(String(v)) ? null : t('errors.invalidEmail') }
   ```
 - Every resolver accepts a `messages` callback for translation. E.g. `zodResolver(schema, { messages: (issue) => t(`errors.${issue.code}`) })`.
 - `@mikata/form` has no dependency on `@mikata/i18n` - translation is an opt-in consumer pattern.
@@ -1817,22 +1891,31 @@ valibotResolver(schema, { safeParse });
 ### Array fields
 
 ```tsx
-{each(() => form.values.items, (_, i) => (
-  <Group>
-    <TextInput {...form.getInputProps(`items.${i()}.name`)} />
-    <Button onClick={() => form.removeListItem('items', i())}>×</Button>
-  </Group>
-))}
-<Button onClick={() => form.insertListItem('items', { name: '' })}>Add</Button>
+const form = createForm({ initialValues: { items: [{ name: '' }] } });
+const items = form.fieldArray<{ name: string }>('items');
+
+<>
+  {each(
+    () => items.entries(),
+    (entry, i) => (
+      <Group>
+        <TextInput {...form.scope(entry.path).getInputProps('name')} />
+        <Button onClick={() => items.remove(i())}>Remove</Button>
+      </Group>
+    ),
+    { key: (entry) => entry.key },
+  )}
+  <Button onClick={() => items.append({ name: '' })}>Add</Button>
+</>
 ```
 
-`removeListItem` automatically shifts any errors/touched state on subsequent indices so they stay aligned with the new array.
+The handle has `append`, `prepend`, `insert`, `remove`, `move`, `swap`, `replace`, `clear` and reactive `items()`, `keys()`, `entries()`, `length()`. Keying by `entry.key` keeps focused inputs in place when the list changes. Removing an item shifts errors and touched state on later indices so they stay aligned.
 
 ---
 
 ## Icons API (`@mikata/icons`)
 
-Zero-dep icon factory that turns `[tag, attrs, children[]]` icon tuples into `SVGSVGElement` nodes on demand. The tuple shape matches Lucide and `@tabler/icons` per-icon exports, so either library can be dropped in without a wrapper package. Ships a curated starter set of ~25 built-in icons for zero-dep usage.
+Zero-dep icon factory that turns `[tag, attrs, children[]]` icon tuples into `SVGSVGElement` nodes on demand. The tuple shape matches Lucide and `@tabler/icons` per-icon exports, so either library can be dropped in without a wrapper package. Ships a curated starter set of 30 built-in icons for zero-dep usage.
 
 ### createIcon(node, props?) → SVGSVGElement
 
@@ -1900,25 +1983,29 @@ The Vite/Babel plugin transforms JSX into direct DOM operations. You write stand
 
 What the user writes:
 ```tsx
-function Greet(props) {
-  return <h1 class="title">Hello, {props.name}!</h1>;
+function Greet(props: { name: string }) {
+  return <h1 class="title" onClick={() => greet()}>Hello, {props.name}!</h1>;
 }
 ```
 
 What the compiler outputs (approximately):
-```tsx
-function Greet(props) {
-  const _el = _createElement('h1');
-  _setProp(_el, 'class', 'title');
-  _insert(_el, () => `Hello, ${props.name}!`);
+```ts
+import { _template, _delegate, _insert } from '@mikata/runtime';
+
+const _tmpl$0 = _template('<h1 class="title">Hello, <!>!</h1>');
+
+function Greet(props: { name: string }) {
+  const _el = _tmpl$0.cloneNode(true) as HTMLElement;
+  _delegate(_el, 'click', () => greet());
+  _insert(_el, () => props.name, _el.firstChild!.nextSibling!);
   return _el;
 }
 ```
 
 Key transform rules:
-- Static elements → `_createElement` + `_setProp`
-- Dynamic text `{expr()}` → `_insert` with reactive effect
-- Event handlers `onClick={fn}` → `addEventListener`
+- Elements with their static attributes and text → one `_template(html)` per JSX tree, cloned on each use. `<!>` marks where a dynamic child goes
+- Dynamic child `{expr()}` → `_insert` with reactive effect; dynamic attribute → `_setProp` in a `renderEffect`
+- Event handlers `onClick={fn}` → `_delegate` (one listener on the document for common bubbling events)
 - Components `<Foo bar={x} />` → `_createComponent(Foo, { get bar() { return x } })`
 - Props are getter-backed: never destructure, always read `props.foo` at use sites to preserve reactivity
 - Fragments `<>...</>` → `_createFragment`
@@ -1958,7 +2045,7 @@ export default {
   plugins: [
     mikata({
       hmr: true,   // default: true in dev, false in build
-      dev: true,    // default: true
+      dev: true,    // default: on unless building in production mode
     }),
   ],
 };
@@ -1974,7 +2061,7 @@ mikata({ hmr: false })
 
 ## DevTools (`window.__MIKATA_DEVTOOLS__`)
 
-Mikata includes built-in dev tools that auto-install when `render()` is called in dev mode. Provides both a console API and a floating overlay panel.
+Mikata includes built-in dev tools that auto-install when `render()` or `hydrate()` is called in dev mode. Provides both a console API and a floating overlay panel.
 
 ### Console API
 
@@ -2034,6 +2121,11 @@ interface DebugNodeSnapshot {
   sources: number[];           // IDs of dependencies
   subscribers: number[];       // IDs of subscribers
   createdAt: string;           // Stack trace at creation
+  owner?: { scopeId: number; label: string }; // Closest labeled scope, usually the component
+  updateCount: number;         // Snapshots that found a new version
+  lastChangedAt: number;       // performance.now() of the last such snapshot
+  lastRunMs?: number;          // Effects only
+  totalRunMs?: number;         // Effects only
 }
 ```
 
@@ -2062,7 +2154,10 @@ function Counter() {
 
 ```tsx
 function TodoApp() {
-  const state = reactive({ todos: [], input: '' });
+  const state = reactive({
+    todos: [] as { id: number; text: string; done: boolean }[],
+    input: '',
+  });
 
   function addTodo() {
     if (!state.input.trim()) return;
@@ -2209,7 +2304,7 @@ function FadeModal() {
   () => visible(),
   () => <Panel />,
   {
-    onBeforeEnter: (el) => { el.style.opacity = '0'; },
+    onBeforeEnter: (el) => { (el as HTMLElement).style.opacity = '0'; },
     onEnter: (el, done) => {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 })
         .finished.then(done);
@@ -2235,9 +2330,9 @@ function AnimatedList() {
 ```
 
 **CSS class convention** (same as Vue):
-- `{name}-enter-from` → applied at insert, removed after one frame
+- `{name}-enter-from` → applied at insert, removed after a forced reflow
 - `{name}-enter-active` → applied during entire enter phase
-- `{name}-enter-to` → applied after one frame, removed when done
+- `{name}-enter-to` → applied after that reflow, removed when done
 - `{name}-leave-from/active/to` → same pattern for removal
 
 **Custom class names** (works with CSS Modules):
@@ -2246,7 +2341,7 @@ import styles from './fade.module.css';
 
 {transition(
   () => visible(),
-  () => <Modal />,
+  () => <Panel />,
   {
     enterFrom: styles.enterFrom,
     enterActive: styles.enterActive,
@@ -2257,6 +2352,8 @@ import styles from './fade.module.css';
   }
 )}
 ```
+
+**`duration`** (default 300) is the longest time to wait for the CSS to finish, so keep it at least as long as your transition.
 
 **Transition modes**: `'out-in'` (old leaves first), `'in-out'` (new enters first), or simultaneous (default).
 
@@ -2297,7 +2394,8 @@ const router = createRouter({
   history: 'browser',  // 'browser' | 'hash' | 'memory'
   notFound: () => <h1>404</h1>,
   scrollBehavior: { behavior: 'smooth', selectors: ['.main-content'] },
-  transition: { name: 'page', mode: 'out-in', duration: 300 },
+  lazyFallback: () => <p>Loading...</p>,
+  errorFallback: (error, retry) => <button onClick={retry}>{error.message}: retry</button>,
 });
 
 // Root component
@@ -2341,10 +2439,12 @@ function UserPage() {
 - `defineRoutes()` - type-inferred route definitions (not JSX)
 - `routeOutlet()` - function-based (like `show()`), not a component
 - **Typed search params** - `searchParam.string()`, `.number()`, `.boolean()`, `.json()`, `.enum()` with defaults
-- **Guards** - return `true` to allow, `false` to block, `'/path'` to redirect. Two types: per-route + `useGuard()` (component-scoped). Guards also run on back/forward; a blocked move is undone with `history.go()`. When async guards overlap, the latest navigation wins.
+- **Guards** - return `true` to allow, `false` to block, `'/path'` to redirect. Two types: per-route + `useGuard()` (component-scoped). Guards also run on back/forward; a blocked move is undone with `history.go()`. When async guards overlap, the latest navigation wins. Guards do NOT run for the URL the app starts on, so enforce access on the server too. Order: `beforeNavigate`, route guards from parent to child, then `useGuard()`.
 - **`<Link preload>`** - `'hover'`/`true` (hover or focus) or `'visible'` warms the target's lazy route modules
 - **Nested routes** - layouts persist, only inner outlet swaps
-- **Lazy routes** - `lazy: () => import('./Page')` integrates with `lazy()` from runtime
+- **Lazy routes** - `lazy: () => import('./Page')` loads the page module on navigation; `router.pending()`, `navigationError()` and `retry()` expose its state
+- **`setSearchParams()`** - replaces the current history entry and skips guards; an object is merged, a function's result replaces, and only keys in the leaf route's `search` schema are written
+- **`<Link>`** - forwards string attributes and `onX` handlers; object styles are ignored, so pass `style` as a string
 - **`useRoute()`** - returns `ReadSignal<RouteMatch | null>` for the route owning the calling component (i.e. matches[depth-1] at the current outlet depth)
 - **Scroll restoration** - built-in, including nested scrollable containers
 - **History modes** - `'browser'` (pushState), `'hash'` (#), `'memory'` (testing/SSR)
@@ -2411,7 +2511,7 @@ function MyPage() {
 
 ### UI Components (`@mikata/ui`)
 
-Component library with CSS variables theming, `data-*` attribute styling, and WAI-ARIA compliance.
+Component library with CSS variables theming, `data-*` attribute styling, and ARIA roles, labels and keyboard handling built in.
 
 **Styling approach:** CSS variables + CSS classes. No style props. Components use design tokens as CSS variables (`--mkt-color-primary-6`, `--mkt-space-4`). Variants/sizes/colors are selected via `data-*` attributes. Users customize via `class` prop (root) + `classNames` prop (inner parts).
 
@@ -2452,6 +2552,8 @@ function App() {
 - **Overlays:** Overlay, Tooltip, Popover, HoverCard, Modal, Drawer, Affix, Toast (imperative API: `toast.show()`, `.success()`, `.error()`, `.warning()`, `.info()`)
 - **Data display:** Card, Table, Accordion, Avatar, AvatarGroup, Image, BackgroundImage, Highlight, Spoiler, Timeline, Tree
 - **Navigation:** Tabs, Menu, Breadcrumb, Pagination, NavLink, Stepper
+- **Dates:** Calendar, DatePicker, MonthPicker, YearPicker, DateInput, DatePickerInput, MonthPickerInput, YearPickerInput, TimeInput
+- **Large lists:** VirtualList, `createVirtualizer`
 - **Behavior:** Collapse
 
 **Key patterns:**
@@ -2467,14 +2569,15 @@ function App() {
 **Theming (CSS-variable driven, no `styled-components` runtime):**
 - `ThemeProvider` - wraps app with CSS variables via `display: contents` div. Emits a sibling `<style data-mkt-generated>` node with per-component rules for custom palettes.
 - `createTheme(overrides)` - accepts the structured `MikataTheme` shape or a flat `Record<string, string>` (flat keys route to `theme.other` at highest precedence, preserving back-compat).
-- `useTheme()` - access `{ colorScheme, resolvedColorScheme, setColorScheme, theme }` signals.
+- `useTheme()` - access `colorScheme`, `resolvedColorScheme`, `direction` and `theme` getters plus `setColorScheme` and `setDirection`.
 - `useComponentDefaults<P>(name)` - read per-component `defaultProps` from context; each shipped component already merges these under user props.
 - `colorScheme` - `'light' | 'dark' | 'auto'` (auto uses `prefers-color-scheme`).
 - **`MikataTheme` fields:**
   - `colors?: Record<string, [s0..s9]>` - custom palettes alongside the 11 built-ins (`primary`, `gray`, `red`, `green`, `yellow`, `blue`, `cyan`, `teal`, `violet`, `pink`, `orange`).
   - `primaryColor?: string` - aliases `--mkt-color-primary-*` onto the chosen palette. Default `'primary'`.
   - `primaryShade?: number | { light: number; dark: number }` - canonical filled shade per scheme. Default `{ light: 6, dark: 8 }`.
-  - `defaultRadius?: MikataSize | string` - exposed as `--mkt-radius-default`.
+  - `defaultRadius?: MikataSize | string` - exposed as `--mkt-radius-default`. Default `'sm'`.
+  - `direction?: 'ltr' | 'rtl'` - default writing direction.
   - `fontFamily?`, `fontFamilyMono?`, `headings?: { h1..h6: { size, weight, lineHeight } }`.
   - `components?: { [Name]: Partial<Props> }` - per-component `defaultProps`.
   - `cssVariablesResolver?(ctx): { variables?, light?, dark? }` - escape hatch for injecting arbitrary tokens per scheme.
@@ -2499,14 +2602,18 @@ Old `useX` names from the early iteration (`useId`, `useDisclosure`, `useClickOu
 - **Reactive state (`create*`):** `createDisclosure`, `createMediaQuery`, `createLocalStorage`, `createClipboard`, `createToggle`, `createInterval`, `createTimeout`, `createDebouncedSignal`, `createThrottledSignal`, `createPrevious`, `createViewportSize`, `createIdle`, `createNetworkStatus`, `createOs`, `createReducedMotion`, `createPageVisibility`, `createIntersection`, `createResizeObserver`
 - **Side effects (`on*`):** `onClickOutside`, `onFocusTrap`, `onScrollLock`, `onHotkeys`, `onWindowEvent`, `onDocumentEvent`, `onPageLeave`, `onDocumentTitle`
 - **Context consumers (`use*`):** `useTheme`, `useUILabels`
-- **Pure utilities:** `uniqueId`, `mergeClasses`, `mergeRefs`, `provideUILabels`
+- **Pure utilities:** `uniqueId`, `mergeClasses`, `mergeRefs`, `copyText`
+- **Built-in text:** `provideUILabels({ close: 'Fermer' })` replaces component labels for the subtree
+
+These read `window` or `document.body` when called and fail during server rendering, so call them in `onMount()`: `createMediaQuery`, `createReducedMotion`, `createViewportSize`, `createNetworkStatus`, `onPageLeave`, `onScrollLock`, `onWindowEvent`.
 
 ```tsx
-import { createDisclosure, onHotkeys, onClickOutside, createRef } from '@mikata/ui';
+import { createRef } from '@mikata/runtime';
+import { createDisclosure, onHotkeys, onClickOutside } from '@mikata/ui';
 
 function CommandPalette() {
   const { opened, open, close, toggle } = createDisclosure(false);
-  const ref = createRef<HTMLDivElement>();
+  const ref = createRef();
 
   onHotkeys({ 'mod+k': () => toggle() });
   onClickOutside(ref, close);
@@ -2561,8 +2668,14 @@ mikata/
     router/        # @mikata/router - client-side routing, guards, nested layouts
     i18n/          # @mikata/i18n - internationalization, runtime loading, typed keys
     ui/            # @mikata/ui - component library, CSS variables theming, 80+ components
+    form/          # @mikata/form - form state, validation, schema resolvers
+    icons/         # @mikata/icons - createIcon + built-in icons
     testing/       # @mikata/testing - renderComponent, fireEvent, flush, waitForUpdate
+    eslint-plugin/ # @mikata/eslint-plugin - lint rules
+    create-mikata/ # create-mikata - project scaffolder
     mikata/        # mikata - umbrella re-exports
+  apps/
+    docs/          # Documentation site, built with Kit
   examples/
     kit-ssr/       # File-based routing + SSR example app (pnpm dev:kit)
   playground/      # Vite dev app for testing

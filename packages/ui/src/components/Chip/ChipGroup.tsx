@@ -5,6 +5,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { ChipGroupProps } from './ChipGroup.types';
 import { useProps } from '../../theme/component-defaults';
+import { appendChildren } from '../../utils/append-children';
 
 const sizeMap: Record<string, string> = {
   xs: 'var(--mkt-space-1)',
@@ -75,17 +76,17 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
       el.style.gap = sizeMap[gap] ?? gap;
     });
 
-    const appendOne = (child: Node) => {
+    const prepareChip = (child: Node) => {
       if (child instanceof HTMLElement) {
         const input = child.querySelector('input.mkt-chip__input') as HTMLInputElement | null;
         if (input) applyToChipInput(input);
       }
-      if (child.parentNode !== el) el.appendChild(child);
     };
 
     if (children) {
-      if (Array.isArray(children)) for (const c of children) appendOne(c);
-      else appendOne(children);
+      if (Array.isArray(children)) for (const c of children) prepareChip(c);
+      else prepareChip(children);
+      appendChildren(el, children);
     }
 
     assignRef(props.ref, el);

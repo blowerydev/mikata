@@ -52,7 +52,7 @@ export default function Actions() {
     <article>
       <h1>Actions &amp; forms</h1>
       <p>
-        Actions handle mutating route requests. A page route can export
+        Actions handle mutating route requests. A page route can export{' '}
         <code>action()</code>, and Kit calls the leaf route action for non-GET
         submissions before reloading matched loader data.
       </p>
@@ -64,6 +64,13 @@ export default function Actions() {
         or return a <code>Response</code> for lower-level control.
       </p>
       <CodeBlock html={actionExample} />
+      <p>
+        An action only runs on the server, but its code and imports are part
+        of the page module and are included in the browser bundle. Don’t write
+        secrets in it. Put database code that can’t be bundled for a browser in
+        an <Link to="/app/api-routes">API route</Link>, which is never sent to
+        the browser.
+      </p>
 
       <h2>Progressive forms</h2>
       <p>
@@ -101,7 +108,7 @@ export default function Actions() {
         A thrown action is recorded for the route and the response status
         becomes <code>500</code>. In production the browser only receives a
         generic <code>Internal Server Error</code> message and the real error
-        is logged on the server. To show a message to the user, set
+        is logged on the server. To show a message to the user, set{' '}
         <code>expose: true</code> on the error, or return field errors as
         action data like the example above. Enhanced submits that fail without
         a per-route result (a CSRF <code>403</code>, an oversized body, a
@@ -110,7 +117,7 @@ export default function Actions() {
 
       <h2>CSRF</h2>
       <p>
-        Kit uses a double-submit CSRF token for page actions. The
+        Kit uses a double-submit CSRF token for page actions. The{' '}
         <code>Form</code> component injects the hidden token and sends the
         matching header for enhanced requests. API routes are separate and
         should apply their own protection when they accept browser credentials.

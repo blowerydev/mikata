@@ -47,6 +47,20 @@ describe('PathParams<P>', () => {
   });
 });
 
+describe('RouteDefinition search', () => {
+  it('accepts every searchParam kind', () => {
+    const search = {
+      tab: searchParam.string('home'),
+      page: searchParam.number(1),
+      active: searchParam.boolean(false),
+      kind: searchParam.enum(['a', 'b'] as const, 'a'),
+      filters: searchParam.json<string[]>([]),
+    };
+    const route: RouteDefinition = { path: '/', search };
+    expectTypeOf(route.search).not.toBeAny();
+  });
+});
+
 describe('InferSearchSchema<T>', () => {
   it('recovers each field type from its SearchParamDef', () => {
     const schema = {
