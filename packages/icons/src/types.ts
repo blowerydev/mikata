@@ -5,19 +5,19 @@ export type IconAttrs = Record<string, string | number>;
 
 /**
  * A single child element inside an icon: `[tag, attrs]` (e.g. `['path', {...}]`).
- * Matches Lucide and Tabler Icons data shape.
+ * Lucide and Tabler Icons describe their shapes the same way.
  */
 export type IconChild = [string, IconAttrs];
 
 /**
  * The tuple representation of an icon: root tag + root attrs + children.
- * Compatible with `lucide` and `@tabler/icons` per-icon exports.
+ * Matches the per-icon exports of `lucide` 0.x.
  */
 export type IconNode = [string, IconAttrs, IconChild[]];
 
 /**
- * Read-only variant accepted by `createIcon` - lucide/tabler export their
- * icons as deeply-readonly tuples, so the factory must accept either shape.
+ * Read-only variant accepted by `createIcon`, so icons declared `as const`
+ * can be passed without a cast.
  */
 export type ReadonlyIconNode = readonly [
   string,

@@ -11,7 +11,7 @@ export interface Context<T> {
 }
 
 /**
- * Create a named context with an optional default value.
+ * Create a context with an optional default value.
  *
  * Usage:
  *   const ThemeContext = createContext<'light' | 'dark'>('light');
@@ -66,5 +66,3 @@ export function inject<T>(context: Context<T>): T {
     `Make sure a parent component calls provide().`
   );
 }
-
-// Declare __DEV__ for TypeScript

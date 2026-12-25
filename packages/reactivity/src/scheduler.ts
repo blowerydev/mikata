@@ -136,6 +136,16 @@ function flush(): void {
  * Note: mutations in the same synchronous block are already auto-batched
  * via microtask scheduling. Use batch() when code after the writes needs
  * to observe their effects immediately.
+ *
+ * Inside an effect that is re-running in a flush, `batch()` returns without
+ * flushing: the flush in progress picks the writes up afterwards.
+ *
+ * Usage:
+ *   batch(() => {
+ *     setFirstName('John');
+ *     setLastName('Doe');
+ *   });
+ *   // Dependent effects have run once, with both writes applied
  */
 export function batch(fn: () => void): void {
   batchDepth++;
@@ -156,7 +166,8 @@ export function batch(fn: () => void): void {
 /**
  * Synchronously flush all pending effects instead of waiting for the
  * next microtask. Useful in tests and in imperative code that needs
- * scheduled updates applied immediately.
+ * scheduled updates applied immediately. Does nothing when called during
+ * a flush, which already runs everything that is queued.
  */
 export function flushSync(): void {
   flush();

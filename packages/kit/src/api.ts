@@ -2,10 +2,10 @@
  * API routes for `@mikata/kit`.
  *
  * A route file that exports at least one of `GET / POST / PUT / PATCH /
- * DELETE` and has no `default` export is an API route. The adapter and
- * dev middleware dispatch matching requests to the appropriate verb
- * handler before falling through to page rendering, so API routes and
- * page routes share the same URL namespace cleanly:
+ * DELETE / HEAD / OPTIONS` and has no `default` export is an API route.
+ * The adapter and dev middleware dispatch matching requests to the
+ * appropriate verb handler before falling through to page rendering, so
+ * API routes and page routes share the same URL namespace cleanly:
  *
  *   // routes/api/users/[id].ts
  *   import type { ApiContext } from '@mikata/kit/api';
@@ -129,9 +129,8 @@ export async function dispatchApiRoute(
     // and page routes share identical cookie semantics.
     const cookies = createCookies(request.headers.get('cookie'));
 
-    // Let handler errors surface as 500s — the adapter's try/catch wraps
-    // us and will log + send a terse 500 body. That matches how loader
-    // and action throws behave for page routes.
+    // Handler errors propagate to the host (adapter or dev middleware),
+    // which answers with a 500.
     const handlerResponse = await handler({ request, params, url, cookies });
     const response = headViaGet
       ? new Response(null, {

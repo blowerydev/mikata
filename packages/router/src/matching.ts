@@ -53,8 +53,8 @@ function matchRouteRecursive(
 
     // Try each child against the remaining path
     for (const child of route.children) {
-      // Match child using its own compiled regex (which is based on fullPath)
-      // but we need to match the remaining path using the child's relative path
+      // Children match the remaining path by their own relative segments;
+      // their stored regex covers the full path.
       const childMatch = matchChildRoute(remaining, child);
       if (childMatch) {
         return [{ route, params }, ...childMatch];

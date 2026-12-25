@@ -17,8 +17,7 @@ export type { MikataSize, MikataColor, BuiltInColor, ClassNamesInput, MikataBase
 // Utilities. Naming: `create*` owns state and returns signals / controls,
 // `on*` registers a side effect that is torn down with the scope, `use*`
 // reads from context. One-shot listeners/timers/observers without state
-// live in @mikata/runtime (`useEventListener`, `useInterval`, ...), and
-// the `on*` helpers here build on them.
+// live in @mikata/runtime (`useEventListener`, `useInterval`, ...).
 export { mergeClasses } from './utils/class-merge';
 export { uniqueId } from './utils/unique-id';
 export { createDisclosure } from './utils/create-disclosure';
@@ -59,7 +58,7 @@ export { onDocumentTitle } from './utils/on-document-title';
 export { mergeRefs } from './utils/merge-refs';
 export { provideUILabels, useUILabels } from './utils/use-i18n-optional';
 
-// Deprecated aliases - prefer the new names above.
+// Deprecated aliases.
 /** @deprecated Use `uniqueId` instead. */
 export { useId } from './utils/unique-id';
 /** @deprecated Use `createDisclosure` instead. */

@@ -1,8 +1,9 @@
 /**
  * createStore - higher-level reactive state management.
  *
- * Returns a read-only proxy + setState function.
- * Direct mutation throws in dev mode with a clear error message.
+ * Returns the reactive state and a setState function. In dev, writing or
+ * deleting a top-level property directly logs an error and throws. Nested
+ * objects are not guarded, and production builds have no guard.
  */
 
 import { reactive, batch } from '@mikata/reactivity';
@@ -38,7 +39,8 @@ export function createStore<T extends object>(
 
   const internal = reactive(structuredClone(initial));
 
-  // In dev mode, create a read-only proxy that warns on direct mutation
+  // Dev only: reject direct writes to top-level properties. Returning false
+  // from a trap makes the write throw a TypeError in strict mode.
   const state = typeof __DEV__ !== 'undefined' && __DEV__
     ? new Proxy(internal, {
         set(_target, key) {

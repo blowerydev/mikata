@@ -1,12 +1,5 @@
 import type { FormErrors, ValidatorResolver } from '../types';
 
-/**
- * Zod (v3/v4) resolver. Pass a Zod schema - returns a resolver that maps
- * ZodError's issues to a flat `FormErrors` map keyed by dotted path.
- *
- * Optional `messages` lets you override Zod's default English messages by
- * issue code. Return `null` to fall back to the issue's default message.
- */
 export interface ZodLike {
   safeParse: (value: unknown) => { success: boolean; error?: { issues: ZodIssue[] } };
 }
@@ -21,6 +14,13 @@ export interface ZodResolverOptions {
   messages?: (issue: ZodIssue) => string | Node | null | undefined;
 }
 
+/**
+ * Zod (v3/v4) resolver. Pass a Zod schema - returns a resolver that maps
+ * ZodError's issues to a flat `FormErrors` map keyed by dotted path.
+ *
+ * Optional `messages` lets you override Zod's default English messages by
+ * issue code. Return `null` to fall back to the issue's default message.
+ */
 export function zodResolver<Values>(
   schema: ZodLike,
   options: ZodResolverOptions = {}

@@ -6,11 +6,8 @@
  * without forcing users' entry-server.tsx to learn about the option.
  * `renderRoute` reads the flag as its default.
  *
- * Kept as its own (dependency-free) module so `prerender.ts` can import
- * the setter without pulling the full server render pipeline into
- * `vite.config.ts`'s bundle graph — that chain transitively loads
- * `@mikata/runtime`, whose module-init `__DEV__` references blow up
- * the config loader with a ReferenceError.
+ * Kept in its own module so `prerender.ts` can set the flag without
+ * importing `server.ts`.
  */
 
 let on = false;

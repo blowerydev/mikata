@@ -59,7 +59,9 @@ export interface ActionContext {
 /**
  * Actions return a plain value (serialised into the action-data map) or
  * a `Response` (used for redirects — kit forwards the status + Location
- * header to the adapter instead of rendering the page).
+ * header to the adapter instead of rendering the page). A `Response`
+ * without a `Location` header becomes the action result: its body is
+ * read, and its status and headers are dropped.
  */
 export type Action<T = unknown> = (
   ctx: ActionContext,
@@ -158,6 +160,9 @@ function isActionStore(value: ActionData | ActionStore): value is ActionStore {
   );
 }
 
+/** What an action returns, without the `Response` that `redirect()` returns: it is never stored. */
+type ActionResult<A extends Action<unknown>> = Exclude<Awaited<ReturnType<A>>, Response>;
+
 /**
  * Reactive accessor for the action result of the route that owns the
  * calling component. Returns `undefined` when no submission has been
@@ -172,7 +177,7 @@ function isActionStore(value: ActionData | ActionStore): value is ActionStore {
  */
 export function useActionData<
   A extends Action<unknown> = Action<unknown>,
->(): ReadSignal<Awaited<ReturnType<A>> | undefined> {
+>(): ReadSignal<ActionResult<A> | undefined> {
   const store = inject(ActionDataContext);
   const match = useRoute();
   return computed(() => {
@@ -185,7 +190,7 @@ export function useActionData<
       err.name = entry.error.name;
       throw err;
     }
-    return entry.data as Awaited<ReturnType<A>> | undefined;
+    return entry.data as ActionResult<A> | undefined;
   });
 }
 

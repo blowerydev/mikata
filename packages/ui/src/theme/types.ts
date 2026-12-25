@@ -67,10 +67,15 @@ export interface ThemeProviderProps {
    * at mount.
    */
   theme?: MikataTheme | (() => MikataTheme);
-  /** @deprecated Use `theme.other` for dark-scheme overrides; dark semantic colors are now built in. */
+  /** @deprecated Return dark-only overrides from `theme.cssVariablesResolver` under its `dark` key instead. */
   darkTheme?: Record<string, string>;
+  /**
+   * Read once at setup; change it later with `useTheme().setColorScheme`.
+   * When omitted, follows the parent provider, else `'light'`. `'auto'` uses
+   * the OS preference but does not track later OS changes.
+   */
   colorScheme?: ColorScheme;
-  /** Writing direction. Wins over `theme.direction`. Default: 'ltr'. */
+  /** Writing direction. Wins over `theme.direction`. When neither is set, follows the parent provider, else 'ltr'. */
   direction?: Direction;
   children?: Node | Node[];
 }

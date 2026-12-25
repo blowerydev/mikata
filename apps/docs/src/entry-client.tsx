@@ -20,8 +20,8 @@ installThemeVars();
 // before adopting the SSR markup. In Vite dev the JS bundle outraces
 // the docs stylesheet, so any component that measures layout on first
 // paint (a sliding indicator, a virtualised list reading offsetTop)
-// would otherwise read pre-CSS values. Production bundles inline the
-// critical CSS so this resolves on the same tick.
+// would otherwise read pre-CSS values. In production the stylesheet
+// link is render-blocking and has normally loaded by this point.
 mount(manifest, document.getElementById('root')!, {
   defer: 'css',
   scrollBehavior: 'auto',

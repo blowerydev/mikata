@@ -33,9 +33,11 @@ export interface GenerateManifestOptions {
 
 /**
  * Produce the source of a module that exports:
- *   - `routes`: an array of `@mikata/router` RouteDefinition objects with
- *     nested layouts reified as parent routes.
- *   - default export === `routes`.
+ *   - `routes` (also the default export): `@mikata/router` route
+ *     definitions with nested layouts reified as parent routes.
+ *   - `apiRoutes`: `{ path, lazy }` entries, empty when `ssr` is `false`.
+ *   - `notFound`: loader for a top-level `404.tsx`, when there is one.
+ *   - `base`: the base path without its trailing slash, when one was given.
  */
 export function generateManifestModule(opts: GenerateManifestOptions): string {
   const { routesDir, manifest, base } = opts;
@@ -150,10 +152,7 @@ export function generateManifestModule(opts: GenerateManifestOptions): string {
   });
   const apiRoutesExport = `export const apiRoutes = [${apiEntries.join(', ')}];\n`;
 
-  // Emit a `base` constant when one was supplied. Stripping the trailing
-  // slash matches the form `@mikata/router` uses internally and the form
-  // every existing call site was producing manually with
-  // `import.meta.env.BASE_URL.replace(/\/$/, '')`.
+  // Strip the trailing slash to match the form `@mikata/router` uses.
   let baseExport = '';
   if (typeof base === 'string') {
     const normalized = base.replace(/\/+$/, '');
@@ -178,12 +177,8 @@ function joinPosix(a: string, b: string): string {
 }
 
 /**
- * When a route sits inside a layout its effective path is still
- * absolute, but `@mikata/router` concatenates parent + child paths
- * during normalisation. Our layout nodes use `'/'` (no segment), so
- * absolute child paths flow through unchanged. Kept as a helper so
- * future conventions (e.g. group folders `(marketing)/`) can reshape
- * the math in one place.
+ * Layout nodes use `'/'`, which adds no segment, so a route's absolute
+ * path is also its path relative to the parent.
  */
 function rebasePath(path: string, _parent: { path: string }): string {
   return path;

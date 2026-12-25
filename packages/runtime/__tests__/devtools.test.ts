@@ -6,7 +6,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '../src/render';
 import { _createComponent } from '../src/component';
 import { installDevTools, parseStackFrames } from '../src/devtools';
-import { signal, flushSync, _resetDebugRegistry } from '@mikata/reactivity';
+import { show } from '../src/control-flow';
+import { countComponents, getComponentTree } from '../src/devtools/component-tree';
+import { createScope, signal, flushSync, _resetDebugRegistry } from '@mikata/reactivity';
 
 // @ts-expect-error - define __DEV__ for tests
 globalThis.__DEV__ = true;
@@ -238,5 +240,55 @@ describe('DevTools', () => {
 
     dispose();
     consoleSpy.mockRestore();
+  });
+});
+
+describe('component tree', () => {
+  it('nests components and forgets unmounted ones', () => {
+    const before = countComponents();
+    const text = (s: string) => document.createTextNode(s);
+    const [on, setOn] = signal(true);
+    function Leaf() { return text('leaf'); }
+    function Parent() {
+      const el = document.createElement('div');
+      el.appendChild(show(on, () => _createComponent(Leaf, {}), () => text('off')));
+      return el;
+    }
+    const host = document.createElement('div');
+    const dispose = render(() => _createComponent(Parent, {}), host);
+    const parent = () => getComponentTree().find((c) => c.name === 'Parent')!;
+    expect(countComponents() - before).toBe(2);
+    expect(parent().children.map((c) => c.name)).toEqual(['Leaf']);
+    expect(getComponentTree().some((c) => c.name === 'Leaf')).toBe(false);
+
+    setOn(false);
+    flushSync();
+    expect(parent().children).toEqual([]);
+
+    dispose();
+    expect(countComponents()).toBe(before);
+  });
+
+  it('dims components outside the DOM and reuses row numbers', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    installDevTools({ overlay: true });
+    const devtools = (window as any).__MIKATA_DEVTOOLS__;
+    const scope = createScope(() => {
+      _createComponent(function Detached() { return document.createElement('div'); }, {});
+    });
+    devtools.show();
+    const overlay = document.getElementById('__mikata-devtools__')!;
+    const tab = overlay.querySelector<HTMLElement>('[data-tab="components"]')!;
+    const rows = () => [...overlay.querySelectorAll<HTMLElement>('.__mdt-tree-node')];
+    tab.click();
+    const first = rows().map((r) => r.dataset.ref);
+    tab.click();
+    expect(rows().map((r) => r.dataset.ref)).toEqual(first);
+    const detached = rows().find((r) => r.textContent!.includes('Detached'))!;
+    expect(detached.style.opacity).toBe('0.4');
+    scope.dispose();
+    devtools.hide();
+    overlay.remove();
+    vi.restoreAllMocks();
   });
 });

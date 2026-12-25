@@ -28,6 +28,11 @@
  *                     on the server surfaces as a thrown Error on the
  *                     first `useLoaderData()` read (caught by a parent
  *                     `ErrorBoundary`).
+ *
+ * A `load` exported from a page or layout runs on the server for the first
+ * render and in the browser on client navigation, where `cookies` is backed
+ * by `document.cookie`. A `load` in a page's companion `.loader.ts` file
+ * always runs on the server.
  */
 
 import { computed, signal, type ReadSignal } from '@mikata/reactivity';

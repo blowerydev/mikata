@@ -105,8 +105,8 @@ describe('hydrate: round-trip with server output', () => {
     };
 
     const { html } = await renderToString(build);
-    // Bug we just fixed: empty marker must be stripped so SSR sibling count
-    // matches template sibling count (3).
+    // The empty marker must be stripped so SSR sibling count matches
+    // template sibling count (3).
     expect(html).toBe(
       '<article><h1>Title</h1><div class="slot">content</div><h2>Footer</h2></article>',
     );
@@ -132,10 +132,8 @@ describe('hydrate: round-trip with server output', () => {
 
   it('adopts two middle dynamic slots in the same parent', async () => {
     // Shape: <div><h2>A</h2><!>alpha<h2>B</h2><!>beta</div>
-    // Both dynamic slots sit between static siblings. This was the
-    // navigation desync we hit in apps/docs/ui/button: the second
-    // `.nextSibling.nextSibling.nextSibling` chain has to land on the
-    // second dynamic, not on a static element further on.
+    // Navigation to the second slot steps over the first one, so it has to
+    // land on the second dynamic, not on a neighbouring static element.
     const build = () => {
       const root = _template(
         '<div><h2>A</h2><!><h2>B</h2><!></div>',
@@ -178,8 +176,8 @@ describe('hydrate: round-trip with server output', () => {
   });
 
   it('adopts a trailing dynamic slot (no compiler marker)', async () => {
-    // Tail-dynamic with no preceding sibling to anchor against: the
-    // compiler emits `_insert(parent, accessor)` with no marker.
+    // Marker-less `_insert` after a static sibling. The compiler emits a
+    // `<!>` marker for this shape; hand-written calls can omit it.
     const build = () => {
       const root = _template('<section><h1>Hi</h1></section>').cloneNode(
         true,
@@ -244,10 +242,9 @@ describe('hydrate: round-trip with server output', () => {
   });
 
   it('reactive update after hydration swaps content in place', async () => {
-    // The fix for the hydration marker-staleness bug: after the first
-    // hydration pass, _insert has to remember a still-live anchor so
-    // subsequent reactive updates don't try to insertBefore against a
-    // node it just removed.
+    // After the first hydration pass, _insert has to remember a still-live
+    // anchor so subsequent reactive updates don't try to insertBefore
+    // against a node it just removed.
     const [label, setLabel] = signal('first');
 
     const build = () => {
@@ -364,13 +361,11 @@ describe('hydrate: round-trip with server output', () => {
 });
 
 describe('hydrate: multi-node dynamic slots in mid-tree', () => {
-  // These shapes are the remaining hydration hole after the single-node
-  // fix landed. A dynamic slot that renders an array of nodes (`arr.map`,
-  // fragments, etc.) puts N nodes at a spot the template reserved for
-  // one. The compiler's `.nextSibling×K` navigation past the slot then
-  // walks onto a mid-array node instead of the intended static sibling,
-  // and any compiled writes to that static sibling clobber the wrong
-  // element. The tests live here; once the fix lands they should pass.
+  // A dynamic slot that renders an array of nodes (`arr.map`, fragments,
+  // etc.) puts N nodes at a spot the template reserved for one. The runtime
+  // wraps them in a single `<mkt-slot>`; otherwise the compiler's
+  // `.nextSibling×K` navigation past the slot would land mid-array and
+  // writes meant for the next static sibling would clobber the wrong element.
   it('adopts an array of mapped items between static siblings', async () => {
     const build = () => {
       const root = _template(
@@ -477,11 +472,10 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
   });
 
   it('static sibling after a multi-node slot keeps its dynamic text', async () => {
-    // The test that would have caught the silent clobber: a dynamic
-    // slot renders 3 items, then the compiled code walks to the next
-    // static sibling (the <h2>) and writes into its text node. With
-    // SSR-count out of sync, the "next static" is actually a mid-array
-    // item and its text gets overwritten instead.
+    // A dynamic slot renders 3 items, then the compiled code walks to the
+    // next static sibling (the <h2>) and writes into its text node. If the
+    // SSR sibling count were out of sync, the "next static" would be a
+    // mid-array item and its text would be overwritten instead.
     const build = () => {
       const root = _template(
         '<article><h1>t</h1><!><h2> </h2></article>',
@@ -523,8 +517,8 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
       // Each mapped <p> should retain its original 'a'/'b'/'c' — if the
       // compiled navigation lands on a middle paragraph instead of the
       // static h2 and writes 'subtitle' there, the letters get clobbered.
-      // With the `<mkt-slot>` wrapper, only 3 children sit between h1
-      // and h2 (the single slot), and compiled nav walks cleanly to h2.
+      // With the `<mkt-slot>` wrapper, exactly one child sits between h1
+      // and h2, and compiled nav walks cleanly to h2.
       const paragraphs = Array.from(article.querySelectorAll('p'));
       expect(paragraphs.map((p) => p.textContent)).toEqual(['a', 'b', 'c']);
     } finally {
@@ -534,9 +528,8 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
 });
 
 describe('adoptElement: imperative components hydrate cleanly', () => {
-  // The pattern @mikata/ui uses today (document.createElement + renderEffect
-  // + appendChild) breaks hydration because the compiler can't wire those
-  // calls into the adoption cursor. `adoptElement` gives imperative
+  // Building with document.createElement + appendChild bypasses the adoption
+  // cursor, so it can't reuse server nodes. `adoptElement` gives imperative
   // components the hydration machinery JSX components get for free.
   it('adopts the server-rendered root instead of creating a fresh one', async () => {
     const build = () =>
@@ -680,16 +673,15 @@ describe('renderToString({ verifyHydration: true })', () => {
   });
 
   it('wraps the underlying error with HTML context when hydration throws', async () => {
-    // Drive a tree that deliberately navigates past its own structure:
-    // the template has one child but the compiled code asks for the
-    // second. The verify pass should catch the TypeError and rewrap.
+    // Renders on the server, then navigates past its own structure when
+    // the markup is hydrated.
+    let passes = 0;
     const build = () => {
       const root = _template('<div><span>only</span></div>').cloneNode(
         true,
       ) as HTMLElement;
+      if (++passes === 1) return root;
       const first = root.firstChild as HTMLElement;
-      // Deliberate over-reach: nothing here, but pretend the compiler
-      // emitted `.nextSibling.firstChild`. That's `null.firstChild`.
       const bogus = (first.nextSibling as unknown as Node).childNodes; // throws
       void bogus;
       return root;
@@ -697,7 +689,7 @@ describe('renderToString({ verifyHydration: true })', () => {
 
     await expect(
       renderToString(build, { verifyHydration: true }),
-    ).rejects.toThrow(/hydration verify failed|Cannot read|of null/);
+    ).rejects.toThrow(/hydration verify failed[\s\S]*of null/);
   });
 });
 
@@ -761,5 +753,67 @@ describe('hydrate: show() with a multi-root fragment branch', () => {
     } finally {
       dispose();
     }
+  });
+});
+
+describe('hydrate: portal() and static lists', () => {
+  it('leaves portal content to the client', async () => {
+    const { portal } = await import('@mikata/runtime');
+    const target = document.createElement('div');
+    target.id = 'portal-target';
+    document.body.appendChild(target);
+    const build = () => {
+      const root = _template('<main><!><p>after</p></main>').cloneNode(true) as HTMLElement;
+      const marker = root.firstChild!;
+      const after = root.firstChild!.nextSibling as HTMLElement;
+      _insert(root, () => portal(
+        () => _template('<b>modal</b>').cloneNode(true),
+        '#portal-target',
+      ), marker);
+      after.className = 'wired';
+      return root;
+    };
+    const { html } = await renderToString(build);
+    expect(html).toContain('<!--portal-->');
+    expect(html).not.toContain('modal');
+
+    const root = mountSsr(html);
+    const p = root.querySelector('p');
+    const dispose = hydrate(build, root);
+    expect(target.innerHTML).toBe('<b>modal</b>');
+    expect(root.innerHTML).toBe('<main><!--portal--><p class="wired">after</p></main>');
+    expect(root.querySelector('p')).toBe(p);
+    dispose();
+    expect(target.innerHTML).toBe('');
+    target.remove();
+  });
+
+  it.each([
+    ['rows', ['a', 'b'], 'ab'],
+    ['fallback', [], 'none'],
+  ])('adopts the %s of a static each() without subscribing', async (_kind, initial, text) => {
+    const { each } = await import('@mikata/runtime');
+    let set!: (v: string[]) => void;
+    const item = (s: string) => {
+      const li = _template('<li> </li>').cloneNode(true) as HTMLElement;
+      (li.firstChild as Text).data = s;
+      return li;
+    };
+    const build = () => {
+      const [list, setList] = signal<string[]>(initial);
+      set = setList;
+      const root = _template('<ul></ul>').cloneNode(true) as HTMLElement;
+      _insert(root, each(list, item, () => item('none'), { static: true }));
+      return root;
+    };
+    const { html } = await renderToString(build);
+    const root = mountSsr(html);
+    const li = root.querySelector('li');
+    const dispose = hydrate(build, root);
+    expect(root.querySelector('li')).toBe(li);
+    set(['x', 'y', 'z']);
+    flushSync();
+    expect(root.textContent).toBe(text);
+    dispose();
   });
 });

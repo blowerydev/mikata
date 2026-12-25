@@ -4,9 +4,9 @@ import { mount } from '../src/client';
 
 // Sanity tests for the mount-time preload pass. The contract we care
 // about: when a lazy route matches the initial URL, its module is
-// fully resolved before hydrate/render runs, so the route renders its
-// real component synchronously on the first pass instead of a
-// `lazy()` placeholder. Same for the 404 component on direct 404 hits.
+// fully resolved before hydration runs, so hydration adopts the server
+// markup with the real component instead of a placeholder. Same for the
+// 404 component on direct 404 hits.
 //
 // A route that does *not* match the initial URL must not be loaded.
 
@@ -49,7 +49,8 @@ describe('mount: lazy-route preload', () => {
   });
 
   it('does not load routes that do not match the initial URL', async () => {
-    // /a matches initial '/'; /b does not. Only /a's loader fires.
+    // '/' matches the initial URL; '/deep' does not, so its loader must
+    // not fire.
     let bLoaded = false;
     const routes = [
       {
@@ -116,12 +117,8 @@ describe('mount: lazy-route preload', () => {
   });
 
   it('hydrate of a lazy-matched URL adopts the SSR tree, not a placeholder', async () => {
-    // Regression: mount() used to kick off the import but leave
-    // routeOutlet's internal lazy() wrapper with resolved=null. The
-    // first render returned a placeholder `<div style="display:contents">`
-    // that hydration adopted, leaving the real SSR content orphaned and
-    // click handlers wired to the detached placeholder. Theme toggle +
-    // Playground controls went dead because of this.
+    // Hydration must adopt the server node, not a placeholder; otherwise
+    // the SSR content is orphaned and handlers attach to a detached node.
     //
     // This test builds a server-rendered `<button>` with `_delegate`
     // inside its component, hydrates via mount(), clicks the adopted

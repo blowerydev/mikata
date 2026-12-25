@@ -1,19 +1,14 @@
 /**
  * Global JSX namespace declaration for Mikata.
  *
- * Include this file in your tsconfig "include" or "types" to get
- * JSX type checking in .tsx files without explicit imports.
- *
- * Usage in tsconfig.json:
+ * Not part of the published package. Projects get JSX type checking
+ * through the import source instead, in tsconfig.json:
  *   {
  *     "compilerOptions": {
  *       "jsx": "preserve",
- *       "types": ["@mikata/runtime/jsx-global"]
+ *       "jsxImportSource": "@mikata/runtime"
  *     }
  *   }
- *
- * Or add to "include":
- *   "include": ["src", "node_modules/@mikata/runtime/jsx-global.d.ts"]
  */
 import type { JSX as MikataJSX } from './src/jsx';
 

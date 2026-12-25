@@ -8,7 +8,8 @@ import { RouterContext } from './outlet';
 import type { NavigateTarget } from './types';
 
 // Schemes we consider safe on <a href>. Anything else (javascript:, data:,
-// vbscript:, file:, etc.) is flagged in dev.
+// vbscript:, file:, etc.) is replaced with `#` and its click cancelled; dev
+// builds also warn.
 const SAFE_SCHEME = /^(https?:|mailto:|tel:|ftp:|sms:|#|\/|\?|[^:]*$)/i;
 
 export interface LinkProps {
@@ -18,7 +19,10 @@ export interface LinkProps {
   activeClass?: string;
   exactActiveClass?: string;
   preload?: boolean | 'hover' | 'visible';
-  /** Standard HTML attributes to forward to the <a> element. */
+  /**
+   * Forwarded to the <a> element: string attributes, `onX` handlers and
+   * `download: true`. Other non-string values are ignored.
+   */
   [key: string]: unknown;
 }
 

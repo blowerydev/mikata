@@ -1,7 +1,7 @@
 /**
- * Regression tests for the runtime fixes from the architecture review:
- * untracked component/branch setup, show() swap rules, onMount after
- * dispose, each() bulk clear, and wrapper-free ErrorBoundary / Suspense.
+ * Runtime regression tests: untracked component/branch setup, show() swap
+ * rules, onMount after dispose, each() bulk clear, and wrapper-free
+ * ErrorBoundary / Suspense.
  */
 import { describe, it, expect, vi } from 'vitest';
 import {

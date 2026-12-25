@@ -10,7 +10,7 @@ export interface SelectOption {
 }
 
 /**
- * One-shot loader for a native `<select>`. Called once on mount; the signal
+ * One-shot loader for a native `<select>`. Called once during setup; the signal
  * aborts if the component unmounts before the fetch resolves.
  */
 export type SelectFetcher = (signal: AbortSignal) => Promise<SelectOption[]>;

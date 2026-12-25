@@ -20,6 +20,7 @@ import { FEATURES } from './types.js';
 import {
   generateAppTest,
   generateAppTsx,
+  generateKitTest,
   generateMainTsx,
   generateRouterAbout,
   generateRouterHome,
@@ -157,6 +158,11 @@ function writeProject(cfg: ResolvedConfig, targetDir: string): void {
     }
   }
 
+  if (selected.has('kit') && selected.has('testing')) {
+    writeFileSync(join(targetDir, 'src', 'app.test.ts'), generateKitTest());
+    process.stdout.write(pc.dim(`  ${pc.green('+')} src/app.test.ts\n`));
+  }
+
   // Merge package.json from base + each feature manifest.
   const pkg = JSON.parse(readFileSync(join(TEMPLATES, 'base', '_package.json'), 'utf8'));
   pkg.name = cfg.name;
@@ -196,7 +202,7 @@ export function fillMikataVersions(
 /**
  * Kit brings its own router (file-based), so `router` is redundant when `kit`
  * is selected - and its manual-routing App.tsx scaffold would collide with
- * kit's `src/routes/` tree. Drop router silently-ish when both are present.
+ * kit's `src/routes/` tree. Drop router with a warning when both are present.
  */
 function normalizeFeatures(features: Feature[]): Feature[] {
   const set = new Set<Feature>(features);

@@ -1,33 +1,36 @@
 /**
  * ICU MessageFormat subset.
  *
- * Supports the forms that cover ~95% of real-world translation strings:
+ * Supported forms:
  *   - `{arg}`                            - interpolation
  *   - `{count, number[, style]}`         - Intl.NumberFormat
  *   - `{date, date[, style]}`            - Intl.DateTimeFormat (dateStyle)
  *   - `{when, time[, style]}`            - Intl.DateTimeFormat (timeStyle)
  *   - `{count, plural, one {#} other {# items}}` - CLDR plural rules
+ *   - `{n, selectordinal, one {#st} two {#nd} other {#th}}` - CLDR ordinal rules
  *   - `{gender, select, female {...} male {...} other {...}}`
  *   - `#` inside a plural arm            - the selector, number-formatted
  *
- * Does NOT cover: selectordinal, `offset:`, `'` quote-escape, or rich-text
- * arms. For the full grammar, pass a custom `formatter` in `I18nOptions`
- * (e.g. one built on `intl-messageformat`).
+ * Does NOT cover: `offset:`, `'` quote-escape, or rich-text
+ * arms. A custom `formatter` in `I18nOptions` (e.g. one built on
+ * `intl-messageformat`) replaces this one for the messages that
+ * `looksLikeIcu` matches.
  */
 
 type Ast =
   | { k: 'text'; v: string }
   | { k: 'arg'; name: string }
   | { k: 'fn'; name: string; fn: 'number' | 'date' | 'time'; style: string | undefined }
-  | { k: 'plural'; name: string; arms: Record<string, Ast[]> }
+  | { k: 'plural' | 'selectordinal'; name: string; arms: Record<string, Ast[]> }
   | { k: 'select'; name: string; arms: Record<string, Ast[]> }
   | { k: 'pound' };
 
-const ICU_PROBE = /\{\s*\w+\s*,\s*(?:plural|select|number|date|time)\b/;
+const ICU_PROBE = /\{\s*\w+\s*,\s*(?:plural|select|selectordinal|number|date|time)\b/;
 
 /**
- * Cheap check - returns true if the message looks like it contains any
- * ICU tag. Used to skip the parser entirely for plain strings.
+ * Cheap check - returns true if the message looks like it contains a
+ * plural, select, selectordinal, number, date or time tag. Used to skip the parser for
+ * everything else, including messages with only bare `{arg}` placeholders.
  */
 export function looksLikeIcu(message: string): boolean {
   return ICU_PROBE.test(message);
@@ -100,7 +103,7 @@ class Parser {
       this.expect('}');
       return { k: 'fn', name, fn: type, style };
     }
-    if (type === 'plural' || type === 'select') {
+    if (type === 'plural' || type === 'selectordinal' || type === 'select') {
       this.expect(',');
       this.skipWs();
       const arms: Record<string, Ast[]> = {};
@@ -181,11 +184,12 @@ function getDateFmt(locale: string, opts: Intl.DateTimeFormatOptions): Intl.Date
   return fmt;
 }
 
-function getPluralRules(locale: string): Intl.PluralRules {
-  let rules = pluralRulesCache.get(locale);
+function getPluralRules(locale: string, type: Intl.PluralRuleType): Intl.PluralRules {
+  const key = `${locale}:${type}`;
+  let rules = pluralRulesCache.get(key);
   if (!rules) {
-    rules = new Intl.PluralRules(locale);
-    pluralRulesCache.set(locale, rules);
+    rules = new Intl.PluralRules(locale, { type });
+    pluralRulesCache.set(key, rules);
   }
   return rules;
 }
@@ -195,7 +199,8 @@ function numberOptionsFromStyle(style: string | undefined): Intl.NumberFormatOpt
   if (style === 'integer') return { maximumFractionDigits: 0 };
   if (style === 'percent') return { style: 'percent' };
   if (style === 'currency') return { style: 'currency', currency: 'USD' };
-  // Minimal ICU number skeleton: `::currency/USD`, `::percent`, `::.00`
+  // Minimal ICU number skeleton: `::currency/USD`, `::percent`, `::.00`.
+  // The plain `currency` style above is always USD; use the skeleton for others.
   if (style.startsWith('::')) {
     const parts = style.slice(2).trim().split(/\s+/);
     const opts: Intl.NumberFormatOptions = {};
@@ -278,11 +283,12 @@ function render(
         }
         break;
       }
-      case 'plural': {
+      case 'plural':
+      case 'selectordinal': {
         const count = Number(params[node.name]);
         const exact = node.arms[`=${count}`];
-        const arm =
-          exact ?? node.arms[getPluralRules(locale).select(count)] ?? node.arms.other;
+        const rules = getPluralRules(locale, node.k === 'plural' ? 'cardinal' : 'ordinal');
+        const arm = exact ?? node.arms[rules.select(count)] ?? node.arms.other;
         if (arm) out += render(arm, params, locale, count);
         break;
       }

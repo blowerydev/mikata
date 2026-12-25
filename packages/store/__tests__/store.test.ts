@@ -498,8 +498,8 @@ describe('createSelector', () => {
 
   it('prunes stale item signals when the reading scope disposes', () => {
     const [selected, setSelected] = signal(0);
-    // Custom equals that counts how many entries the watcher iterates -
-    // this reflects itemSignals.size each time the source changes.
+    // The watcher calls a custom equals twice per live key on each source
+    // change, so the call count shows how many keys it still holds.
     let equalsCalls = 0;
     const isSelected = createSelector<number, number>(
       () => selected(),
@@ -521,14 +521,12 @@ describe('createSelector', () => {
       scope.dispose();
     }
 
-    // After disposing everything, the watching effect should have nothing
-    // to iterate. Trigger a source change and measure equals calls.
+    // After disposing everything, no key has subscribers. Trigger a source
+    // change and measure equals calls.
     equalsCalls = 0;
     setSelected(1);
     flushSync();
-    // O(1) per transition regardless of stale buckets - only the watcher's
-    // prev/next guard compares, and notifyBucket walks per-key subscribers
-    // (all empty after dispose).
+    // Buckets without subscribers are pruned before equals is called.
     expect(equalsCalls).toBeLessThan(5);
   });
 
@@ -551,9 +549,8 @@ describe('createSelector', () => {
 
     scope1.dispose();
 
-    // After scope1 disposes, item 1's entry should be gone. Changing source
-    // shouldn't keep notifying - verify by toggling back and seeing no throw
-    // and that a new scope observing the same item starts fresh.
+    // After scope1 disposes, item 1 has no subscribers. Toggling back must
+    // not throw, and a new scope observing the same item must start fresh.
     setSelected(1);
     flushSync();
 
@@ -572,5 +569,25 @@ describe('createSelector', () => {
     expect(calls2).toEqual([true, false]);
 
     scope2.dispose();
+  });
+});
+
+describe('stableStringify with built-in objects', () => {
+  it('tells dates, maps and sets apart by their contents', () => {
+    const day = (n: number) => new Date(Date.UTC(2020, 0, n));
+    expect(stableStringify([day(1)])).not.toBe(stableStringify([day(2)]));
+    expect(stableStringify(new Set([1]))).not.toBe(stableStringify(new Set([2])));
+    expect(stableStringify(new Map([['a', 1]]))).not.toBe(stableStringify(new Map([['a', 2]])));
+  });
+
+  it('ignores the insertion order of maps and sets', () => {
+    expect(stableStringify(new Set([1, 2]))).toBe(stableStringify(new Set([2, 1])));
+    expect(stableStringify(new Map([['a', 1], ['b', 2]]))).toBe(
+      stableStringify(new Map([['b', 2], ['a', 1]])),
+    );
+  });
+
+  it('does not confuse a set with an array', () => {
+    expect(stableStringify(new Set([1]))).not.toBe(stableStringify([1]));
   });
 });

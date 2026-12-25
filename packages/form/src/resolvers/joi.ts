@@ -18,6 +18,11 @@ export interface JoiResolverOptions {
   messages?: (detail: JoiDetail) => string | Node | null | undefined;
 }
 
+/**
+ * Joi resolver. Maps error details to a flat `FormErrors` map keyed by dotted
+ * path, keeping the first detail per path. Return `null` from `messages` to
+ * keep Joi's message.
+ */
 export function joiResolver<Values>(
   schema: JoiLike,
   options: JoiResolverOptions = {}

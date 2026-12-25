@@ -3,9 +3,9 @@
  * errors and unhandled promise rejections from inside the running app. Mirrors
  * the React/Vite DX so failures don't hide silently in the console.
  *
- * Installed automatically from `render()` in dev. Disable via
- * `render(factory, target, { errorOverlay: false })` or by setting
- * `window.__MIKATA_ERROR_OVERLAY__ = false` before `render` runs.
+ * Installed automatically from `render()` and `hydrate()` in dev. Disable
+ * via their `errorOverlay: false` option or by setting
+ * `window.__MIKATA_ERROR_OVERLAY__ = false` before they run.
  */
 
 import { escapeHtml } from './devtools/format';

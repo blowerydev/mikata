@@ -14,23 +14,22 @@
  *
  *   import { prerender } from '@mikata/kit/prerender';
  *   import * as serverEntry from './dist/server/entry-server.js';
- *   import routes from './dist/server/virtual-mikata-routes.js';
  *
  *   await prerender({
  *     template: await readFile('./dist/client/index.html', 'utf8'),
  *     clientDir: './dist/client',
  *     outDir: './dist/static',
  *     serverEntry,
- *     routes,
+ *     routes: serverEntry.routes,
  *   });
  *
  * Design notes:
  *   - Cookies, sessions, CSRF are meaningless at build time — loaders that
  *     read them see an empty snapshot. Any Set-Cookie the render queues is
  *     discarded.
- *   - A parametric route without `getStaticPaths` is skipped with a warning.
- *     Users can still list explicit URLs via the `paths` option as an
- *     escape hatch.
+ *   - A parametric route with no `getStaticPaths` export and no matching
+ *     entry in the `paths` option fails the build, unless
+ *     `fallback: 'skip'` is set.
  *   - API routes are not prerendered — they're inherently dynamic.
  */
 
@@ -94,7 +93,7 @@ export interface PrerenderOptions {
    */
   serverEntry: EdgeServerEntry;
   /**
-   * The flat route tree (typically the default export of
+   * The route tree (typically the default export of
    * `virtual:mikata-routes`). The prerender walks this to discover
    * concrete URLs; at each leaf it imports `lazy()` to read an optional
    * `getStaticPaths` export.
@@ -140,9 +139,8 @@ export interface PrerenderOptions {
   /**
    * After rendering each page, re-parse its HTML and run `hydrate()`
    * against it with the same component tree. A mismatch between SSR
-   * output and the hydrator's structural expectations (the class of bug
-   * that silently shipped to the docs app before we noticed in the
-   * browser) fails the build with the URL attached. Default: `true`.
+   * output and the hydrator's structural expectations fails the build
+   * with the URL attached. Default: `true`.
    *
    * Doubles the per-page render cost; set to `false` if you're rendering
    * thousands of pages and have other confidence in hydration.
@@ -155,7 +153,7 @@ export interface PrerenderPageResult {
   url: string;
   /** Absolute path to the written HTML file. */
   file: string;
-  /** HTTP status the render returned (200 unless a loader failed etc.). */
+  /** HTTP status the render returned. Always below 500; those are errors. */
   status: number;
   /** Byte length of the written HTML. */
   bytes: number;
@@ -174,7 +172,7 @@ export interface PrerenderSkippedRoute {
 export interface PrerenderResult {
   /** Every page that was successfully written. */
   pages: readonly PrerenderPageResult[];
-  /** URLs that rendered but failed (threw, or the handler returned 500). */
+  /** URLs that threw or answered with a 5xx status. No file is written for them. */
   errors: readonly { url: string; error: Error }[];
   /**
    * Parametric routes the runner couldn't expand — typically because
@@ -235,10 +233,34 @@ async function runPrerender(
     await copyDir(clientAbs, outDir);
   }
 
+  // The handler answers a failed render with a bare 500, so note the
+  // original error on the way through.
+  let renderError: unknown;
   const handler = createFetchHandler({
     template: options.template,
-    serverEntry: options.serverEntry,
+    serverEntry: {
+      ...options.serverEntry,
+      render: async (ctx) => {
+        try {
+          return await options.serverEntry.render(ctx);
+        } catch (err) {
+          renderError = err;
+          throw err;
+        }
+      },
+    },
   });
+
+  /** Render a URL to HTML, throwing if it fails or answers with a 5xx. */
+  async function renderPage(url: string): Promise<{ html: string; status: number }> {
+    renderError = undefined;
+    const res = await handler(new Request(baseUrl + url));
+    if (renderError !== undefined) throw renderError;
+    if (res.status >= 500) {
+      throw new Error(`rendered with status ${res.status}`);
+    }
+    return { html: await res.text(), status: res.status };
+  }
 
   // Flatten the route tree into leaves keyed by their full path.
   const leaves = flattenRoutes(options.routes);
@@ -278,10 +300,8 @@ async function runPrerender(
     for (const p of options.paths) urls.push(p);
   }
 
-  // De-duplicate. `getStaticPaths` can legitimately return overlapping
-  // entries across sibling routes, and `paths` may re-list an auto-
-  // discovered URL. Rendering the same URL twice is waste — keep the
-  // first occurrence so user-supplied ordering wins the "last write".
+  // De-duplicate: `getStaticPaths` results can overlap across sibling
+  // routes, and `paths` may re-list an auto-discovered URL.
   const seen = new Set<string>();
   const uniqueUrls = urls.filter((u) => {
     if (seen.has(u)) return false;
@@ -294,16 +314,15 @@ async function runPrerender(
 
   for (const url of uniqueUrls) {
     try {
-      const res = await handler(new Request(baseUrl + url));
-      const html = await res.text();
+      const { html, status } = await renderPage(url);
       const file = resolveOutputFile(outDir, url);
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, html, 'utf8');
-      log(`  ${pad(res.status)} ${url}  →  ${path.relative(outDir, file)}`);
+      log(`  ${pad(status)} ${url}  →  ${path.relative(outDir, file)}`);
       pages.push({
         url,
         file,
-        status: res.status,
+        status,
         bytes: Buffer.byteLength(html, 'utf8'),
       });
     } catch (err) {
@@ -325,15 +344,14 @@ async function runPrerender(
       // A path no user would reasonably write; underscored prefix
       // minimises collision with real routes.
       const sentinel = '/__mikata_kit_404__';
-      const res = await handler(new Request(baseUrl + sentinel));
-      const html = await res.text();
+      const { html, status } = await renderPage(sentinel);
       const file = path.join(outDir, '404.html');
       await fs.writeFile(file, html, 'utf8');
-      log(`  ${pad(res.status)} 404  →  404.html`);
+      log(`  ${pad(status)} 404  →  404.html`);
       pages.push({
         url: sentinel,
         file,
-        status: res.status,
+        status,
         bytes: Buffer.byteLength(html, 'utf8'),
       });
     } catch (err) {
@@ -480,9 +498,8 @@ function resolveOutputFile(outDir: string, url: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Recursively copy `src` into `dst`. Prefers `fs.cp` (Node ≥ 16.7) for a
- * single atomic call, falling back to a manual recurse for older runtimes.
- * `dereference: true` so any symlinks in the client build turn into real
+ * Recursively copy `src` into `dst`, via `fs.cp` where available.
+ * `dereference: true` turns symlinks in the client build into real
  * files — static hosts rarely handle symlinks well.
  */
 async function copyDir(src: string, dst: string): Promise<void> {
@@ -493,7 +510,7 @@ async function copyDir(src: string, dst: string): Promise<void> {
     await cp(src, dst, { recursive: true, dereference: true });
     return;
   }
-  // Fallback for ancient Node versions — rare at this point but cheap.
+  // Fallback for runtimes without `fs.cp`.
   await manualCopy(src, dst);
 }
 

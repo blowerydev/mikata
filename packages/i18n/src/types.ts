@@ -49,11 +49,12 @@ export interface I18nOptions<T extends Record<string, unknown>> {
   /** Called when a key is missing. Return a string to use as fallback. */
   onMissingKey?: (key: string, locale: string) => string | void;
   /**
-   * Override the ICU formatter. The default subset covers `{arg}`,
-   * `{n, number}`, `{d, date}`, `{t, time}`, `{n, plural, ...}`,
-   * `{g, select, ...}`, and `#` - use this to plug in a full-grammar
-   * formatter (e.g. `intl-messageformat`) when you need `selectordinal`,
-   * `offset:`, or `'`-quote escaping.
+   * Override the ICU formatter. It is only called for messages containing a
+   * `{n, plural, ...}`, `{n, selectordinal, ...}`, `{g, select, ...}`,
+   * `{n, number}`, `{d, date}` or `{t, time}` tag; other messages only get `{{param}}` interpolation. The
+   * default also handles `#` and bare `{arg}` within those messages. Plug in
+   * a fuller formatter (e.g. one built on `intl-messageformat`) when you need
+   * `offset:` or `'`-quote escaping.
    */
   formatter?: (message: string, params: Record<string, unknown>, locale: string) => string;
 }

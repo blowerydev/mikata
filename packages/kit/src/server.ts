@@ -63,9 +63,8 @@ export type { NotFoundModuleLoader, RouteManifestModule };
 import { _getVerifyHydration } from './verify-flag';
 import { LOADER_HEADER, matchedLoaders, type PageLoader } from './loader-request';
 import { extractPathname } from './request-url';
-// Re-export for backwards compatibility — call sites that want to flip
-// the flag should import from `./verify-flag` directly (zero transitive
-// runtime deps) but the setter is safe to re-export here.
+// `prerender.ts` imports this from `./verify-flag` directly, to avoid
+// loading this module.
 export { _setVerifyHydration } from './verify-flag';
 
 const METHOD_OVERRIDE_FIELD = '_method';
@@ -95,9 +94,9 @@ export interface RenderRouteOptions extends Omit<RouterOptions, 'routes' | 'hist
   /**
    * 404 component loader from the virtual manifest (i.e.
    * `import { notFound } from 'virtual:mikata-routes'`). When the URL
-   * matches no route, its module is awaited and its default export
-   * rendered in place; the returned `status` is still `404` so the
-   * adapter responds with the right HTTP code.
+   * matches no route, its default export is rendered in place; the
+   * returned `status` is still `404` so the adapter responds with the
+   * right HTTP code.
    */
   notFound?: NotFoundModuleLoader;
   /**
@@ -119,8 +118,9 @@ export interface RenderRouteResult extends RenderToStringResult {
   /**
    * HTTP status the caller should respond with. `404` when the URL
    * did not match any route (the `notFound` handler's HTML, if any,
-   * is still in `html`). `500` when a loader or action threw.
-   * `200` otherwise.
+   * is still in `html`). `403` when CSRF verification failed. The
+   * redirect's status when an action redirected. `500` when a loader or
+   * action threw. `200` otherwise.
    */
   status: number;
   /** True for data responses, false for their corresponding HTML pages. */
@@ -166,7 +166,7 @@ export interface RenderRouteResult extends RenderToStringResult {
  * final markup rather than router fallbacks.
  *
  * If a matched route's module exports `load`, it is invoked with
- * `{ params, url }` and its resolved value is provided to the tree
+ * a `LoadContext` and its resolved value is provided to the tree
  * via `@mikata/kit`'s loader context. Loader data is also embedded
  * in the returned `stateScript` so the client can read it back during
  * hydration.
@@ -186,10 +186,9 @@ export async function renderRoute(
   // inside `renderToString` is serialized, because it still runs against
   // process-global runtime state (SSR flag, query registry, scope stack).
 
-  // Accept either the legacy `routes`-array first argument or the
-  // manifest-namespace form (recommended). In manifest form, `notFound`
-  // and `base` default from the namespace so the call site stays
-  // symmetric with `mount()`. Explicit `options` win on both fields.
+  // `manifest` is either a bare route array or the
+  // `virtual:mikata-routes` namespace. With the namespace, `notFound`
+  // and `base` default from it; explicit `options` win.
   const resolved = resolveManifestArgument(manifest);
   const routes = resolved.routes;
   if (options.notFound === undefined && resolved.notFound !== undefined) {
@@ -201,8 +200,8 @@ export async function renderRoute(
   // The compiler hoists `_template()` calls to module scope, so
   // dynamic-importing a lazy route eagerly touches `document`. Install
   // the SSR shim before resolving lazy imports so those top-level
-  // template calls find the server DOM. `renderToString` installs the
-  // shim again internally; the second call is a no-op.
+  // template calls find the server DOM. The shim is reference-counted:
+  // `renderToString` takes and releases its own reference.
   const shim = installShim();
   try {
     const preloadUrl = normalizeMemoryUrl(options.url, options.base ?? '');
@@ -225,10 +224,9 @@ export async function renderRoute(
     const loaderOnly = request?.method === 'GET' && request.headers.get(LOADER_HEADER) === '1';
     const csrfToken = loaderOnly ? '' : ensureCsrfToken(cookies, csrf);
 
-    // Resolve the 404 module eagerly so the render closure can return
-    // final HTML for an unmatched URL — the renderToString pass can't
-    // `await` inside a component. The extra chunk is cheap in the miss
-    // case and skipped entirely when no `routes/404.tsx` is configured.
+    // Load the 404 module up front: a component can't `await` during the
+    // render pass. Matching hasn't happened yet, so this runs for every
+    // page render when a 404 route is configured.
     let notFoundComponent: (() => unknown) | undefined;
     if (notFoundLoader && !loaderOnly) {
       const mod = await notFoundLoader();
@@ -269,11 +267,9 @@ export async function renderRoute(
       request !== undefined && request.method !== 'GET' && request.method !== 'HEAD';
     if (isMutatingRequest && matches.length > 0) {
       // Double-submit verify before anything destructive runs. Failure
-      // short-circuits with 403 + no body — legitimate submitters always
-      // have the cookie (it was set on the prior render), so a failure
-      // is either a stale tab or a cross-site attempt. No redirect, no
-      // rendered fallback: the browser surfaces the bare 403 and the
-      // user retries on a fresh page load.
+      // short-circuits with 403 and empty HTML; neither the action nor the
+      // loaders run. A legitimate form has the cookie from its own render,
+      // so a failure is typically a stale tab or a cross-site attempt.
       const csrfOk = await verifyCsrfFromRequest(request!, cookies, csrf);
       if (!csrfOk) {
         matcher.dispose();
@@ -425,8 +421,8 @@ export async function renderRoute(
       ? renderStateScript(actionData, ACTION_DATA_GLOBAL)
       : '';
     // Hand the CSRF token off to the client so SPA-rendered forms (which
-    // mount after server HTML has already shipped) still inject the same
-    // value the cookie holds.
+    // mount after server HTML has already shipped) inject a token that
+    // verifies against the cookie.
     const csrfScript = renderStateScript(csrfToken, CSRF_GLOBAL);
 
     return {
@@ -517,16 +513,17 @@ async function applyFormMethodOverride(request: Request): Promise<Request> {
 }
 
 /**
+ * Keyed by the resolved component factory, because a layout and its index
+ * page can share a `fullPath`, and a loader request runs only the leaf.
+ */
+type RouteHandlers = Map<RouteDefinition['component'], PageLoader & { action?: Action }>;
+
+/**
  * Walk the route tree, pre-loading lazy modules for every route whose
  * path is a prefix of `url`'s pathname so the server render doesn't
  * stall on a dynamic import. Non-matching lazy routes stay lazy; they
  * still code-split on the client and only load on navigation.
- *
- * Key by the resolved factory because a layout and its index page
- * can share a fullPath, and client requests may only call the leaf.
  */
-type RouteHandlers = Map<RouteDefinition['component'], PageLoader & { action?: Action }>;
-
 async function resolveLazyRoutes(
   routes: readonly RouteDefinition[],
   url: string,

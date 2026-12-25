@@ -35,9 +35,8 @@ export function runValidator<Values>(
  * runs only that leaf. For function/resolver: runs the whole validator and
  * extracts the single path.
  *
- * Synchronous overload - drops Promise returns (the async pipeline in
- * create-form handles those directly). Use `validateSingleFieldMaybeAsync`
- * when you need to distinguish sync vs async.
+ * Synchronous: a Promise result is reported as `null`. Use
+ * `validateSingleFieldMaybeAsync` to receive the Promise instead.
  */
 export function validateSingleField<Values>(
   spec: ValidatorSpec<Values> | undefined,
@@ -45,20 +44,21 @@ export function validateSingleField<Values>(
   path: string
 ): FormError | null {
   const raw = validateSingleFieldMaybeAsync(spec, values, path);
-  if (isThenable(raw)) return null;
+  if (raw === undefined || isThenable(raw)) return null;
   return raw;
 }
 
 /**
  * Like `validateSingleField` but preserves Promise returns so the caller can
- * await them. Callers are responsible for token-based cancellation.
+ * await them, and returns `undefined` when the spec has no validator for
+ * `path`. Callers are responsible for token-based cancellation.
  */
 export function validateSingleFieldMaybeAsync<Values>(
   spec: ValidatorSpec<Values> | undefined,
   values: Values,
   path: string
-): FormError | null | Promise<FormError | null | undefined> {
-  if (!spec) return null;
+): FormError | null | undefined | Promise<FormError | null | undefined> {
+  if (!spec) return undefined;
 
   if (typeof spec === 'function') {
     const all = spec(values) ?? {};
@@ -68,7 +68,7 @@ export function validateSingleFieldMaybeAsync<Values>(
   // Object spec: locate the leaf validator for this path, handling array
   // element specs (where the spec has no numeric key but applies to each item).
   const leaf = findValidatorForPath(spec as ValidatorObject<Values>, path, values);
-  if (!leaf) return null;
+  if (!leaf) return undefined;
   const value = getPath(values, path);
   const result = leaf(value, values, path);
   if (isThenable(result)) {

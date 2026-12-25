@@ -21,7 +21,7 @@ export interface TagsInputProps extends MikataBaseProps {
   required?: boolean;
   disabled?: boolean;
   size?: MikataSize;
-  /** Characters that commit a tag. Default: ['Enter', ','] */
+  /** `KeyboardEvent.key` values that commit a tag. Default: ['Enter', ','] */
   splitChars?: string[];
   /** Max number of tags */
   maxTags?: number;

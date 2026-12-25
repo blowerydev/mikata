@@ -13,8 +13,7 @@
  *      (at `<!--ssr-outlet-->`) followed by the hydration state script,
  *      and flush.
  *
- * Production builds are out of scope for the plugin — users wire their
- * own Node/Worker entry against `@mikata/kit/server` directly.
+ * Production requests are handled by `adapter-node` / `adapter-edge`.
  */
 
 import { promises as fs } from 'node:fs';
@@ -53,12 +52,9 @@ export interface SsrMiddlewareOptions {
    */
   headMarker?: string;
   /**
-   * When `true`, read `x-forwarded-host` and `x-forwarded-proto` from
-   * the dev request to build `request.url`. Default: `false`. See
-   * `request-url.ts` for the trust model and the production handler
-   * for the equivalent option in deployed mode. Dev rarely sees real
-   * forwarded headers, but the same untrusted-by-default rule applies
-   * so dev tests don't lull anyone into shipping the unsafe shape.
+   * Trust `x-forwarded-host` / `x-forwarded-proto` when building
+   * `request.url`. Default: `false`. See `request-url.ts` for the trust
+   * model.
    */
   trustProxy?: boolean;
   /**

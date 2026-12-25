@@ -30,8 +30,7 @@ type UnionToIntersection<U> =
  *     prefix in generated code so user code and compiler output never
  *     collide in searches.
  *   - `mergeProps` is the stable user-facing name. Use this in
- *     components and app code (see `Button.tsx` for the canonical
- *     default-merging pattern).
+ *     components and app code.
  */
 export function _mergeProps<Sources extends readonly object[]>(
   ...sources: Sources

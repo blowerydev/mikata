@@ -539,6 +539,18 @@ describe('<Form>', () => {
       h.dispose();
     });
 
+    it('reloadDocument still calls onSubmit, which can cancel the submit', async () => {
+      const onSubmit = vi.fn((e: SubmitEvent) => e.preventDefault());
+      const h = mountForm({ reloadDocument: true, onSubmit });
+      const form = await waitForForm(h.container);
+      const event = new Event('submit', { cancelable: true, bubbles: true });
+      form.dispatchEvent(event);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+      h.dispose();
+    });
+
     it('onSubmit preventDefault cancels the enhanced submit entirely', async () => {
       const onSubmit = vi.fn((e: SubmitEvent) => {
         e.preventDefault();

@@ -7,7 +7,7 @@ export interface CollapseProps extends MikataBaseProps {
   duration?: number;
   /** Timing function */
   timing?: string;
-  /** Called when open animation completes */
+  /** Called when the open or close animation completes */
   onTransitionEnd?: () => void;
   children: Node;
 }

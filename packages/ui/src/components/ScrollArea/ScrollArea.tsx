@@ -1,4 +1,4 @@
-import { renderEffect } from '@mikata/reactivity';
+import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
@@ -50,6 +50,15 @@ export function ScrollArea(userProps: ScrollAreaProps): HTMLElement {
           viewport.appendChild(children);
         }
       }
+
+      let scrollEnd: ReturnType<typeof setTimeout> | undefined;
+      viewport.addEventListener('scroll', () => {
+        if (props.type !== 'scroll') return;
+        root.dataset.scrolling = '';
+        clearTimeout(scrollEnd);
+        scrollEnd = setTimeout(() => delete root.dataset.scrolling, 1000);
+      });
+      if (getCurrentScope()) onCleanup(() => clearTimeout(scrollEnd));
 
       const onScrollPositionChange = props.onScrollPositionChange;
       if (onScrollPositionChange) {

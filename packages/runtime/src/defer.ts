@@ -4,14 +4,10 @@
  * then call hydrate / mount / whatever) or via the `defer` option on
  * hydrate() which dispatches to the right helper for you.
  *
- * Why these exist: Vite (and any dev server) serves the JS bundle and
- * the CSS bundle independently. A naive hydrate() runs as soon as the
- * JS module evaluates, before the linked stylesheet has finished
- * parsing. Components that measure layout (offsetLeft,
- * getBoundingClientRect) then read pre-CSS values and position
- * themselves wrong - the classic SegmentedControl-pill-off-screen
- * footprint. Production builds inline critical CSS or block on the
- * stylesheet, so the race is invisible there; dev mode surfaces it.
+ * Why these exist: a plain hydrate() runs as soon as the JS module
+ * evaluates, which can be before a linked stylesheet has loaded.
+ * Components that measure layout (offsetLeft, getBoundingClientRect)
+ * then read pre-CSS values and position themselves wrong.
  */
 
 import { suppressLeakTracking } from '@mikata/reactivity';
@@ -60,8 +56,8 @@ export function whenLoad(): Promise<void> {
 
 /**
  * Resolve on the next idle callback, or after `timeout` ms if the
- * browser never reports idle. Falls back to a microtask-equivalent
- * (`setTimeout(0)`) where requestIdleCallback is unavailable.
+ * browser never reports idle. Falls back to `setTimeout(0)` where
+ * requestIdleCallback is unavailable.
  */
 export function whenIdle(timeout = 2000): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();

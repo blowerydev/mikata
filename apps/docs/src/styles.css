@@ -434,7 +434,7 @@ a:hover {
 }
 
 /* Shiki's dual-theme output sets --shiki-light / --shiki-dark. Pick
-   the right palette based on ThemeProvider's resolved scheme attribute. */
+   the right palette from the scheme attribute on `<html>`. */
 [data-mkt-color-scheme='light'] .codeblock .shiki,
 [data-mkt-color-scheme='light'] .codeblock .shiki span {
   color: var(--shiki-light) !important;

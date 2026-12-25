@@ -7,9 +7,7 @@ import { renderToString } from '@mikata/server';
 // under the server DOM shim should complete without throwing. Shim
 // gaps — missing globals (rAF, matchMedia, IntersectionObserver),
 // missing Element methods (dataset, replaceChildren), missing node
-// classes — surface here as ReferenceError / TypeError, exactly the
-// class of bug that had me reactively patching the shim during the
-// docs-app session.
+// classes — surface here as ReferenceError / TypeError.
 //
 // Not exhaustive coverage of every component prop combination — just
 // "it loads, it renders once, it doesn't blow up the shim".
@@ -126,7 +124,7 @@ describe('@mikata/ui SSR surface', () => {
       );
     }],
 
-    // Theme / provider — the one that broke in the docs session.
+    // Theme / provider.
     ['ThemeProvider', async () => {
       const { ThemeProvider } = await import('../src/theme');
       return renderToString(() => ThemeProvider({}));

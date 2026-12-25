@@ -10,7 +10,7 @@
  *
  * Usage inside a route action:
  *
- *   // packages/kit/src/session.ts
+ *   // src/session.ts
  *   export const session = createSessionCookie<{ userId: string }>({
  *     name: 'sid',
  *     secret: process.env.SESSION_SECRET!,
@@ -25,7 +25,7 @@
  *     return redirect('/');
  *   }
  *
- *   // routes/index.tsx
+ *   // routes/index.loader.ts
  *   export async function load({ cookies }: LoadContext) {
  *     const user = session.read(cookies);
  *     return { user };
@@ -46,11 +46,9 @@ export interface SessionCookieOptions {
    */
   secret: string | readonly string[];
   /**
-   * Default cookie attributes used by `commit` and `destroy`. Typical
-   * defaults are `{ path: '/', httpOnly: true, sameSite: 'lax' }`; turn
-   * on `secure` in production. The helper only applies these — a commit
-   * / destroy caller can override any field via the optional second
-   * `CookieOptions` argument.
+   * Cookie attributes for `commit` and `destroy`. None are set by
+   * default; use at least `{ path: '/', httpOnly: true, sameSite: 'lax' }`,
+   * plus `secure` in production. Override per call with `extra`.
    */
   cookie?: CookieOptions;
 }

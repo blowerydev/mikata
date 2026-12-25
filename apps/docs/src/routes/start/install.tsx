@@ -17,7 +17,9 @@ pnpm dev`,
 const manualDeps = await highlight(
   `{
   "dependencies": {
-    "mikata": "^0.1.0"
+    "mikata": "^0.1.0",
+    "@mikata/runtime": "^0.1.0",
+    "@mikata/reactivity": "^0.1.0"
   },
   "devDependencies": {
     "@mikata/compiler": "^0.1.0",

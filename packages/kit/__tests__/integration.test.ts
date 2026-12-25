@@ -50,7 +50,7 @@ async function loadManifest(root: string): Promise<readonly RouteDefinition[]> {
   )) as string;
   // Generated source uses bare absolute paths for its dynamic imports.
   // Node ESM needs `file://` URLs, so we patch the specifiers before
-  // writing the manifest to disk and importing it.
+  // importing it.
   const patched = src.replace(
     /import\((["'])([^"']+)\1\)/g,
     (_m, _q, spec) => `import(${JSON.stringify(pathToFileURL(spec).href)})`,
@@ -138,8 +138,24 @@ export default () => _createComponent(User, {});
     expect(status).toBe(200);
     expect(html).toContain('user page');
   });
+
+  it('nests a dynamic directory layout inside the root layout', async () => {
+    const root = await mkProject({
+      'src/routes/_layout.mjs': 'export const name = "root layout";',
+      'src/routes/[lang]/_layout.mjs': 'export const name = "lang layout";',
+      'src/routes/[lang]/index.mjs': 'export const name = "page";',
+    });
+    const names: string[] = [];
+    let level = await loadManifest(root);
+    while (level.length > 0) {
+      expect(level).toHaveLength(1);
+      const mod = (await level[0]!.lazy!()) as unknown as { name: string };
+      names.push(mod.name);
+      level = level[0]!.children ?? [];
+    }
+    expect(names).toEqual(['root layout', 'lang layout', 'page']);
+  });
 });
 
-// The .mikata-manifest.mjs import above leaks the generated route module
-// into Node's ESM cache; import keys differ per temp dir so this doesn't
-// cross-pollute between tests.
+// Imported route modules stay in Node's ESM cache; their temp-dir paths
+// differ per test, so this doesn't cross-pollute between tests.

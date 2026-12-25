@@ -7,6 +7,7 @@ import {
   TEXT_NODE,
   COMMENT_NODE,
   DOCUMENT_FRAGMENT_NODE,
+  isRawTextElement,
   isValidAttributeName,
   VOID_ELEMENTS,
   type SNode,
@@ -67,9 +68,21 @@ function serializeElement(el: SElement): string {
 
   if (VOID_ELEMENTS.has(tag)) return out;
 
-  for (const c of el.childNodes) out += serializeNode(c);
+  if (isRawTextElement(tag)) out += escapeRawText(tag, el.textContent);
+  else for (const c of el.childNodes) out += serializeNode(c);
   out += `</${tag}>`;
   return out;
+}
+
+/**
+ * Text of a `<script>` or `<style>`. Entities aren't decoded there, so only
+ * the sequences that would end the element early (or, with `<!--` in a
+ * script, keep it from ending) get a backslash, which both languages ignore
+ * inside strings.
+ */
+function escapeRawText(tag: string, text: string): string {
+  const safe = text.replace(new RegExp(`<(?=/${tag})`, 'gi'), '<\\');
+  return tag === 'script' ? safe.replace(/<!--/g, '<\\!--') : safe;
 }
 
 /**
@@ -141,8 +154,7 @@ export function escapeAttr(s: string): string {
  *     older parsers choke.
  *
  * Replacing `<` with `\u003c` keeps the JSON valid and prevents any
- * attacker-controlled string from closing the script element — the
- * defensive posture React2Shell recommends against custom deserialisers.
+ * attacker-controlled string from closing the script element.
  */
 export function escapeStateScript(jsonText: string): string {
   return jsonText.replace(/[<>&\u2028\u2029]/g, (c) => STATE_ESCAPES[c]!);
@@ -166,8 +178,8 @@ export function renderStateScript(
 ): string {
   const json = JSON.stringify(state ?? {});
   const safe = escapeStateScript(json);
-  // `window.` rather than bare assignment — older engines choke on the latter
-  // at the top level of a script.
+  // Bracket access with a quoted name, so a `globalName` that isn't a valid
+  // identifier can't be read as code.
   return `<script>window[${JSON.stringify(globalName)}]=${safe}</script>`;
 }
 

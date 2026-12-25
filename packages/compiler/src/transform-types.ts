@@ -7,6 +7,10 @@ export const RUNTIME_MODULE = '@mikata/runtime';
 export const REACTIVITY_MODULE = '@mikata/reactivity';
 export const PUBLIC_RUNTIME_MODULES = new Set([RUNTIME_MODULE, 'mikata']);
 
+/**
+ * Helpers whose callback parameters are treated as plain values: a member
+ * read on one (`row.id`) compiles to a one-time read, not an effect.
+ */
 export const STATIC_CALLBACK_CALLEES = new Set([
   'each',
   'show',
@@ -31,7 +35,13 @@ export interface TemplateDecl {
   html: string;
 }
 
+export interface PluginOptions {
+  /** Label signals and computeds with their binding name (default: true). */
+  labels?: boolean;
+}
+
 export interface PluginState {
+  opts: PluginOptions;
   runtimeImports: Set<string>;
   reactivityImports: Set<string>;
   templateCount: number;

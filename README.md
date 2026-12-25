@@ -19,7 +19,7 @@ pnpm create mikata my-app --template full
 pnpm create mikata my-app --router --ui --icons
 ```
 
-Available features include `router`, `ui`, `icons`, `form`, `i18n`, `store`, `testing`, `eslint`, and `tailwind`.
+Available features include `router`, `ui`, `icons`, `form`, `i18n`, `store`, `persist`, `testing`, `eslint`, `tailwind`, and `kit`.
 
 Install individual packages:
 
@@ -27,10 +27,11 @@ Install individual packages:
 pnpm add @mikata/runtime @mikata/reactivity @mikata/compiler
 ```
 
-Or install the umbrella package:
+Or install the umbrella package. Compiled JSX imports the runtime and reactivity packages directly, so add those too:
 
 ```bash
-pnpm add mikata
+pnpm add mikata @mikata/runtime @mikata/reactivity
+pnpm add -D @mikata/compiler
 ```
 
 ## Example

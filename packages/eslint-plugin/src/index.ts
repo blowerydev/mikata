@@ -11,12 +11,12 @@
  * ];
  * ```
  *
- * Legacy `.eslintrc` usage:
+ * `.eslintrc` usage:
  *
  * ```json
  * {
  *   "plugins": ["@mikata"],
- *   "extends": ["plugin:@mikata/recommended"]
+ *   "extends": ["plugin:@mikata/legacy-recommended"]
  * }
  * ```
  */
@@ -59,7 +59,7 @@ const plugin: ESLint.Plugin = {
   configs: {},
 };
 
-// Flat config - the user spreads this directly.
+// Flat config - listed directly in the exported config array.
 const recommendedFlat: Linter.FlatConfig = {
   plugins: {
     '@mikata': plugin,
@@ -90,7 +90,7 @@ const recommendedKitFlat: Linter.FlatConfig = {
   },
 };
 
-// Legacy config - `"extends": ["plugin:@mikata/recommended"]`.
+// eslintrc configs - `"extends": ["plugin:@mikata/legacy-recommended"]`.
 const recommendedLegacy: Linter.LegacyConfig = {
   plugins: ['@mikata'],
   rules: recommendedFlat.rules,
@@ -106,5 +106,10 @@ const recommendedKitLegacy: Linter.LegacyConfig = {
 (plugin.configs as Record<string, unknown>)['legacy-recommended'] = recommendedLegacy;
 (plugin.configs as Record<string, unknown>)['legacy-recommended-kit'] = recommendedKitLegacy;
 
+// ESLint reads `rules` and `configs` straight off a required plugin, so the
+// CommonJS build needs them as named exports next to `default`.
+const configs: ESLint.Plugin['configs'] = plugin.configs;
+const meta: ESLint.Plugin['meta'] = plugin.meta;
+
 export default plugin;
-export { rules };
+export { rules, configs, meta };

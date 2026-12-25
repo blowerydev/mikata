@@ -80,6 +80,18 @@ describe('HMR injection', () => {
     expect(output).toContain('mod.Footer');
   });
 
+  it('accepts default exports through mod.default', () => {
+    const output = transformWithHMR(`export default function Page() { return <p>p</p>; }`);
+    expect(output).toContain('if (mod.default) _hotReplace("src/components/Counter.tsx::Page", mod.default);');
+    expect(output).not.toContain('mod.Page');
+  });
+
+  it('accepts components the module does not export', () => {
+    const output = transformWithHMR(`function Local() { return <p>p</p>; }`);
+    expect(output).toContain('_hotReplace("src/components/Counter.tsx::Local");');
+    expect(output).not.toContain('mod.Local');
+  });
+
   it('includes file path in the HMR ID', () => {
     const code = `
       export function Counter() {

@@ -8,6 +8,7 @@
 import type { Plugin } from 'vite';
 import { transformSync } from '@babel/core';
 import { parse } from '@babel/parser';
+import syntaxTypeScript from '@babel/plugin-syntax-typescript';
 import type * as BabelTypes from '@babel/types';
 import { mikataJSXPlugin } from './transform';
 
@@ -23,6 +24,7 @@ export interface MikataPluginOptions {
 
 export default function mikata(options: MikataPluginOptions = {}): Plugin {
   let enableHMR = options.hmr ?? true;
+  let isDev = options.dev ?? true;
 
   return {
     name: 'mikata-jsx',
@@ -33,7 +35,7 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
       if (env.command !== 'serve') {
         enableHMR = false;
       }
-      const isDev = options.dev ?? env.mode !== 'production';
+      isDev = options.dev ?? env.mode !== 'production';
 
       return {
         esbuild: {
@@ -51,8 +53,10 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
       const result = transformSync(code, {
         filename: id,
         plugins: [
-          ['@babel/plugin-syntax-typescript', { isTSX: true }],
-          mikataJSXPlugin,
+          // Passed by reference: Babel resolves names from the working
+          // directory, where a strict install doesn't expose this package.
+          [syntaxTypeScript, { isTSX: true }],
+          [mikataJSXPlugin, { labels: isDev }],
         ],
         sourceMaps: true,
       });
@@ -74,19 +78,13 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
   };
 }
 
-/**
- * Detect component functions in the transformed code and inject HMR
- * registration + accept code.
- *
- * A component is a top-level declaration whose name starts with an
- * uppercase letter and whose initializer is a function or arrow
- * function. We parse with `@babel/parser` rather than regex so we only
- * see real declarations - JSX-like syntax inside template literals
- * (e.g. code samples in a docs page) stays untouched.
- */
 interface ComponentDecl {
   name: string;
-  /** 'named' for `export { X }`, 'default' for `export default function X`, 'none' otherwise. */
+  /**
+   * 'named' for `export function X` / `export const X`, 'default' for
+   * `export default function X`, 'none' otherwise (including a component
+   * exported by a separate `export { X }`).
+   */
   exportKind: 'none' | 'named' | 'default';
   /** Range in the source to rewrite so the binding becomes reassignable. */
   rewriteStart: number;
@@ -95,6 +93,15 @@ interface ComponentDecl {
   rewriteWith: string;
 }
 
+/**
+ * Find the component functions declared in the transformed code.
+ *
+ * A component is a top-level function declaration, or a variable
+ * initialized with a function or arrow function, whose name starts with
+ * an uppercase letter. We parse with `@babel/parser` rather than regex so
+ * we only see real declarations - JSX-like syntax inside template
+ * literals (e.g. code samples in a docs page) stays untouched.
+ */
 function findComponents(code: string): ComponentDecl[] {
   let ast: ReturnType<typeof parse>;
   try {
@@ -156,10 +163,9 @@ function findComponents(code: string): ComponentDecl[] {
     }
 
     if (inner.type === 'VariableDeclaration') {
-      // Only rewrite `const Foo = ...` forms with function/arrow RHS.
-      // We rewrite the keyword from `const` to `let` (or strip
-      // `export const` to `let`), leaving the rest of the declaration
-      // intact.
+      // Only rewrite declarations with a function/arrow initializer: the
+      // keyword (and any `export` prefix) becomes `let`, leaving the rest
+      // of the declaration intact.
       for (const decl of inner.declarations) {
         if (
           decl.id.type === 'Identifier' &&
@@ -201,6 +207,10 @@ function findComponents(code: string): ComponentDecl[] {
   });
 }
 
+/**
+ * Make each component binding reassignable, then append the HMR
+ * registration, re-export and accept code.
+ */
 function injectHMR(code: string, filePath: string): string {
   const components = findComponents(code);
   if (components.length === 0) return code;
@@ -227,7 +237,11 @@ function injectHMR(code: string, filePath: string): string {
   const acceptBody = components
     .map((c) => {
       const hmrId = `${filePath}::${c.name}`;
-      return `  if (mod.${c.name}) _hotReplace("${hmrId}", mod.${c.name});`;
+      // Nothing on `mod` refers to an unexported component. The new module
+      // has registered it by now, so its id is enough.
+      if (c.exportKind === 'none') return `  _hotReplace("${hmrId}");`;
+      const exported = c.exportKind === 'default' ? 'default' : c.name;
+      return `  if (mod.${exported}) _hotReplace("${hmrId}", mod.${exported});`;
     })
     .join('\n');
 

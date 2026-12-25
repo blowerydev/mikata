@@ -1,5 +1,9 @@
 import type { HistoryLocation, NavigateTarget, ResolvedTarget } from './types';
 
+/**
+ * Join a parent and child route path with a single slash between them. An
+ * empty or `/` child yields the parent.
+ */
 export function joinPaths(parent: string, child: string): string {
   if (!child || child === '/') return parent || '/';
   if (!parent || parent === '/') {

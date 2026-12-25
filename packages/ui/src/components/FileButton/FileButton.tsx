@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { assignRef } from '../../utils/merge-refs';
 import type { FileButtonProps } from './FileButton.types';
 import { useProps } from '../../theme/component-defaults';
 
@@ -11,17 +12,12 @@ export function FileButton(userProps: FileButtonProps): DocumentFragment {
   const onChange = props.onChange;
   const resetRef = props.resetRef;
 
-  // Order matters: the user's `children(open)` call evaluates first,
-  // consuming the next cursor slot for the trigger (via its own
-  // JSX-compiled adoption). Then `adoptElement('input')` consumes the
-  // next slot for the hidden input. Both are added to the returned
-  // fragment; the caller's `_insert` flattens them back into the
-  // parent's children list for either hydrate or fresh render.
+  // The caller's `_insert` flattens this fragment into the parent's
+  // children, for both hydration and fresh render.
   const frag = document.createDocumentFragment();
 
-  // We need the trigger first so its adoption (inside the user-supplied
-  // callback) runs before the input's. `open` is defined below as a
-  // forward ref so we can assign it after the input exists.
+  // `children()` runs before the input is created so hydration adopts the
+  // two in DOM order. `openFn` is assigned once the input exists.
   let openFn: () => void = () => {};
   const trigger = children(() => openFn());
 
@@ -62,6 +58,8 @@ export function FileButton(userProps: FileButtonProps): DocumentFragment {
     openFn = () => {
       if (!props.disabled) inp.click();
     };
+
+    assignRef(props.ref, inp);
 
     if (resetRef) {
       resetRef.current = () => {

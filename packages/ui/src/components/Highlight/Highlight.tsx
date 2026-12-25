@@ -25,9 +25,6 @@ export function Highlight(userProps: HighlightProps): HTMLSpanElement {
       el.className = mergeClasses('mkt-highlight', props.class);
     });
 
-    // Skip the rebuild if children are already in place (SSR path).
-    // The shape is a pure function of props, so SSR output matches
-    // what we'd build fresh client-side.
     if (!el.firstChild) {
       const terms = Array.isArray(highlight) ? highlight : [highlight];
       const filtered = terms.filter((t) => t && t.length > 0);

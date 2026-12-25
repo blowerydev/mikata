@@ -63,9 +63,7 @@ export interface PlaygroundProps<Cs extends readonly PlaygroundControl[]> {
  * previewed component reads `props.size` etc. through the getters, so
  * internal scopes (Table's sort state, Calendar's focused date) survive
  * control changes - only the specific `renderEffect` tied to a changed
- * prop re-runs. The old `{() => render(resolved())}` pattern disposed
- * the whole subtree on every change, which showed up as jank in
- * stateful components.
+ * prop re-runs.
  *
  * Controls are rendered with real @mikata/ui inputs so the docs
  * exercise the same components they document.

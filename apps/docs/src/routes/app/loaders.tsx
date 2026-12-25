@@ -67,8 +67,10 @@ export default function Loaders() {
         A page’s own <code>load</code> runs on the server and in the browser.
         For database access or private credentials, put <code>load</code> in a
         sibling <code>.loader.ts</code> or <code>.loader.js</code> file and use
-        a type-only import in the page. Pick one loader per page. Only return
-        fields the visitor can see and check authorization on each request.
+        a type-only import in the page. Pick one loader per page. Layouts can’t
+        have a <code>.loader</code> file; their <code>load</code> can fetch an
+        API route when it runs in the browser. Only return fields the visitor
+        can see and check authorization on each request.
       </p>
       <p>
         During navigation Kit sends a same-origin GET to the page URL with

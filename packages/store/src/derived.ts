@@ -1,8 +1,3 @@
-/**
- * derived - alias for computed, named for discoverability
- * when used with stores.
- */
-
 import { computed, type ReadSignal } from '@mikata/reactivity';
 
 /**

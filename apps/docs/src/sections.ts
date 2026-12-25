@@ -3,8 +3,8 @@
  *
  * Pages declare their section by name in their `export const nav`. The
  * order in this list controls which section comes first; pages with a
- * `section` value not present here are dropped from the sidebar (the
- * common cause is a typo - the warning falls out of the missing entry).
+ * `section` value not present here are dropped from the sidebar
+ * (`docs-smoke.test.ts` fails on unknown sections, which catches typos).
  *
  * Add a new section here and any page assigned to it (via its `nav`
  * export) shows up automatically. There is no second list of pages to

@@ -5,6 +5,7 @@
 import { computed, onCleanup } from '@mikata/reactivity';
 import { inject } from '@mikata/runtime';
 import { RouterContext, OutletContext } from './outlet';
+import { compilePattern } from './pattern';
 import type {
   Router,
   RouteGuard,
@@ -89,13 +90,13 @@ export function useRoute(): ReadSignal<RouteMatch | null> {
 }
 
 /**
- * Check if a path matches the current route.
- * Returns a signal that is the matched route or null.
+ * Reactive boolean: whether the current pathname equals `path` or is nested
+ * under it. `path` may contain `:param` and `*` segments.
  *
  * Usage:
- *   const match = useMatch('/users/:id');
+ *   const inUsers = useMatch('/users');
  *   effect(() => {
- *     if (match()) console.log('On user page');
+ *     if (inUsers()) console.log('In the users section');
  *   });
  */
 export function useMatch(path: string | (() => string)): ReadSignal<boolean> {
@@ -103,10 +104,9 @@ export function useMatch(path: string | (() => string)): ReadSignal<boolean> {
   const getPath = typeof path === 'function' ? path : () => path;
 
   return computed(() => {
-    const current = router.path();
     const target = getPath();
-
-    // Simple match: exact or prefix
-    return current === target || current.startsWith(target + '/');
+    // Every path is under `/`, so it only matches itself.
+    if (target === '/') return router.path() === '/';
+    return compilePattern(target, { prefix: true }).regex.test(router.path());
   });
 }

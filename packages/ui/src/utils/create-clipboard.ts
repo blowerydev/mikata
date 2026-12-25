@@ -21,7 +21,7 @@ export async function copyText(text: string): Promise<void> {
   document.body.appendChild(ta);
   ta.select();
   try {
-    document.execCommand('copy');
+    if (!document.execCommand('copy')) throw new Error('The browser refused to copy the text.');
   } finally {
     document.body.removeChild(ta);
   }

@@ -19,7 +19,6 @@ import {
   findComponentForElement,
   getComponentTree,
   trackComponent,
-  untrackComponent,
   type ComponentTreeSnapshot,
 } from './devtools/component-tree';
 import { escapeHtml, formatMs, formatValue, formatValueFull, timeSince } from './devtools/format';
@@ -27,7 +26,7 @@ import { openSource, parseStackFrames, shortenFrame, type ParsedFrame } from './
 import { applyLayout, clampLayout, makeDraggable, makeResizable, saveLayout } from './devtools/layout';
 import { DEVTOOLS_STYLES } from './devtools/styles';
 
-export { trackComponent, untrackComponent };
+export { trackComponent };
 export { parseStackFrames } from './devtools/stack';
 
 // ---------------------------------------------------------------------------
@@ -45,11 +44,6 @@ let paused = false;
 let pickerActive = false;
 let highlightEl: HTMLElement | null = null;
 
-// ---------------------------------------------------------------------------
-// Stack frame parsing and source navigation
-// ---------------------------------------------------------------------------
-
-/** @internal - exported for tests. */
 // ---------------------------------------------------------------------------
 // Overlay construction
 // ---------------------------------------------------------------------------
@@ -361,6 +355,7 @@ function renderComponentTree(body: HTMLElement): void {
     body.innerHTML = '<div class="__mdt-empty">No components mounted</div>';
     return;
   }
+  treeIndex.length = 0;
   body.innerHTML = tree.map((t) => renderTreeNode(t, 0)).join('');
   body.querySelectorAll<HTMLElement>('.__mdt-tree-node').forEach((el) => {
     const ref = el.dataset.ref;
@@ -377,18 +372,18 @@ function renderComponentTree(body: HTMLElement): void {
   });
 }
 
-const treeIndex: Record<number, ComponentTreeSnapshot> = {};
+/** Components in the rendered rows, by `data-ref`. */
+const treeIndex: ComponentTreeSnapshot[] = [];
 function renderTreeNode(node: ComponentTreeSnapshot, depth: number): string {
-  const ref = Object.keys(treeIndex).length;
-  treeIndex[ref] = node;
+  const ref = treeIndex.push(node) - 1;
   const ownedCounts = countOwnedNodes(node.name);
   const counts = ownedCounts.signals + ownedCounts.effects > 0
     ? ` <span class="__mdt-tree-count">${ownedCounts.signals}s · ${ownedCounts.effects}fx</span>`
     : '';
-  const dimmed = !node.inDOM ? ' style="opacity: 0.4"' : '';
+  const dimmed = node.inDOM ? '' : ';opacity:0.4';
   const children = node.children.map((c) => renderTreeNode(c, depth + 1)).join('');
   return `
-    <div class="__mdt-tree-node" data-ref="${ref}" style="padding-left:${depth * 16}px"${dimmed ? '' : ''}>
+    <div class="__mdt-tree-node" data-ref="${ref}" style="padding-left:${depth * 16}px${dimmed}">
       <span class="__mdt-tree-name">&lt;${escapeHtml(node.name)} /&gt;</span>${counts}
       ${!node.inDOM ? '<span style="color:#666;font-size:10px">(unmounted)</span>' : ''}
     </div>
@@ -483,10 +478,6 @@ function onPickerKey(e: KeyboardEvent): void {
     if (btn) togglePicker(btn);
   }
 }
-
-// ---------------------------------------------------------------------------
-// Formatting helpers
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Show / hide / toggle

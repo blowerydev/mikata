@@ -95,6 +95,19 @@ describe('scanRoutes: layouts', () => {
     expect(adminUsers.parent).toBe('layout:admin');
   });
 
+  it.each(['[lang]', 'Admin', '(group)', '123'])(
+    'links a layout in %s, which sorts before _layout, to the root layout',
+    (dir) => {
+      const m = scanRoutes(['_layout.tsx', `${dir}/_layout.tsx`, `${dir}/sub/_layout.tsx`]);
+      const parents = Object.fromEntries(m.layouts.map((l) => [l.id, l.parent]));
+      expect(parents).toEqual({
+        'layout:/': null,
+        [`layout:${dir}`]: 'layout:/',
+        [`layout:${dir}/sub`]: `layout:${dir}`,
+      });
+    },
+  );
+
   it('routes with no enclosing layout have an empty list', () => {
     const m = scanRoutes(['index.tsx', 'about.tsx']);
     for (const r of m.routes) expect(r.layouts).toEqual([]);

@@ -41,8 +41,8 @@ export function forEachChildNode(node: Node, fn: (child: Node) => void): void {
 }
 
 /**
- * Get a best-effort name for a function node by looking at its own name,
- * its enclosing variable/property declaration, or its export.
+ * Get a best-effort name for a function node: its own name, or the
+ * variable, property or method it is assigned to.
  */
 export function getFunctionName(node: FunctionNode): string | null {
   if ((node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression') && node.id) {
@@ -69,6 +69,8 @@ export function getFunctionName(node: FunctionNode): string | null {
   return null;
 }
 
+export const HTTP_VERBS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
+
 export function isPascalCase(name: string | null): boolean {
   return !!name && /^[A-Z][A-Za-z0-9_$]*$/.test(name);
 }
@@ -78,12 +80,9 @@ export function isHookName(name: string | null): boolean {
 }
 
 /**
- * `export default function() {...}` and `export default () => ...` are the
- * common shape for route / page components in JSX projects. They have no
- * local name, so `getFunctionName` returns null and `isPascalCase` says
- * "no". Both rules need to treat them as components anyway - flagging the
- * default export of a route file as a non-component helper is wrong, and
- * skipping imperative-DOM checks inside one is also wrong.
+ * True for `export default function() {...}` and `export default () => ...`.
+ * Route components commonly have this shape, and with no name to test for
+ * PascalCase they need their own check to be treated as components.
  */
 export function isAnonymousDefaultExport(fn: FunctionNode): boolean {
   const parent = (fn as Node & { parent?: Node }).parent;
@@ -111,6 +110,8 @@ export function isComponentLikeFunction(
   fn: FunctionNode,
   name: string | null,
 ): boolean {
+  // `export async function GET()` is a Kit API route handler.
+  if (name && HTTP_VERBS.has(name)) return false;
   return isPascalCase(name) || isAnonymousDefaultExport(fn);
 }
 

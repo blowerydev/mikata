@@ -10,9 +10,9 @@ import { isFunctionNode } from '../utils';
  *
  * Heuristic: tracks setters introduced by `const [x, setX] = signal(...)`.
  * Flags calls to those setters when the *immediately enclosing* function
- * is the computed callback. Setters called inside nested callbacks
- * (setTimeout, event handlers) run AFTER computed returns, so they're
- * fine and not flagged.
+ * is the computed callback. Setters inside nested callbacks are not
+ * flagged: most run after computed returns (setTimeout, event handlers),
+ * but synchronous ones (`forEach`) are missed.
  */
 export const noSignalWriteInComputed: Rule.RuleModule = {
   meta: {

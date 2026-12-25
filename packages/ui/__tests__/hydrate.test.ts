@@ -152,7 +152,7 @@ describe('Button hydrates without rebuilding its tree', () => {
         expect(serverLabel.querySelector('.mkt-checkbox__icon')).toBe(serverIcon);
         expect(serverLabel.querySelector('.mkt-checkbox__label')).toBe(serverLabelSpan);
         // The SVG inside the icon should NOT have been duplicated on
-        // hydration — adoptElement sees it present and skips the
+        // hydration — Checkbox sees it present and skips the
         // one-shot appendChild.
         expect(serverIcon?.querySelectorAll('svg').length).toBe(1);
         expect(serverIcon?.firstChild).toBe(serverSvg);
@@ -348,8 +348,7 @@ describe('Button hydrates without rebuilding its tree', () => {
   // Lightweight coverage for the layout-primitive batch. Each test
   // only verifies the root adopts (and nested subtree when present)
   // rather than exhaustive prop behaviour - those are already covered
-  // by components.test.ts. Intent here is regression-proofing the
-  // adoptElement conversion against future refactors.
+  // by components.test.ts.
   it('Box adopts its root element', async () => {
     const { Box } = await import('../src/components/Box');
     const build = () => Box({ class: 'custom' });

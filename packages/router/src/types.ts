@@ -77,7 +77,11 @@ export interface RouteDefinition<
   /** Search param schema for typed query string parsing. */
   search?: TSearch;
 
-  /** Navigation guard for this route (inherits to children). */
+  /**
+   * Navigation guard for this route (inherits to children). Not run for the
+   * URL the router starts on, so access on first load must be enforced
+   * separately.
+   */
   guard?: RouteGuard;
 
   /** Arbitrary metadata (e.g., page title, layout hints, permissions). */
@@ -211,7 +215,7 @@ export type ScrollBehaviorOption = 'auto' | 'smooth' | {
 // ---------------------------------------------------------------------------
 
 export interface RouterOptions {
-  routes: RouteDefinition[];
+  routes: readonly RouteDefinition[];
   /**
    * History mode string, or a pre-built `HistoryAdapter` (used by
    * `createTestRouter` to seed an in-memory history at a specific path).
@@ -220,9 +224,22 @@ export interface RouterOptions {
   base?: string;
   scrollBehavior?: ScrollBehaviorOption | false;
   notFound?: () => Node;
+  /**
+   * Guards run before the route-level ones on every navigation. Not run for
+   * the URL the router starts on.
+   */
   beforeNavigate?: RouteGuard | RouteGuard[];
+  /**
+   * Called once the new route is committed, without waiting for lazy modules
+   * or async `prepare` work. Not called for the initial route or for
+   * `setSearchParams()`.
+   */
   afterNavigate?: ((to: MatchedRoute, from: MatchedRoute | null) => void) | Array<(to: MatchedRoute, from: MatchedRoute | null) => void>;
-  /** Default fallback for lazy-loaded route components. */
+  /**
+   * Shown while a route's lazy module or `prepare` work is pending. When set,
+   * it also replaces the current page while that page revalidates, which
+   * remounts it.
+   */
   lazyFallback?: () => Node;
   /** Render a recoverable import or data failure. */
   errorFallback?: (error: Error, retry: () => void) => Node;
@@ -302,7 +319,12 @@ export interface Router {
   /** Go delta steps in history. */
   go(delta: number): void;
 
-  /** Update search params without full navigation. */
+  /**
+   * Replace the current history entry with new search params. Skips guards but
+   * re-runs `prepare`. An object is merged into the current params; a
+   * function's result replaces them. Only keys in the leaf route's `search`
+   * schema are written to the URL.
+   */
   setSearchParams(
     updater: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)
   ): void;

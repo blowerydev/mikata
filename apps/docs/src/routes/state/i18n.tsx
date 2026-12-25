@@ -141,10 +141,9 @@ export default function I18n() {
       <h2>ICU messages</h2>
       <p>
         The default formatter supports a practical ICU subset:
-        interpolation, number, date, time, plural, select, exact plural matches,
-        and <code>#</code> inside plural arms. Pass a custom formatter when you
-        need full ICU features such as <code>selectordinal</code>, offsets, or
-        rich-text arms.
+        interpolation, number, date, time, plural, selectordinal, select, exact
+        plural matches, and <code>#</code> inside plural arms. Pass a custom formatter when you
+        need full ICU features such as offsets or rich-text arms.
       </p>
       <CodeBlock html={icuExample} />
 

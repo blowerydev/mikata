@@ -8,9 +8,8 @@
 
 export interface ReactiveNode {
   /**
-   * Sources this node depends on. Optional: signal/selector-bucket nodes are
-   * sources only, never subscribers, so allocating an empty array per
-   * instance is pure overhead. Effect/computed nodes always allocate it.
+   * Sources this node depends on. Omitted on source-only nodes (signals,
+   * selector buckets), which never subscribe to anything.
    */
   _sources?: ReactiveNode[];
   /** Parallel slot indexes into each source's `_subscribers` array. */
@@ -25,7 +24,7 @@ export interface ReactiveNode {
   _version: number;
   /** Whether this node needs re-evaluation */
   _dirty: boolean;
-  /** Run the node's computation (effects/computeds) */
+  /** Run by the scheduler (effects, selector watchers). Absent on computeds and disposed effects. */
   _run?(): void;
   /** Mark this node as dirty and propagate */
   _markDirty?(): void;
@@ -63,8 +62,11 @@ export function isInsideComputed(): boolean {
   return _insideComputed;
 }
 
-export function setInsideComputed(value: boolean): void {
+/** Returns the previous value, for the caller to restore. */
+export function setInsideComputed(value: boolean): boolean {
+  const previous = _insideComputed;
   _insideComputed = value;
+  return previous;
 }
 
 export function getCurrentSubscriber(): ReactiveNode | null {
@@ -157,8 +159,8 @@ export function cleanupStaleSources(node: ReactiveNode, trackEpoch: number): voi
 }
 
 /**
- * Remove all source->subscriber links for a node.
- * Called before re-running a computation so stale dependencies are dropped.
+ * Remove all source->subscriber links for a node. Called on disposal;
+ * re-runs sweep only the stale links with `cleanupStaleSources`.
  */
 export function cleanupSources(node: ReactiveNode): void {
   const sources = node._sources;

@@ -1,19 +1,13 @@
 /**
  * `<RawHTML>` - sanctioned wrapper for the `innerHTML` JSX prop.
  *
- * The runtime's `_setProp` recognises `innerHTML` as a property sink and
- * pipes it through a dev-mode XSS heuristic (script-like content,
- * inline event handlers, `javascript:` URLs - see `dom.ts`). That makes
- * `<div innerHTML={x} />` a load-bearing pattern, not a leak from the
- * generic property-set path. `RawHTML` packages it as a named
- * primitive so call sites are easy to grep, the security review burden
- * is concentrated, and the documented entry point matches what people
- * find in editor autocomplete.
+ * A named component makes raw-HTML call sites easy to find and review.
+ * In dev, `_setProp` warns when the HTML looks unsafe (script tags,
+ * inline event handlers, `javascript:` URLs).
  *
  * Use for pre-built / pre-sanitised HTML that the server already
  * produced - syntax-highlighted code, MDX render output, sanitised
- * CMS payloads. Don't use for user input. The same XSS warning the
- * raw `innerHTML` prop fires applies here.
+ * CMS payloads. Don't use for user input.
  *
  * Hydration-aware: built on `adoptElement`, so a server-rendered
  * `<RawHTML>` adopts its existing div in place. The renderEffect on
@@ -30,8 +24,9 @@ export interface RawHTMLProps {
   /** HTML string to insert as the container's contents. */
   html: string;
   /**
-   * Optional CSS class on the wrapping `<div>`. Reactive: a signal-backed
-   * value updates the class without re-creating the element.
+   * Optional CSS class on the wrapping `<div>`. Reactive if it is defined
+   * at first render: a signal-backed value then updates the class without
+   * re-creating the element.
    */
   class?: string;
 }

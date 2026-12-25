@@ -11,7 +11,8 @@ import {
 
 /**
  * Names of functions that require an active reactive scope at call time.
- * These push/pop onto the current-scope stack via getCurrentScope().
+ * They read the current scope, which is not available in async or deferred
+ * callbacks.
  */
 const SCOPE_REQUIRED = new Set([
   'provide',
@@ -57,12 +58,10 @@ const SCOPE_REQUIRED = new Set([
 const SCOPE_ESTABLISHING = new Set(['_createComponent', 'createComponent', 'createScope', 'render']);
 
 /**
- * Wrappers that explicitly DO NOT establish a scope and break the current one.
- * A scope-required call inside these is a bug.
+ * Wrappers whose callbacks are not part of component setup. Any
+ * scope-required call inside one is reported.
  */
 const SCOPE_BREAKING = new Set([
-  'effect',
-  'renderEffect',
   'setTimeout',
   'setInterval',
   'queueMicrotask',
@@ -72,6 +71,12 @@ const SCOPE_BREAKING = new Set([
   'catch',
   'finally',
 ]);
+
+/**
+ * Effects run their callback in a scope of their own, so cleanups and
+ * lookups work there. A provided value only reaches what the effect creates.
+ */
+const EFFECTS = new Set(['effect', 'renderEffect']);
 
 export const rulesOfSetup: Rule.RuleModule = {
   meta: {
@@ -83,9 +88,12 @@ export const rulesOfSetup: Rule.RuleModule = {
     },
     schema: [],
     messages: {
-      insideEffect:
+      provideInEffect:
+        "`{{name}}` inside `{{wrapper}}(...)` only reaches what that effect creates, not the component's children. " +
+        'Move the call to the top level of the component.',
+      insideDeferred:
         "`{{name}}` must run during component setup, but it's inside `{{wrapper}}(...)`. " +
-        'Callbacks to effect/setTimeout/Promise.then run after setup has returned and have no scope. ' +
+        'Callbacks to setTimeout/Promise.then run after setup has returned and have no scope. ' +
         'Move the call to the top level of the component.',
       asyncComponent:
         "`{{name}}` is inside an async function. Component setup must be synchronous - after the first `await`, the reactive scope is gone.",
@@ -126,9 +134,19 @@ export const rulesOfSetup: Rule.RuleModule = {
               if (wrapperName && SCOPE_BREAKING.has(wrapperName)) {
                 context.report({
                   node,
-                  messageId: 'insideEffect',
+                  messageId: 'insideDeferred',
                   data: { name, wrapper: wrapperName },
                 });
+                return;
+              }
+              if (wrapperName && EFFECTS.has(wrapperName)) {
+                if (name.startsWith('provide')) {
+                  context.report({
+                    node,
+                    messageId: 'provideInEffect',
+                    data: { name, wrapper: wrapperName },
+                  });
+                }
                 return;
               }
               if (wrapperName && SCOPE_ESTABLISHING.has(wrapperName)) {

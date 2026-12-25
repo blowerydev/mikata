@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -7,6 +7,8 @@ import {
   prerender,
   type PrerenderableRouteModule,
 } from '../src/prerender';
+import { _template } from '@mikata/runtime';
+import { renderRoute } from '../src/server';
 import type { EdgeServerEntry, EdgeRenderResult } from '../src/adapter-edge';
 
 const TEMPLATE =
@@ -411,18 +413,123 @@ describe('prerender — error handling', () => {
         },
       },
     });
-    // `/bad` throws inside `render`; `createFetchHandler` swallows it
-    // into a 500 Response — so the page is recorded but with status 500,
-    // not as an error. Assert both ways so the test is accurate
-    // regardless of which path kicks in.
-    const bad = result.pages.find((p) => p.url === '/bad');
-    if (bad) {
-      expect(bad.status).toBe(500);
-    } else {
-      expect(result.errors.some((e) => e.url === '/bad')).toBe(true);
-    }
+    // The original error is reported, not the handler's generic 500.
+    expect(result.errors.map((e) => [e.url, e.error.message])).toEqual([['/bad', 'boom']]);
+    expect(result.pages.some((p) => p.url === '/bad')).toBe(false);
+    expect(await exists(path.join(outDir, 'bad/index.html'))).toBe(false);
     expect(result.pages.some((p) => p.url === '/')).toBe(true);
     expect(result.pages.some((p) => p.url === '/after')).toBe(true);
+  });
+
+  it('reports a page that renders with a 5xx status', async () => {
+    const outDir = await mkTempDir();
+    const result = await prerender({
+      template: TEMPLATE,
+      outDir,
+      routes: [
+        { path: '/', lazy: async () => ({ default: () => null }) },
+        { path: '/down', lazy: async () => ({ default: () => null }) },
+      ],
+      serverEntry: makeEntry(({ url }) => (url === '/down' ? { status: 503 } : {})),
+    });
+    expect(result.errors.map((e) => e.url)).toEqual(['/down']);
+    expect(result.errors[0]!.error.message).toContain('503');
+    expect(await exists(path.join(outDir, 'down/index.html'))).toBe(false);
+  });
+
+  it('reports a failing 404 page', async () => {
+    const outDir = await mkTempDir();
+    const result = await prerender({
+      template: TEMPLATE,
+      outDir,
+      routes: [{ path: '/', lazy: async () => ({ default: () => null }) }],
+      serverEntry: {
+        render: ({ url }) => {
+          if (url !== '/') throw new Error('404 page crashed');
+          return { html: '<p>home</p>' };
+        },
+      },
+    });
+    expect(result.errors.map((e) => [e.url, e.error.message])).toEqual([
+      ['<404>', '404 page crashed'],
+    ]);
+    expect(await exists(path.join(outDir, '404.html'))).toBe(false);
+  });
+
+  it('keeps a listed page that renders with a 404 status', async () => {
+    const outDir = await mkTempDir();
+    const result = await prerender({
+      template: TEMPLATE,
+      outDir,
+      routes: [{ path: '/', lazy: async () => ({ default: () => null }) }],
+      paths: ['/gone'],
+      serverEntry: makeEntry(({ url }) => (url === '/gone' ? { status: 404 } : {})),
+    });
+    expect(result.errors).toHaveLength(0);
+    expect(result.pages.find((p) => p.url === '/gone')!.status).toBe(404);
+  });
+});
+
+describe('prerender — real renderRoute', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function run(outDir: string, module: Record<string, unknown>) {
+    const routes = [
+      { path: '/', lazy: async () => module },
+    ] as unknown as RouteDefinition[];
+    return prerender({
+      template: TEMPLATE,
+      outDir,
+      routes,
+      notFoundHtml: false,
+      serverEntry: {
+        render: (ctx) =>
+          renderRoute(routes, { ...ctx, csrf: { secret: 'test-only' } }),
+      },
+    });
+  }
+
+  const page = () => _template('<p>ok</p>').cloneNode(true);
+
+  it('renders a healthy page', async () => {
+    const outDir = await mkTempDir();
+    const result = await run(outDir, { default: page });
+    expect(result.errors).toHaveLength(0);
+    expect(await readFile(path.join(outDir, 'index.html'))).toContain('<p>ok</p>');
+  });
+
+  it('fails a page whose loader throws', async () => {
+    const outDir = await mkTempDir();
+    const result = await run(outDir, {
+      default: page,
+      load: () => {
+        throw new Error('database offline');
+      },
+    });
+    expect(result.pages).toHaveLength(0);
+    expect(result.errors.map((e) => e.url)).toEqual(['/']);
+    expect(result.errors[0]!.error.message).toContain('500');
+  });
+
+  it('fails a page whose markup cannot be hydrated', async () => {
+    const outDir = await mkTempDir();
+    let renders = 0;
+    const result = await run(outDir, {
+      // Renders once, then breaks when the markup is hydrated again.
+      default: () => {
+        if (++renders > 1) throw new Error('mismatch');
+        return page();
+      },
+    });
+    expect(renders).toBe(2);
+    expect(result.pages).toHaveLength(0);
+    expect(result.errors.map((e) => e.url)).toEqual(['/']);
+    expect(result.errors[0]!.error.message).toMatch(/hydration verify failed/);
   });
 });
 

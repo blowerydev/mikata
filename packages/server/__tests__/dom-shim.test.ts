@@ -154,3 +154,46 @@ describe('dom-shim: attribute names', () => {
     }
   });
 });
+
+describe('style and innerHTML after earlier writes', () => {
+  function withShim(run: (doc: any) => void) {
+    const shim = installShim();
+    try { run(shim.document); } finally { shim.restore(); }
+  }
+
+  it('keeps cssText when a property is set or removed afterwards', () => withShim((doc) => {
+    const el = doc.createElement('div');
+    el.style.cssText = 'color: red; background: url("a;b:c.png"); --x: 1px';
+    el.style.setProperty('color', 'blue');
+    el.style.setProperty('margin', '0');
+    expect(el.style.removeProperty('--x')).toBe('1px');
+    expect(el.style.cssText).toBe('color: blue; background: url("a;b:c.png"); margin: 0;');
+  }));
+
+  it('reads innerHTML from the current children', () => withShim((doc) => {
+    const el = doc.createElement('div');
+    el.innerHTML = '<b>a</b>';
+    el.appendChild(doc.createTextNode('c'));
+    expect(el.innerHTML).toBe('<b>a</b>c');
+    el.textContent = '<';
+    expect(el.innerHTML).toBe('&lt;');
+  }));
+
+  it('round-trips raw text elements', () => withShim((doc) => {
+    const html = '<style>a > b::after { content: "<&"; }</style><script>if (a < b && c) x("</b>");</script><i>&lt;</i>';
+    const el = doc.createElement('div');
+    el.innerHTML = html;
+    expect(el.childNodes).toHaveLength(3);
+    expect(serializeNode(el)).toBe(`<div>${html}</div>`);
+    expect(el.innerHTML).toBe(html);
+  }));
+
+  it('does not let raw text close its element', () => withShim((doc) => {
+    const style = doc.createElement('style');
+    style.textContent = 'a{}</style><script>alert(1)</script>';
+    expect(serializeNode(style)).toBe('<style>a{}<\\/style><script>alert(1)</script></style>');
+    const script = doc.createElement('script');
+    script.textContent = 'x("</SCRIPT><!--")';
+    expect(serializeNode(script)).toBe('<script>x("<\\/SCRIPT><\\!--")</script>');
+  }));
+});

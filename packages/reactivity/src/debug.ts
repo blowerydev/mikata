@@ -32,9 +32,9 @@ export interface DebugNodeInfo {
   scope?: Scope;
   /** Last `_version` we observed - used to derive updateCount/lastChangedAt lazily at snapshot time. */
   lastSeenVersion: number;
-  /** Number of times the node's version has changed since registration. */
+  /** Snapshots that found a new version; several changes between two snapshots count once. */
   updateCount: number;
-  /** Timestamp of the most recent observed change (performance.now()). 0 if never changed. */
+  /** When a snapshot last found a new version (performance.now()). 0 if never. */
   lastChangedAt: number;
   /** For effects: duration of the last run, in ms. Undefined if never run. */
   lastRunMs?: number;
@@ -132,9 +132,9 @@ export interface DebugNodeSnapshot {
    * devtools show "in <Button />" next to each signal/effect.
    */
   owner?: { scopeId: number; label: string };
-  /** Number of times this node's value/version has changed since creation. */
+  /** Snapshots that found a new version; several changes between two snapshots count once. */
   updateCount: number;
-  /** performance.now() of most recent change - 0 if never changed. */
+  /** When a snapshot last found a new version (performance.now()). 0 if never. */
   lastChangedAt: number;
   /** For effects: last run duration in ms. */
   lastRunMs?: number;

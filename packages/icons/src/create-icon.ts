@@ -3,7 +3,7 @@ import type { IconNode, IconProps, ReadonlyIconNode } from './types';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * Build an SVG DOM node from a Lucide/Tabler-shaped icon tuple.
+ * Build an SVG DOM node from an icon tuple.
  *
  * ```ts
  * import { createIcon } from '@mikata/icons';
@@ -11,9 +11,13 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  * document.body.appendChild(createIcon(Camera, { size: 20 }));
  * ```
  *
- * Accepts an `IconNode` tuple `[tag, attrs, children[]]` (Lucide and Tabler
- * both export in this shape) and returns an `SVGSVGElement`. Decorative by
- * default (`aria-hidden="true"`); pass `aria-label` for an announced icon.
+ * Accepts an `IconNode` tuple `[tag, attrs, children[]]`, the shape exported
+ * by `lucide` 0.x, and returns an `SVGSVGElement`. Sources that provide only
+ * the child elements (`lucide` 1.x, Tabler's `tabler-nodes-*.json`) need
+ * wrapping: `['svg', attrs, children]`.
+ *
+ * Decorative by default (`aria-hidden="true"`); pass `aria-label` for an
+ * announced icon.
  */
 export function createIcon(
   node: IconNode | ReadonlyIconNode,

@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mikata/reactivity": "workspace:^",
+    "@mikata/runtime": "workspace:^",
     "mikata": "workspace:^"
   },
   "devDependencies": {

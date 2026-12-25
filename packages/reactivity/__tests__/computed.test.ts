@@ -167,3 +167,21 @@ describe('computed', () => {
     expect(calls).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('writes inside computed', () => {
+  it('still warns after a nested computed was evaluated', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [, setCount] = signal(0);
+    const inner = computed(() => 1);
+    const outer = computed(() => {
+      const value = inner();
+      setCount(value);
+      return value;
+    });
+    outer();
+    expect(warn).toHaveBeenCalledTimes(1);
+    setCount(5);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});

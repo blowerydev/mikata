@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createScope, flushSync } from '@mikata/reactivity';
-import { _createFragment, _template, hydrate, onCleanup, render } from '@mikata/runtime';
+import { _createComponent, _createFragment, _hotReplace, _registerComponent, _template, hydrate, onCleanup, render } from '@mikata/runtime';
 import { createRouter } from '../src/router';
 import { provideRouter, routeOutlet } from '../src/outlet';
 import { Link } from '../src/link';
@@ -45,6 +45,27 @@ describe('routeOutlet()', () => {
 
     flushSync();
   }
+
+  it('leaves a hot-updated page when navigating away', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const id = 'outlet.test::Page';
+    const page = (version: string) => () => {
+      const el = document.createElement('p');
+      el.textContent = version;
+      return el;
+    };
+    const Page = _registerComponent(id, page('v1'));
+    setup([
+      { path: '/', component: () => _createComponent(Page, {}) },
+      { path: '/other', component: () => document.createTextNode('other') },
+    ]);
+    _hotReplace(id, _registerComponent(id, page('v2')));
+    expect(container.textContent).toBe('v2');
+    await router.navigate('/other');
+    flushSync();
+    expect(container.textContent).toBe('other');
+    log.mockRestore();
+  });
 
   it('shows custom pending and error views and retries the same entry', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});

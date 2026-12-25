@@ -4,13 +4,12 @@ import type {
   ExportNamedDeclaration,
   Node,
 } from 'estree';
+import { HTTP_VERBS } from '../utils';
 
 /**
  * Kit classifies a route file as an API route when it has **no default
- * export** and at least one HTTP-verb named export. Exporting both a default
- * and a verb handler silently drops the verb — the file renders as a page and
- * requests to it with `POST`/`PUT`/etc. return a generic 405 instead of
- * hitting the handler.
+ * export** and at least one HTTP-verb named export. With both, the file is
+ * a page route and its verb handlers are never called.
  *
  * ```ts
  * // routes/api/users.ts
@@ -18,11 +17,9 @@ import type {
  * export async function GET() { ... }       // <- silently ignored
  * ```
  *
- * This rule flags either half of that combo so the mistake surfaces at lint
+ * Reports each verb export in such a file, so the mistake surfaces at lint
  * time instead of at request time.
  */
-const HTTP_VERBS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-
 export const noApiRouteDefaultExport: Rule.RuleModule = {
   meta: {
     type: 'problem',

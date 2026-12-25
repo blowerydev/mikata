@@ -44,11 +44,10 @@ export interface RenderToStringOptions {
    * with the same component factory. Any thrown error is re-raised with
    * the offending HTML attached so prerender can surface it with the URL.
    *
-   * Catches the class of bug that broke the docs app: SSR output whose
-   * sibling counts desync from the template (so the client's compiled
-   * index-based navigation walks onto the wrong node and crashes on
-   * `.firstChild` of a text/comment). Opt-in because it doubles the
-   * render cost; `@mikata/kit`'s prerender flips it on by default.
+   * Catches SSR output whose sibling counts differ from the template, which
+   * would send the client's compiled index-based navigation to the wrong
+   * node. Opt-in because it doubles the render cost; `@mikata/kit`'s
+   * prerender flips it on by default.
    */
   verifyHydration?: boolean;
 }
@@ -89,6 +88,12 @@ export function renderToStaticString(component: () => string): RenderToStringRes
 
 let renderQueue: Promise<void> = Promise.resolve();
 
+/**
+ * Run `fn` once every earlier locked render has finished. Renders share
+ * process-wide state (the DOM shim, the SSR flag, the query registry), so
+ * they cannot overlap. Not reentrant: awaiting this or `renderToString()`
+ * inside `fn` deadlocks.
+ */
 export async function runWithRenderLock<T>(fn: () => T | Promise<T>): Promise<T> {
   const prior = renderQueue;
   let release!: () => void;
@@ -170,11 +175,12 @@ async function renderToStringUnlocked(
       : '';
 
     if (options.verifyHydration && html) {
-      // Dispose the SSR scope first: hydrate spins up its own reactive
-      // graph, and leaving the old one live would mean two scopes racing
-      // to update the same DOM. The shim stays installed; hydrate's
-      // `document.createElement`, template parsing, and `adoptNext`
-      // cursor all work against SDocument just like they do client-side.
+      // Dispose the SSR scope first: hydrate builds a second reactive
+      // graph over its own copy of the markup, and the old effects would
+      // otherwise keep reacting to shared signals. The shim stays
+      // installed; hydrate's `document.createElement`, template parsing,
+      // and `adoptNext` cursor all work against SDocument just like they
+      // do client-side.
       if (scopeDispose) {
         scopeDispose();
         scopeDispose = null;
@@ -198,9 +204,9 @@ async function renderToStringUnlocked(
 
 /**
  * Parse `html` into a shim container and run `hydrate()` against it with
- * `component`. Throws with the HTML attached if hydration raises — the
- * thrown error's stack still points at the offending runtime call, which
- * is usually enough to localise the failure.
+ * `component`. If hydration raises, throws an error quoting the start of
+ * the HTML; the original error, whose stack points at the offending
+ * runtime call, is its `cause`.
  *
  * Called internally when `renderToString({ verifyHydration: true })`.
  */

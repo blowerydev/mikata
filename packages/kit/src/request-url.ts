@@ -69,9 +69,9 @@ export function resolveRequestOrigin(
   host ??= firstHeaderValue(req.headers.host);
   scheme ??= isTlsSocket(req) ? 'https' : 'http';
 
-  // `localhost` keeps `new Request()` happy when neither header is
-  // present (curl with `--no-host` style edge cases, custom test
-  // harnesses). It's a synthetic last resort, not a security boundary.
+  // `localhost` keeps `new Request()` happy when no host header is
+  // present (an HTTP/1.0 client, a test harness). It's a synthetic last
+  // resort, not a security boundary.
   return { scheme, host: host ?? 'localhost' };
 }
 

@@ -35,7 +35,7 @@ export function defineRoutes<const T extends readonly RouteDefinition[]>(routes:
  * and establish parent references.
  */
 export function normalizeRoutes(
-  routes: RouteDefinition[],
+  routes: readonly RouteDefinition[],
   parentPath = '',
   parent: NormalizedRoute | null = null
 ): NormalizedRoute[] {
@@ -65,9 +65,6 @@ export function normalizeRoutes(
   });
 }
 
-/**
- * Join parent and child paths, handling slashes and edge cases.
- */
 /**
  * Collect all guards from root to the matched route (for a match chain).
  */

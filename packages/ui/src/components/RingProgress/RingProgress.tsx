@@ -10,9 +10,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function resolveColor(c: string | undefined): string {
   if (!c) return 'var(--mkt-color-primary-6)';
-  const named = ['primary','gray','red','green','blue','yellow','cyan','teal','violet','pink','orange'];
-  if (named.includes(c)) return `var(--mkt-color-${c}-6)`;
-  return c;
+  // A palette name, or a CSS color name if the theme has no such palette.
+  return /^[a-z][\w-]*$/i.test(c) ? `var(--mkt-color-${c}-6, ${c})` : c;
 }
 
 export function RingProgress(userProps: RingProgressProps = {}): HTMLElement {

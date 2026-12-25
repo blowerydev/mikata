@@ -523,3 +523,26 @@ describe('transitionGroup()', () => {
     expect(container.textContent).toContain('Empty');
   });
 });
+
+describe('transition() changes during an animation', () => {
+  it.each([undefined, 'out-in', 'in-out'] as const)('settles on the latest value (mode %s)', async (mode) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const [on, setOn] = signal(false);
+    host.appendChild(transition(
+      on,
+      () => Object.assign(document.createElement('p'), { textContent: 'on' }),
+      () => Object.assign(document.createElement('p'), { textContent: 'off' }),
+      { name: 'fade', duration: 5, mode },
+    ));
+    setOn(true);
+    flushSync();
+    setOn(false);
+    flushSync();
+    await vi.waitFor(() => expect(host.innerHTML).toBe('<p class="">off</p>'));
+    setOn(true);
+    flushSync();
+    await vi.waitFor(() => expect(host.innerHTML).toBe('<p class="">on</p>'));
+    host.remove();
+  });
+});

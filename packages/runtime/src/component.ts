@@ -6,7 +6,7 @@
  */
 
 import { createScope, getCurrentScope, onCleanup, untrack, type Scope } from '@mikata/reactivity';
-import { trackComponent, untrackComponent } from './devtools';
+import { trackComponent } from './devtools';
 import { isSSR } from './env';
 
 const SCOPE_KEY = '__mikata_scope';
@@ -53,26 +53,39 @@ export function _createComponent<P extends Record<string, unknown>>(
   // Attach scope to the root node for cleanup
   (result as any)[SCOPE_KEY] = scope;
 
-  if (__DEV__) {
-    trackComponent(Comp.name || 'Anonymous', result);
+  if (__DEV__ && !isSSR()) {
+    trackComponent(Comp.name || 'Anonymous', result, scope);
   }
 
   return result;
 }
 
 /**
- * Dispose a component's reactive scope.
- * Called when a component's root node is removed from the DOM.
+ * Dispose the scope attached to a component's root node. Used by Dynamic,
+ * lazy() and HMR; other control flow disposes the owning scope directly.
  */
 export function disposeComponent(node: Node): void {
-  if (__DEV__) {
-    untrackComponent(node);
-  }
   const scope = (node as any)[SCOPE_KEY] as Scope | undefined;
   if (scope) {
     scope.dispose();
     delete (node as any)[SCOPE_KEY];
   }
+}
+
+/**
+ * When `node` holds a scope other than `own`, detach that scope and return a
+ * function that attaches it to another node. Otherwise returns null.
+ */
+export function moveComponentScope(
+  node: Node,
+  own: Scope | null
+): ((target: Node) => void) | null {
+  const scope = (node as any)[SCOPE_KEY] as Scope | undefined;
+  if (!scope || !own || scope === own) return null;
+  delete (node as any)[SCOPE_KEY];
+  return (target) => {
+    (target as any)[SCOPE_KEY] = scope;
+  };
 }
 
 /**

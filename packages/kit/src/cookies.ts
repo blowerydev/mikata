@@ -33,9 +33,7 @@ export interface CookieOptions {
 
 /**
  * Parse a `Cookie:` header into a name→value map. Returns an empty
- * object for null / empty input. Later occurrences of the same name
- * win, matching browsers' last-write semantics when a value is set
- * repeatedly via JS or multiple Set-Cookie headers.
+ * object for null / empty input. Later occurrences of the same name win.
  */
 export function parseCookieHeader(
   header: string | null | undefined,

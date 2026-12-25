@@ -1,7 +1,7 @@
 /**
  * A form error is either a string or a DOM Node. Pass `t('errors.key')` from
- * @mikata/i18n for a translated message, or a function `() => t('errors.key')`
- * if you want the error to re-render live on locale change without re-validating.
+ * @mikata/i18n for a translated message; it is resolved when validation runs
+ * and does not follow later locale changes.
  */
 export type FormError = string | Node;
 
@@ -17,7 +17,9 @@ export type FormErrors = Record<string, FormError>;
  *
  * Async: return a `Promise` to validate against remote state (e.g. a uniqueness
  * check). The form dedupes in-flight checks per path, so only the latest
- * result is applied.
+ * result is applied. Async results are only used for single-field validation
+ * (on change, on blur, or `validateField`); `validate()` and `onSubmit`
+ * ignore them.
  */
 export type FieldValidator<Values = unknown> = (
   value: unknown,
@@ -59,7 +61,7 @@ export interface FormOptions<Values> {
   validateInputOnBlur?: boolean;
   /** Clear a field's error when its value changes. Default: true. */
   clearInputErrorOnChange?: boolean;
-  /** Transformed snapshot exposed via `getTransformedValues()`. */
+  /** Applied by `getTransformedValues()`; `onSubmit` receives the untransformed values. */
   transformValues?: (values: Values) => unknown;
   /** Enhance the form handle - called once at creation. */
   enhance?: (form: MikataForm<Values>) => void;
@@ -82,7 +84,8 @@ export interface GetInputPropsOptions {
 }
 
 export interface InputProps {
-  value?: unknown;
+  /** The field's value. `any`, so the props can be spread onto a typed input. */
+  value?: any;
   checked?: boolean;
   onChange: (eventOrValue: unknown) => void;
   onInput?: (eventOrValue: unknown) => void;
@@ -215,6 +218,10 @@ export interface MikataForm<Values> {
   fieldArray: <T = unknown>(path: string) => FieldArrayHandle<T>;
 
   // Submit
+  /**
+   * Build a submit handler that runs `validate()` first. Async validators are
+   * not awaited, so check `isValidating()` if a pending one must block submit.
+   */
   onSubmit: (
     onValid: (values: Values, event: Event) => void,
     onInvalid?: (errors: FormErrors, event: Event) => void

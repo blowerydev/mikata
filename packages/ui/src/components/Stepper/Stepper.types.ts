@@ -25,9 +25,9 @@ export interface StepperProps extends MikataBaseProps {
   steps: StepperStep[];
   /** Active step index */
   active: number;
-  /** Triggered when a step icon is clicked */
+  /** Called with the step index when a step is clicked */
   onStepClick?: (index: number) => void;
-  /** Prevent clicking on steps */
+  /** Make steps clickable (default true). Has no effect without `onStepClick`. */
   allowStepClick?: boolean;
   orientation?: 'horizontal' | 'vertical';
   size?: MikataSize;

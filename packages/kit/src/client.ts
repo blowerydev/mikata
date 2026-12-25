@@ -9,7 +9,7 @@
  *   mount(manifest, document.getElementById('root')!);
  *
  * The first argument may be either the whole `virtual:mikata-routes`
- * namespace (recommended) or a bare `RouteDefinition[]` (back-compat).
+ * namespace (recommended) or a bare `RouteDefinition[]`.
  * In manifest form, `notFound` and `base` are pulled off the namespace
  * automatically so the call site stays symmetric with `renderRoute()`
  * and avoids a manual `import.meta.env.BASE_URL` read.
@@ -71,8 +71,7 @@ export type NotFoundModuleLoader = () => Promise<{
  * can pass `import * as manifest from 'virtual:mikata-routes'` and
  * skip threading `notFound` / `base` through the options object.
  *
- * The narrower `routes`-array form is still accepted (back-compat) by
- * detecting `Array.isArray(arg)` at the call site.
+ * A bare `RouteDefinition[]` is also accepted in its place.
  */
 export interface RouteManifestModule {
   routes: readonly RouteDefinition[];
@@ -103,25 +102,24 @@ export function resolveManifestArgument(
 
 export interface MountOptions extends Omit<RouterOptions, 'routes' | 'notFound' | 'prepare'> {
   /**
-   * Skip hydration and do a full client render instead. Useful when the
-   * container has no pre-rendered content (e.g. plain SPA dev mode).
-   * Default: auto-detect by looking for a child node in `container`.
+   * Hydrate the container's existing markup (`true`) or do a full
+   * client render (`false`, e.g. plain SPA dev mode). Default: hydrate
+   * when `container` has a child node.
    */
   hydrate?: boolean;
   /**
-   * Wait for a readiness signal before hydrating.
-   * `'css'` is the dev-mode default elsewhere
-   * because Vite serves JS and CSS independently and a measure-on-mount
-   * component (e.g. a sliding indicator) reads pre-CSS layout. Ignored
-   * on plain `render()` mounts (no SSR markup to hydrate).
+   * Wait for a readiness signal before hydrating. Default: none.
+   * `'css'` helps in dev, where Vite can run the JS before stylesheets
+   * load and a component that measures layout on mount (e.g. a sliding
+   * indicator) would read pre-CSS values. Ignored when not hydrating.
    */
   defer?: HydrateDeferStrategy;
   /**
    * 404 component loader from the virtual manifest (i.e.
-   * `import { notFound } from 'virtual:mikata-routes'`). When present,
-   * it's wrapped with `lazy()` and passed to the router so any
-   * unmatched URL renders it instead of a blank page. Pulled
-   * automatically when the first argument is the manifest namespace.
+   * `import { notFound } from 'virtual:mikata-routes'`). Loaded the
+   * first time a URL matches no route, and rendered in place of a blank
+   * page. Taken from the manifest namespace when that is the first
+   * argument.
    */
   notFound?: NotFoundModuleLoader;
 }
@@ -144,10 +142,9 @@ export function mount(
   container: HTMLElement,
   options: MountOptions = {},
 ): MountResult {
-  // Accept either the legacy `routes`-array first argument or the new
-  // manifest-namespace form. In manifest form, `notFound` and `base`
-  // default from the namespace; explicit `options` always wins so a
-  // caller can override either field locally.
+  // `manifest` is either a bare route array or the
+  // `virtual:mikata-routes` namespace. With the namespace, `notFound`
+  // and `base` default from it; explicit `options` win.
   const resolved = resolveManifestArgument(manifest);
   const routes = resolved.routes;
   const manifestNotFound = resolved.notFound;

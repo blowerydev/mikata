@@ -27,6 +27,7 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent, disposeComponent } from './component';
+import { _latestNode } from './replaced-nodes';
 
 /**
  * Options for lazy().
@@ -39,8 +40,7 @@ export interface LazyOptions {
 }
 
 /**
- * The shape of a module that exports a component.
- * Supports both default exports and named exports.
+ * A module that exports a component as its default or a named export.
  */
 type ComponentModule<P extends Record<string, unknown>> = {
   default: (props: P) => Node | null;
@@ -48,12 +48,6 @@ type ComponentModule<P extends Record<string, unknown>> = {
   [key: string]: (props: P) => Node | null;
 };
 
-/**
- * Create a lazy-loaded component wrapper.
- *
- * The loader function should return a dynamic import() that resolves
- * to a module with a default export (the component function).
- */
 /**
  * A lazy component is callable like a normal component, with a
  * `preload()` method bolted on for prefetching. Preloading on hover
@@ -67,6 +61,12 @@ export type LazyComponentFn<P extends Record<string, unknown>> = ((
   preload(): Promise<void>;
 };
 
+/**
+ * Create a lazy-loaded component wrapper.
+ *
+ * The loader function should return a dynamic import() that resolves
+ * to a module with a default export (the component function).
+ */
 export function lazy<P extends Record<string, unknown>>(
   loader: () => Promise<{ default: (props: P) => Node | null }>,
   options?: LazyOptions
@@ -177,6 +177,7 @@ export function lazy<P extends Record<string, unknown>>(
     }
 
     function clear() {
+      if (currentNode) currentNode = _latestNode(currentNode);
       if (currentNode && currentNode.parentNode) {
         disposeComponent(currentNode);
         currentNode.parentNode.removeChild(currentNode);

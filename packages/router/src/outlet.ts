@@ -22,6 +22,7 @@ import {
   inject,
   _createComponent,
   _fragmentRoot,
+  _latestNode,
 } from '@mikata/runtime';
 import type { Router, NormalizedRoute } from './types';
 
@@ -94,9 +95,8 @@ export function routeOutlet(): Node {
   });
 
   /**
-   * Provide both RouterContext and OutletContext into a child scope.
-   * This ensures nested routeOutlet() calls can inject the router
-   * even when the scope chain crosses renderEffect boundaries.
+   * Give the matched route's subtree its outlet depth, so a nested
+   * routeOutlet() renders the next match in the chain.
    */
   function provideChildContexts(nextDepth: number): void {
     provide(RouterContext, routerCtx);
@@ -146,6 +146,7 @@ export function routeOutlet(): Node {
     });
 
     // Swap in DOM
+    currentNode = _latestNode(currentNode);
     if (currentNode.parentNode) {
       currentNode.parentNode.replaceChild(newNode!, currentNode);
     }

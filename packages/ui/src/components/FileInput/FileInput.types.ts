@@ -18,7 +18,7 @@ export interface FileInputProps extends MikataBaseProps {
   value?: File | File[] | null;
   /** Called when file(s) selected */
   onChange?: (files: File | File[] | null) => void;
-  /** Clear button label (null to hide) */
+  /** Show a clear button when a file is selected */
   clearable?: boolean;
   /** Custom value formatter */
   valueComponent?: (files: File | File[]) => Node | string;

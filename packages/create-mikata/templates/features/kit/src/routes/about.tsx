@@ -1,7 +1,7 @@
-import { useLoaderData, type LoadContext } from '@mikata/kit/loader';
+import { useLoaderData } from '@mikata/kit/loader';
 import { useMeta } from '@mikata/kit/head';
 
-export async function load(_ctx: LoadContext) {
+export async function load() {
   return { now: new Date().toISOString() };
 }
 

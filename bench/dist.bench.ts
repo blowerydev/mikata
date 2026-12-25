@@ -1,8 +1,8 @@
 /**
  * Benchmarks against the built package, not the sources the other suites
  * alias to. Build-time transforms (the `__DEV__` rewrite) only show up
- * here: an inlined `process.env` read per dev check once made these paths
- * several times slower in Node without touching a line of source.
+ * here: an inlined `process.env` read per dev check slows these paths in
+ * Node without changing a line of source.
  *
  * Loads `dist/node`, the build Node resolves by default, so run
  * `pnpm build` first.

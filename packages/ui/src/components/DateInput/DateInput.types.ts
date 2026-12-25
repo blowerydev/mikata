@@ -17,7 +17,7 @@ export interface DateInputProps extends MikataBaseProps {
   locale?: string;
   firstDayOfWeek?: number;
   closeOnChange?: boolean;
-  /** Format for the value shown in the input. Defaults to locale short date. */
+  /** Format for the value shown in the input. Defaults to numeric year and day with a short month name. */
   valueFormat?: Intl.DateTimeFormatOptions;
   clearable?: boolean;
   size?: MikataSize;

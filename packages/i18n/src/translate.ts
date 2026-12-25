@@ -22,9 +22,9 @@ export function resolveKey(
 }
 
 /**
- * Replace {{param}} placeholders with values from the params object.
- * Legacy syntax - coexists with ICU `{param}`. Kept exported for callers
- * that want interpolation without ICU parsing.
+ * Replace {{param}} placeholders with values from the params object;
+ * placeholders without a value are left as is. Exported for callers that
+ * want interpolation without ICU parsing.
  */
 export function interpolate(
   template: string,
@@ -36,11 +36,11 @@ export function interpolate(
 }
 
 /**
- * Full formatter - runs legacy `{{param}}` interpolation, then ICU if the
- * result contains any ICU tag (`,plural`/`,select`/`,number`/`,date`/
- * `,time`). A locale is required for ICU; callers can pass a custom
- * `icuFormatter` (e.g. a full-grammar formatter from `@mikata/i18n/icu`)
- * to replace the default subset.
+ * Full formatter - runs `{{param}}` interpolation, then ICU if the result
+ * contains a typed ICU tag (`,plural`/`,select`/`,number`/`,date`/`,time`).
+ * Bare `{param}` is only substituted in messages that have such a tag. Pass
+ * `icuFormatter` (e.g. one built on `intl-messageformat`) to replace the
+ * default subset.
  */
 export function formatMessage(
   template: string,

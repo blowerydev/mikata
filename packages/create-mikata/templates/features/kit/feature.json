@@ -1,6 +1,9 @@
 {
   "deps": {
-    "@mikata/kit": "workspace:^"
+    "@mikata/kit": "workspace:^",
+    "@mikata/router": "workspace:^",
+    "@mikata/server": "workspace:^",
+    "@mikata/store": "workspace:^"
   },
   "scripts": {
     "build": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",

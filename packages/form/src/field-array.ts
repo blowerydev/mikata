@@ -9,8 +9,9 @@ const makeKey = (): string => `fa_${++counter}`;
  * stable key per item so each-iteration in the UI does not rebuild focused
  * inputs when items are inserted, removed, or reordered.
  *
- * Keys are regenerated if the array length changes outside of the handle's
- * mutators (e.g. `form.reset()` or `form.setFieldValue(path, newArr)`).
+ * When the array changes outside the handle's mutators (e.g. `form.reset()`
+ * or `form.setFieldValue(path, newArr)`), keys stay with their index; the key
+ * list is only truncated or padded to the new length.
  */
 export function createFieldArray<T = unknown, Values extends object = object>(
   form: MikataForm<Values>,

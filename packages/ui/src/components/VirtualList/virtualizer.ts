@@ -9,7 +9,7 @@ export interface Virtualizer {
   totalSize: ReadSignal<number>;
   /** Scroll to a specific index. */
   scrollToIndex: (index: number, align?: 'start' | 'center' | 'end') => void;
-  /** Force a re-measure (e.g. after data changes or container resize). */
+  /** Re-read item sizes, viewport and scroll offset. The item count is fixed at creation. */
   measure: () => void;
 }
 

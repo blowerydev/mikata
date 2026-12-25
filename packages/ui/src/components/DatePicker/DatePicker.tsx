@@ -1,4 +1,4 @@
-import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
+import { signal, effect, renderEffect, getCurrentScope, onCleanup, untrack } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { createIcon, ChevronLeft, ChevronRight } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
@@ -381,8 +381,11 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
       effect(() => {
         const l = level();
         viewDate();
-        if (l === 'day') renderDayGrid();
-        else if (l === 'month') renderMonthGrid();
+        if (l === 'day') {
+          renderDayGrid();
+          // The new buttons have no selection state yet.
+          untrack(applyDayState);
+        } else if (l === 'month') renderMonthGrid();
         else renderYearGrid();
       });
 

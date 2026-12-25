@@ -16,7 +16,7 @@ export interface IndicatorProps extends MikataBaseProps {
     | 'bottom-start' | 'bottom-center' | 'bottom-end';
   /** Color palette */
   color?: MikataColor;
-  /** Indicator is visible */
+  /** Hide the indicator; children still render */
   disabled?: boolean;
   /** Animated pulse */
   processing?: boolean;

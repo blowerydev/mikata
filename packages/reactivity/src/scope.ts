@@ -33,7 +33,7 @@ export class Scope {
    */
   label?: string;
   /**
-   * Owned effects and child scopes, in creation order. A child scope that
+   * Owned effects and child scopes, in creation order. A child that
    * disposes on its own leaves a `null` hole (O(1) detach instead of
    * `indexOf` + `splice`); holes are compacted once they dominate.
    */

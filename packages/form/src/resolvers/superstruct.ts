@@ -14,6 +14,11 @@ export interface SuperstructResolverOptions {
   messages?: (failure: SuperstructFailure) => string | Node | null | undefined;
 }
 
+/**
+ * Superstruct resolver. Maps failures to a flat `FormErrors` map keyed by
+ * dotted path, keeping the first failure per path. Validates without
+ * coercion. Return `null` from `messages` to keep Superstruct's message.
+ */
 export function superstructResolver<Values>(
   struct: SuperstructLike,
   options: SuperstructResolverOptions = {}

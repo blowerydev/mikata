@@ -103,8 +103,8 @@ function safeDecode(s: string): string | null {
 
 /**
  * Decode every captured group into `params`, returning `false` if any
- * group has invalid percent-encoding. Bails on the first failure so
- * routes with multiple params aren't half-populated.
+ * group has invalid percent-encoding. On failure `out` may be partly
+ * filled, so callers must discard it.
  */
 export function decodeParams(
   paramNames: readonly string[],

@@ -218,3 +218,23 @@ describe('createI18n - ICU integration', () => {
     );
   });
 });
+
+describe('selectordinal', () => {
+  const message = 'You came {n, selectordinal, =1 {first} one {#st} two {#nd} few {#rd} other {#th}}';
+
+  it('picks the ordinal arm for the locale', () => {
+    const format = (n: number) => formatIcu(message, { n }, 'en');
+    expect([1, 2, 3, 4, 11, 21].map(format)).toEqual([
+      'You came first',
+      'You came 2nd',
+      'You came 3rd',
+      'You came 4th',
+      'You came 11th',
+      'You came 21st',
+    ]);
+  });
+
+  it('is recognised as ICU, so a custom formatter is called for it', () => {
+    expect(looksLikeIcu(message)).toBe(true);
+  });
+});

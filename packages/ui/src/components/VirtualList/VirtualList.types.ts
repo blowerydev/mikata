@@ -3,7 +3,7 @@ import type { MikataBaseProps, ClassNamesInput } from '../../types';
 export type VirtualListParts = 'root' | 'inner' | 'item';
 
 export interface VirtualListProps<T> extends MikataBaseProps {
-  /** Data items to render. */
+  /** Data items to render. Read once at setup; later changes are not picked up. */
   data: T[];
   /** Fixed item size in pixels, or a function (index) => size. */
   itemSize: number | ((index: number) => number);

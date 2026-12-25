@@ -98,9 +98,8 @@ function createProxy<T extends object>(target: T): T {
 
           if (ARRAY_REORDERING_METHODS.has(methodName)) {
             // Conservatively fire every index that existed before or
-            // after the mutation. Subscribers to a specific index that
-            // didn't actually change value still re-run, but their
-            // _sourceVersions snapshot makes the effect a no-op.
+            // after the mutation. Subscribers to an index whose value
+            // didn't change re-run too.
             const max = oldLength > newLength ? oldLength : newLength;
             for (let i = 0; i < max; i++) {
               triggerProperty(target, String(i));
@@ -201,7 +200,7 @@ function createProxy<T extends object>(target: T): T {
  * Usage:
  *   const state = reactive({ count: 0, items: ['a'] });
  *   state.count++;          // triggers effects reading state.count
- *   state.items.push('b');  // triggers effects reading state.items
+ *   state.items.push('b');  // triggers effects reading state.items.length or iterating it
  */
 export function reactive<T extends object>(target: T): T {
   if ((target as any)[REACTIVE_BRAND]) {

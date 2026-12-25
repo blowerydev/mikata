@@ -1,5 +1,5 @@
 /**
- * Re-export from @mikata/reactivity - createSelector is a reactivity primitive,
- * not store-specific. Kept here for backwards-compat with existing imports.
+ * createSelector is a @mikata/reactivity primitive, re-exported so store users
+ * can import it alongside createStore.
  */
 export { createSelector } from '@mikata/reactivity';

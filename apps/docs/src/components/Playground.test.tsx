@@ -11,10 +11,9 @@
  * emits `_template(...)` calls at module load. Under jsdom those
  * capture the jsdom document; `renderToString` can't retroactively swap
  * them for shim nodes, so SSR tests would fail for reasons unrelated to
- * any runtime regression. Hydration-specific coverage for docs pages
- * lives in `packages/server/__tests__/hydrate.test.ts` against raw
- * runtime primitives; this file focuses on the reactive-props
- * interaction that's unique to Playground.
+ * any runtime regression. `Examples.test.tsx` covers hydrating docs
+ * components; this file focuses on the reactive-props interaction
+ * that's unique to Playground.
  */
 
 import { describe, it, expect, vi } from 'vitest';

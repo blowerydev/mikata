@@ -27,7 +27,10 @@ export interface RenderResult {
   /** Get all elements matching a CSS selector */
   getAll: (selector: string) => HTMLElement[];
 
-  /** Find element by text content (partial match) */
+  /**
+   * Find element by text content (partial match). Returns the first match in
+   * document order, often an ancestor; pass `selector` to narrow it.
+   */
   findByText: (text: string, selector?: string) => HTMLElement | null;
 
   /** Find all elements by text content (partial match) */
@@ -41,7 +44,8 @@ export interface RenderResult {
 }
 
 /**
- * Render a component into a detached container for testing.
+ * Render a component into a container appended to `document.body`. Call
+ * `dispose()` to unmount the component and remove the container.
  *
  * Usage:
  *   const { get, text, dispose } = renderComponent(Counter, { initial: 0 });
@@ -173,6 +177,9 @@ export function renderContent(fn: () => Node): RenderResult {
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyEventInit = any;
+
 /**
  * Fire a DOM event on an element.
  *
@@ -181,9 +188,6 @@ export function renderContent(fn: () => Node): RenderResult {
  *   fireEvent.input(input, { target: { value: 'hello' } });
  *   fireEvent(element, 'custom-event', { detail: 42 });
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyEventInit = any;
-
 export function fireEvent(
   element: Element,
   eventName: string,

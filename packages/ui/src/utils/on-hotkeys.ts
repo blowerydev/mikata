@@ -3,10 +3,6 @@ import { useEventListener } from '@mikata/runtime';
 export type HotkeyHandler = (event: KeyboardEvent) => void;
 export type HotkeyMap = Record<string, HotkeyHandler>;
 
-/**
- * Parse `"mod+shift+k"` into the modifier flags + the primary key.
- * `mod` maps to Meta on Mac, Ctrl elsewhere.
- */
 interface ParsedHotkey {
   key: string;
   ctrl: boolean;
@@ -16,6 +12,10 @@ interface ParsedHotkey {
   mod: boolean;
 }
 
+/**
+ * Parse `"mod+shift+k"` into the modifier flags + the primary key.
+ * `mod` maps to Meta on Mac, Ctrl elsewhere.
+ */
 function parseHotkey(combo: string): ParsedHotkey {
   const parts = combo.toLowerCase().split('+').map((p) => p.trim());
   const parsed: ParsedHotkey = {
@@ -65,7 +65,9 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
- * Bind global keyboard shortcuts. Cleaned up on scope disposal.
+ * Bind global keyboard shortcuts. Cleaned up on scope disposal. Ignored while
+ * an input, textarea, select or contenteditable has focus unless
+ * `allowInInputs` is set.
  *
  * Usage:
  *   onHotkeys({

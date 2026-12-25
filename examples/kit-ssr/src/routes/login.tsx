@@ -19,8 +19,7 @@ import { session } from '../session';
 export async function action({ request, cookies }: ActionContext) {
   const form = await request.formData();
   const name = String(form.get('name') ?? '').trim();
-  // expose: a user-facing validation message, kept in production.
-  if (!name) throw Object.assign(new Error('Name is required.'), { expose: true });
+  if (!name) return { error: 'Name is required.' };
   session.commit({ userId: 'demo', name }, cookies);
   return redirect('/');
 }
@@ -44,7 +43,7 @@ export default function Login() {
         <button type="submit">Log in</button>
       </Form>
       {result()?.error ? (
-        <p class="error">Oops: {result()!.error.message}</p>
+        <p class="error">Oops: {result()!.error}</p>
       ) : null}
     </section>
   );

@@ -7,12 +7,24 @@
   width: 100%;
   height: 100%;
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--mkt-color-gray-4) transparent;
 }
 
-[data-mkt-color-scheme="dark"] .mkt-scroll-area__viewport {
-  scrollbar-color: var(--mkt-color-gray-6) transparent;
+/* Setting these in a browser that supports `::-webkit-scrollbar` would turn
+   off the rules below, including the scrollbar size. */
+@supports not selector(::-webkit-scrollbar) {
+  .mkt-scroll-area__viewport {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mkt-color-gray-4) transparent;
+  }
+
+  [data-mkt-color-scheme="dark"] .mkt-scroll-area__viewport {
+    scrollbar-color: var(--mkt-color-gray-6) transparent;
+  }
+
+  .mkt-scroll-area[data-type="hover"]:not(:hover) .mkt-scroll-area__viewport,
+  .mkt-scroll-area[data-type="scroll"]:not([data-scrolling]) .mkt-scroll-area__viewport {
+    scrollbar-color: transparent transparent;
+  }
 }
 
 /* Custom webkit scrollbar */
@@ -48,19 +60,10 @@
   background-clip: padding-box;
 }
 
-/* hover type: hide scrollbar until hover */
-.mkt-scroll-area[data-type="hover"] .mkt-scroll-area__viewport::-webkit-scrollbar-thumb {
+/* Hide the thumb until the area is hovered, or scrolled */
+.mkt-scroll-area[data-type="hover"]:not(:hover) .mkt-scroll-area__viewport::-webkit-scrollbar-thumb,
+.mkt-scroll-area[data-type="scroll"]:not([data-scrolling]) .mkt-scroll-area__viewport::-webkit-scrollbar-thumb {
   background-color: transparent;
-}
-
-.mkt-scroll-area[data-type="hover"]:hover .mkt-scroll-area__viewport::-webkit-scrollbar-thumb {
-  background-color: var(--mkt-color-gray-3);
-  background-clip: padding-box;
-}
-
-[data-mkt-color-scheme="dark"] .mkt-scroll-area[data-type="hover"]:hover .mkt-scroll-area__viewport::-webkit-scrollbar-thumb {
-  background-color: var(--mkt-color-border);
-  background-clip: padding-box;
 }
 
 /* direction */
@@ -70,4 +73,16 @@
 
 .mkt-scroll-area[data-direction="horizontal"] .mkt-scroll-area__viewport {
   overflow-y: hidden;
+}
+
+.mkt-scroll-area[data-type="always"]:not([data-direction="horizontal"]) .mkt-scroll-area__viewport {
+  overflow-y: scroll;
+}
+
+.mkt-scroll-area[data-type="always"]:not([data-direction="vertical"]) .mkt-scroll-area__viewport {
+  overflow-x: scroll;
+}
+
+.mkt-scroll-area[data-offset] .mkt-scroll-area__viewport {
+  scrollbar-gutter: stable;
 }

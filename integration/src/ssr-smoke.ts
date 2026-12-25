@@ -8,9 +8,9 @@
  * environment, without requiring any Vite/Babel wiring.
  */
 
-// Compiled runtime references `__DEV__` — Vite/Vitest define it at build
-// time, but a bare Node process doesn't. Declare it before the first import
-// so `_createComponent` etc. see a valid boolean.
+// Default for code that reads a global `__DEV__` while rendering; built
+// packages have the flag compiled in. Imports are hoisted, so this runs after
+// they are evaluated and can't affect module-level reads.
 (globalThis as { __DEV__?: boolean }).__DEV__ = false;
 
 import { signal } from '@mikata/reactivity';

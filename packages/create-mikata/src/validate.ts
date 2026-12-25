@@ -6,3 +6,5 @@ export function isValidProjectName(name: string): boolean {
 
 export const PROJECT_NAME_HINT =
   'Use lowercase letters, digits, and hyphens (must start with a letter or digit).';
+
+export const DEFAULT_PROJECT_NAME = 'mikata-app';

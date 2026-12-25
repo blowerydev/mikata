@@ -1,7 +1,7 @@
 /**
- * Regression tests for the SSR fixes from the architecture review:
- * wrapper-free ErrorBoundary / Suspense hydration, root-level swaps in
- * renderToString, the reference-counted shim and O(1) sibling lookups.
+ * Regression tests: wrapper-free ErrorBoundary / Suspense hydration,
+ * root-level swaps in renderToString, the reference-counted shim and O(1)
+ * sibling lookups.
  */
 import { describe, it, expect } from 'vitest';
 import { signal, flushSync, getCurrentScope } from '@mikata/reactivity';
@@ -98,7 +98,7 @@ describe('Suspense SSR + hydration', () => {
     const serverP = container.firstChild;
     const dispose = hydrate(build, container);
     try {
-      // Before the fix hydration emptied the container.
+      // Hydration must not empty the container.
       expect(container.innerHTML).toBe('<p class="x">ok</p>');
       expect(container.firstChild).toBe(serverP);
     } finally {

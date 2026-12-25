@@ -51,9 +51,7 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
   let parent: ThemeContextValue | null = null;
   try { parent = inject(ThemeContext); } catch { parent = null; }
 
-  const themeDir = typeof props.theme === 'function' ? undefined : props.theme?.direction;
   const hasExplicitColorScheme = props.colorScheme !== undefined;
-  const hasExplicitDirection = props.direction !== undefined || themeDir !== undefined;
 
   const [colorScheme, setColorScheme] = signal<ColorScheme>(
     props.colorScheme ?? (parent?.colorScheme() ?? 'light'),
@@ -73,11 +71,10 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
     return ((typeof t === 'function' ? t() : t) ?? {}) as MikataTheme;
   });
 
-  const initialDirection: Direction =
-    props.direction ??
-    (typeof props.theme === 'function' ? props.theme().direction : props.theme?.direction) ??
-    (parent?.direction() ?? 'ltr');
-  const [direction, setDirection] = signal<Direction>(initialDirection);
+  const inheritedDirection = computed<Direction>(
+    () => activeTheme().direction ?? parent?.direction() ?? 'ltr',
+  );
+  const [direction, setDirection] = signal<Direction>(props.direction ?? inheritedDirection());
 
   provide(ThemeContext, {
     colorScheme,
@@ -88,12 +85,13 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
     theme: activeTheme,
   });
 
-  // Mirror parent signals when this provider didn't configure them itself.
+  // Follow the parent (and, for direction, the theme) when this provider
+  // didn't configure them itself.
   if (parent && !hasExplicitColorScheme) {
     renderEffect(() => setColorScheme(parent!.colorScheme()));
   }
-  if (parent && !hasExplicitDirection) {
-    renderEffect(() => setDirection(parent!.direction()));
+  if (props.direction === undefined) {
+    renderEffect(() => setDirection(inheritedDirection()));
   }
 
   const initialTheme = typeof props.theme === 'function' ? props.theme() : props.theme;
@@ -134,7 +132,8 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
     // and finds the ThemeContext provided above. The compiler emits
     // children as a getter so this is a one-shot evaluation in the
     // right scope. During hydration the children are already inside the
-    // wrapper — appendChild is a no-op since the parent already matches.
+    // wrapper, so the parentNode check skips the append (re-appending
+    // would move them to the end).
     const children = (props as { children?: Node | Node[] }).children;
     if (children) {
       if (Array.isArray(children)) {

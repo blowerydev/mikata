@@ -11,17 +11,22 @@ import {
 const EFFECT_WRAPPERS = new Set(['effect', 'renderEffect', 'onMount']);
 const SETUP_CALLBACK_WRAPPERS = new Set(['adoptElement']);
 
+/** Returned expressions that may be a teardown: `return cleanup`, `return socket.on(...)`. */
+const CLEANUP_REFERENCES = new Set(['Identifier', 'CallExpression', 'MemberExpression']);
+
 const SUBSCRIPTION_METHODS = new Set(['addEventListener', 'on']);
 const SUBSCRIPTION_FUNCTIONS = new Set(['setInterval', 'setTimeout']);
 
 /**
  * Flags subscriptions (addEventListener, .on(...), setInterval, setTimeout)
- * registered without a matching teardown. Two contexts:
+ * registered without a matching teardown. Three contexts:
  *
  * 1. Inside `effect`/`renderEffect`/`onMount` callbacks — cleanup can be
  *    either a returned function OR an `onCleanup(...)` call.
  * 2. Inside a component setup body (PascalCase function) — returning the
  *    JSX tree is NOT cleanup, so only `onCleanup(...)` counts.
+ * 3. Inside `adoptElement` setup callbacks — as in 2, only `onCleanup(...)`
+ *    counts.
  *
  * Heuristic only: we trust call-site names, don't track variable aliases.
  * False positive path: passing a stored handle out via side effect. In that
@@ -81,7 +86,12 @@ export const requireEffectCleanup: Rule.RuleModule = {
 
         if (n.type === 'ReturnStatement') {
           const ret = n as ReturnStatement;
-          if (ret.argument && isFunctionNode(ret.argument)) hasCleanupReturn = true;
+          if (
+            ret.argument &&
+            (isFunctionNode(ret.argument) || CLEANUP_REFERENCES.has(ret.argument.type))
+          ) {
+            hasCleanupReturn = true;
+          }
         }
 
         forEachChildNode(n, visit);
@@ -95,7 +105,7 @@ export const requireEffectCleanup: Rule.RuleModule = {
       if (!isFunctionNode(node)) return;
       const name = getFunctionName(node);
       if (!isComponentLikeFunction(node, name)) return;
-      // Don't re-flag effect callback bodies that happen to be named PascalCase.
+      // Expression-bodied components are not analyzed.
       if (!node.body || node.body.type !== 'BlockStatement') return;
 
       const { subs, hasOnCleanup } = collectSubs(node.body);
@@ -146,8 +156,8 @@ export const requireEffectCleanup: Rule.RuleModule = {
 
         const fn = callback as unknown as { body: Node };
 
-        // Only analyze block-body functions. An arrow with expression body
-        // has no statements to subscribe from.
+        // Only block bodies are analyzed, so a subscription in an expression
+        // body (`effect(() => el.addEventListener(...))`) is not reported.
         if (!fn.body || fn.body.type !== 'BlockStatement') return;
 
         const { subs, hasCleanupReturn, hasOnCleanup } = collectSubs(fn.body);

@@ -24,6 +24,7 @@ interface LeakFrame {
 /** Stack of currently-running effect invocations being observed. */
 const frameStack: LeakFrame[] = [];
 let patched = false;
+/** Effect nodes already warned about, so a repeatedly firing effect warns once. */
 let reported = new WeakSet<object>();
 
 /**
@@ -35,11 +36,7 @@ let reported = new WeakSet<object>();
  */
 let suppressionDepth = 0;
 
-/**
- * Warnings are deduplicated per effect node so a repeatedly-firing effect
- * only warns once. The node object is used as the weakmap key (passed
- * through `beginLeakFrame`).
- */
+/** Forget which effects have already been warned about. For tests. */
 export function resetLeakReports(): void {
   reported = new WeakSet();
 }

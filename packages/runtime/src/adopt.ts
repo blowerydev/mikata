@@ -3,8 +3,8 @@
  *
  * During `hydrate()` the runtime needs to reuse the DOM nodes the server
  * already produced instead of building fresh ones. The cursor tracks, for
- * each open parent, which child should be claimed by the next
- * `cloneNode` / `createElement` call the compiler emits.
+ * each open parent, which child should be claimed by the next template
+ * `cloneNode` or `adoptElement` call.
  *
  * Shape:
  *   cursorStack = [{ parent, next }, { parent, next }, ...]
@@ -12,7 +12,7 @@
  * `parent` is a DOM node whose children are candidates for adoption;
  * `next` is the next unclaimed child (walked by `nextSibling`, so each
  * step is O(1) — indexing `childNodes` or snapshotting the remaining
- * children made hydrating a long list quadratic). Pushing a parent
+ * children would make hydrating a long list quadratic). Pushing a parent
  * while adopting lets nested components descend into their adopted root
  * without colliding with sibling adoption.
  */
@@ -52,9 +52,8 @@ export function endHydration(): void {
  * tree renders more nodes than the server produced (e.g. dev-only
  * branches, or client-only effects).
  *
- * Skips text nodes whose data is whitespace — the HTML parser emits
- * those around pretty-printed server output but the compiled client
- * tree rarely contains them.
+ * Claims element, text (including whitespace-only) and comment nodes;
+ * other node types are skipped.
  */
 export function adoptNext(): Node | null {
   if (!hydrating || stack.length === 0) return null;

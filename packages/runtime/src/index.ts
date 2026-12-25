@@ -100,6 +100,7 @@ export {
 
 // HMR (Hot Module Replacement)
 export { _registerComponent, _hotReplace } from './hmr';
+export { _latestNode } from './replaced-nodes';
 
 // DevTools
 export { installDevTools } from './devtools';

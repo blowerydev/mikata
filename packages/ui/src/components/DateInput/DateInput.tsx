@@ -49,7 +49,7 @@ export function DateInput(userProps: DateInputProps = {}): HTMLDivElement {
   }
 
   // Allow typing ISO (YYYY-MM-DD) or a locale-parseable value. On blur or
-  // Enter we try to parse; invalid stays as-is and selection is unchanged.
+  // Enter we try to parse; unparseable text reverts to the current value.
   function commitTyped(input: HTMLInputElement) {
     const raw = input.value.trim();
     if (!raw) {

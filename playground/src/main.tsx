@@ -66,7 +66,6 @@ import {
   Breadcrumb,
   NavLink,
   toast,
-  // New components
   Flex,
   SimpleGrid,
   Center,
@@ -477,7 +476,7 @@ function UIComponentsDemo() {
 
 /**
  * Inner content of the UI demo. Runs as a child component so it can
- * inject the ThemeContext provided by ThemeProvider above.
+ * inject the ThemeContext provided by App's ThemeProvider.
  */
 function UIContent() {
   const { t, locale, setLocale } = useI18n();
@@ -902,7 +901,7 @@ function UIContent() {
 }
 
 // ============================================================
-// Demo 8: Extras - new components showcase
+// Demo 8: Extras - further UI components
 // ============================================================
 function ExtrasDemo() {
   // Shares the App-level ThemeProvider - avoid nesting providers so the

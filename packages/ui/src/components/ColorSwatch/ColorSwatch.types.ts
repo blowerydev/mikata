@@ -7,7 +7,7 @@ export interface ColorSwatchProps extends MikataBaseProps {
   size?: number;
   /** Radius - number = pixels, string = CSS token, 'full' = round */
   radius?: number | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full';
-  /** Render with a transparent checker pattern underlay */
+  /** Add a subtle inset outline around the swatch */
   withShadow?: boolean;
   onClick?: (e: MouseEvent) => void;
   children?: Node;

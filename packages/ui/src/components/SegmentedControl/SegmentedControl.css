@@ -77,10 +77,8 @@
   outline-offset: 2px;
 }
 
-/* Sliding indicator. Width = one grid column. Position = active index
-   times one column width via `translateX(N * 100%)` where 100% is the
-   indicator's own width. Both values are pure CSS, derived from the
-   two custom properties the component writes onto the wrapper. */
+/* Sliding indicator, one grid column wide. `translateX` percentages are
+   relative to its own width, so N * 100% moves it N columns. */
 .mkt-segmented-control__indicator {
   position: absolute;
   top: 3px;

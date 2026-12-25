@@ -127,6 +127,10 @@ describe('createSsrMiddleware', () => {
     const mw = createSsrMiddleware(server as any, { projectRoot: root });
 
     await mw(makeReq('/about?x=1'), makeRes(), vi.fn());
+    // A file name in the query doesn't make the page an asset.
+    const next = vi.fn();
+    await mw(makeReq('/about?file=logo.png'), makeRes(), next);
+    expect(next).not.toHaveBeenCalled();
 
     expect(render).toHaveBeenCalledWith(
       expect.objectContaining({ url: '/about?x=1' }),

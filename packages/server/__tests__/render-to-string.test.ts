@@ -55,7 +55,6 @@ describe('renderToString', () => {
       }, () => _template('<span>off</span>').cloneNode(true)));
       return root;
     });
-    // Comment markers survive so hydration can line up.
     expect(html).toContain('<span>on</span>');
     expect(html).not.toContain('<span>off</span>');
   });
@@ -287,13 +286,43 @@ describe('dom-shim install: restores prior globals', () => {
   it('isSSR is only true during the render', async () => {
     const { isSSR } = await import('@mikata/runtime');
     expect(isSSR()).toBe(false);
+    const before = globalThis.document;
     await renderToString(() => {
       expect(isSSR()).toBe(true);
       const shim = installShim();
-      // Second install inside the same render returns the active handle.
-      expect(shim).toBeTruthy();
+      // An install inside a render shares the shim that is already active.
+      expect(shim.document).toBe(document);
+      shim.restore();
       return _template('<div></div>').cloneNode(true);
     });
     expect(isSSR()).toBe(false);
+    expect(globalThis.document).toBe(before);
+  });
+});
+
+describe('createQuery enabled option during SSR', () => {
+  it('does not fetch a disabled query', async () => {
+    const { createQuery } = await import('@mikata/store');
+    const fn = vi.fn(async () => 'data');
+    const { state } = await renderToString(() => {
+      createQuery({ key: () => 'off', fn, enabled: () => false });
+      return document.createElement('p');
+    });
+    expect(fn).not.toHaveBeenCalled();
+    expect(state).toEqual({});
+  });
+
+  it('awaits a query that is enabled by the result of another', async () => {
+    const { createQuery } = await import('@mikata/store');
+    const { state } = await renderToString(() => {
+      const user = createQuery({ key: () => 'user', fn: async () => ({ id: 7 }) });
+      createQuery({
+        key: () => ['posts', user.data()?.id],
+        fn: async ([, id]) => `posts of ${id}`,
+        enabled: () => user.data() !== undefined,
+      });
+      return document.createElement('p');
+    });
+    expect(Object.values(state)).toEqual([{ id: 7 }, 'posts of 7']);
   });
 });

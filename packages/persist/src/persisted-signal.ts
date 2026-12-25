@@ -1,17 +1,3 @@
-/**
- * persistedSignal - a [read, write] tuple whose value is mirrored to a
- * Storage (localStorage/sessionStorage/IndexedDB) and synchronized across
- * tabs via BroadcastChannel.
- *
- * Shape matches `signal()` so consumers can `const [theme, setTheme] = ...`
- * and pass the getter anywhere a ReadSignal is expected.
- *
- * Cross-tab sync uses one BroadcastChannel per storage key, scoped with
- * `mikata:persist:` so it won't collide with user channels. We also listen
- * for the `storage` event as a fallback for browsers / environments where
- * BroadcastChannel is missing.
- */
-
 import {
   signal,
   untrack,
@@ -43,25 +29,25 @@ export interface PersistOptions<T> {
   deserialize?: (raw: string) => T;
   /**
    * Optional schema version. When set, serialized values are wrapped as
-   * `{v,d}`. On read, if the stored version differs, `migrate` is called
-   * with `(oldData, oldVersion)` and the result is rewritten.
+   * `{v,d}`. On read, if the stored version is missing or differs,
+   * `migrate(oldData, oldVersion)` supplies the value; without `migrate`,
+   * `initialValue` is used. Storage keeps the old entry until the next write.
    */
   version?: number;
   migrate?: (oldData: unknown, oldVersion: number | undefined) => T;
 }
 
-export interface PersistedSignal<T> {
-  0: ReadSignal<T>;
-  1: WriteSignal<T>;
-  /** Resolves once the initial value has been loaded (meaningful for async adapters). */
+export type PersistedSignal<T> = [ReadSignal<T>, WriteSignal<T>] & {
+  /**
+   * Resolves once the initial value has been loaded (meaningful for async adapters).
+   * A failed read leaves `initialValue` in place.
+   */
   ready: Promise<void>;
   /** Remove the stored value, reset to `initialValue`, and notify other tabs. */
   clear(): void;
   /** Stop listening for cross-tab updates. */
   dispose(): void;
-  /** Tuple destructuring support. */
-  [Symbol.iterator](): IterableIterator<ReadSignal<T> | WriteSignal<T>>;
-}
+};
 
 const CHANNEL_PREFIX = 'mikata:persist:';
 
@@ -76,6 +62,19 @@ function resolveSync(opt: PersistOptions<unknown>): boolean {
   return opt.storage === undefined || opt.storage === 'local';
 }
 
+/**
+ * Create a [read, write] tuple whose value is mirrored to a Storage
+ * (localStorage/sessionStorage/IndexedDB) and synchronized across tabs via
+ * BroadcastChannel.
+ *
+ * Shape matches `signal()` so consumers can `const [theme, setTheme] = ...`
+ * and pass the getter anywhere a ReadSignal is expected.
+ *
+ * Cross-tab sync uses one BroadcastChannel per storage key, scoped with
+ * `mikata:persist:` so it won't collide with user channels. We also listen
+ * for the `storage` event as a fallback for browsers / environments where
+ * BroadcastChannel is missing.
+ */
 export function persistedSignal<T>(
   key: string,
   initialValue: T,
@@ -108,8 +107,9 @@ export function persistedSignal<T>(
     return migrate ? migrate(parsed, undefined) : initialValue;
   }
 
-  // When receiving cross-tab updates we must not echo them back out, or two
-  // tabs will ping-pong forever. `applyingRemote` gates the write path.
+  // `applyRemote` writes through `setRaw`, so remote values are never stored
+  // or broadcast again. The flag covers `subscribe()` listeners that call the
+  // public setter while one is applied: echoing that would ping-pong tabs.
   let applyingRemote = false;
 
   function applyRemote(value: T): void {
@@ -164,7 +164,7 @@ export function persistedSignal<T>(
       ? (rawOrPromise as Promise<string | null>).then((raw) => {
           if (localWriteGeneration !== initialLoadGeneration) return;
           if (raw !== null) applyRemote(safeDecode(raw));
-        })
+        }, () => { /* best-effort: keep the initial value */ })
       : (() => {
           const raw = rawOrPromise as string | null;
           if (raw !== null) applyRemote(safeDecode(raw));
@@ -184,7 +184,7 @@ export function persistedSignal<T>(
     const writeResult = adapter.setItem(key, encoded);
     if (writeResult && typeof (writeResult as Promise<unknown>).then === 'function') {
       (writeResult as Promise<unknown>).catch(() => {
-        /* adapter already logged; swallow so set stays sync-looking */
+        /* best-effort: a failed write leaves the in-memory value intact */
       });
     }
     channel?.postMessage({ type: 'set', raw: encoded });
@@ -213,17 +213,9 @@ export function persistedSignal<T>(
   // storage listener with it. Module-level signals live for the page.
   getCurrentScope()?.addCleanup(dispose);
 
-  const result = {
-    0: get,
-    1: set,
+  return Object.assign([get, set] as [ReadSignal<T>, WriteSignal<T>], {
     ready,
     clear,
     dispose,
-    *[Symbol.iterator]() {
-      yield get;
-      yield set;
-    },
-  } as PersistedSignal<T>;
-
-  return result;
+  });
 }

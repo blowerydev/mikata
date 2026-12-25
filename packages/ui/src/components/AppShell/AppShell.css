@@ -67,3 +67,8 @@
   min-height: calc(100vh - var(--_shell-header) - var(--_shell-footer));
   box-sizing: border-box;
 }
+
+/* Collapsed with `collapseRemoves: false`: hidden, but its space is kept */
+.mkt-app-shell > [data-collapsed] {
+  visibility: hidden;
+}

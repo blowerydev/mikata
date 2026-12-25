@@ -21,12 +21,8 @@ export function Tree(userProps: TreeProps): HTMLElement {
     });
     root.setAttribute('role', 'tree');
 
-    // Tree structure is recursive; rather than a cursor-scoped rebuild
-    // we keep the imperative build below (unchanged from the pre-
-    // adoptElement version) and only engage when the root is empty.
-    // On hydration we walk the adopted tree and re-wire the click /
-    // keydown handlers by finding `.mkt-tree__node-label` elements and
-    // correlating them with the data by index in pre-order traversal.
+    // Build the tree only when the root is empty; on hydration, attach
+    // handlers to the server-rendered nodes instead.
     if (!root.firstChild) {
       data.forEach((n) => root.appendChild(renderNode(n, 0)));
     } else {

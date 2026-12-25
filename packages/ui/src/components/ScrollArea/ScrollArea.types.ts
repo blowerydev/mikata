@@ -3,9 +3,13 @@ import type { MikataBaseProps, ClassNamesInput } from '../../types';
 export type ScrollAreaParts = 'root' | 'viewport' | 'scrollbar' | 'thumb';
 
 export interface ScrollAreaProps extends MikataBaseProps {
-  /** Scrollbar type (always visible, on scroll, on hover) */
+  /**
+   * When the scrollbar shows: `'hover'` (default) while the area is hovered,
+   * `'scroll'` while it scrolls, `'auto'` when the content overflows, `'always'`
+   * even when it doesn't.
+   */
   type?: 'always' | 'auto' | 'hover' | 'scroll';
-  /** Scrollbar offset in pixels */
+  /** Scrollbar thickness in pixels (default 10). Firefox always uses a thin scrollbar. */
   scrollbarSize?: number;
   /** Which direction to scroll */
   direction?: 'vertical' | 'horizontal' | 'both';
@@ -13,7 +17,7 @@ export interface ScrollAreaProps extends MikataBaseProps {
   height?: string | number;
   /** Width of the viewport */
   width?: string | number;
-  /** Offset to scrollbars (px) */
+  /** Keep space for the scrollbar, so the content doesn't move when one appears */
   offsetScrollbars?: boolean;
   classNames?: ClassNamesInput<ScrollAreaParts>;
   children: Node | Node[];

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { signal } from '../src/signal';
 import { effect } from '../src/effect';
+import { flushSync } from '../src/scheduler';
 import { createScope, onCleanup } from '../src/scope';
 import { resetLeakReports, suppressLeakTracking } from '../src/leak-detector';
 
@@ -86,13 +87,11 @@ describe('leak-detector', () => {
       });
     });
 
-    setCount(1);
-    setCount(2);
-    setCount(3);
+    for (const n of [1, 2, 3]) {
+      setCount(n);
+      flushSync();
+    }
 
-    // Flush to ensure the effect actually re-ran.
-    // (setCount via microtask or sync depending on scheduler; we only care
-    //  that the warning didn't spam.)
     const warnings = warnSpy.mock.calls.filter((c) =>
       String(c[0]).includes('Possible subscription leak'),
     );

@@ -11,8 +11,8 @@ interface BasePickerInputProps extends MikataBaseProps {
   disabled?: boolean;
   minDate?: Date;
   maxDate?: Date;
-  excludeDate?: (d: Date) => boolean;
   locale?: string;
+  /** Close the dropdown after a selection (default true). Multiple and range modes stay open. */
   closeOnChange?: boolean;
   valueFormat?: Intl.DateTimeFormatOptions;
   clearable?: boolean;
@@ -26,6 +26,7 @@ export interface DatePickerInputProps extends BasePickerInputProps {
   value?: Date | Date[] | [Date | null, Date | null] | null;
   defaultValue?: Date | Date[] | [Date | null, Date | null] | null;
   firstDayOfWeek?: number;
+  excludeDate?: (d: Date) => boolean;
   onChange?: (value: Date | Date[] | [Date | null, Date | null] | null) => void;
 }
 

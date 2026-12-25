@@ -2,10 +2,9 @@
 // import { signal, render, createStore, show } from 'mikata';
 //
 // Rule: every public export of the sub-packages below is re-exported here,
-// except the categories listed in `__tests__/exports.test.ts` (SSR and
-// hydration plumbing, devtools introspection, testing helpers, low-level
-// message formatting, built-in icon nodes). That test fails when a sub-package gains a value
-// export that is neither re-exported nor deliberately excluded.
+// except those excluded in `__tests__/exports.test.ts`. That test fails when
+// a sub-package gains a value export that is neither; type exports have to be
+// kept in step by hand.
 
 // Reactivity
 export {
@@ -43,8 +42,8 @@ export type {
 export {
   render,
   hydrate,
-  // Compiler helpers - kept for existing imports; compiled output
-  // imports them from @mikata/runtime directly.
+  // Compiler helpers. Compiled output imports these from @mikata/runtime
+  // directly.
   _createElement,
   _setProp,
   _insert,

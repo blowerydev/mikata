@@ -12,17 +12,9 @@ function normalizeItem(item: string | SegmentedControlItem): SegmentedControlIte
 }
 
 /**
- * SegmentedControl uses a CSS-grid wrapper with `repeat(N, 1fr)` columns
- * so every label gets the same width by default. The sliding indicator
- * is an absolutely-positioned element whose width and X-translate come
- * from two custom properties on the wrapper:
- *   --mkt-sc-count = total columns (immutable per render)
- *   --mkt-sc-index = active column index (updates on change)
- *
- * No JS measurement, no rAF, no ResizeObserver. This avoids the
- * dev-mode race where the JS bundle outran the linked stylesheet and
- * the imperative `offsetLeft` read against an unstyled wrapper, leaving
- * the pill at width:0 or off-screen until first user click.
+ * Equal-width options with a sliding indicator. The indicator is placed in
+ * CSS from `--mkt-sc-count` and `--mkt-sc-index`; nothing is measured in JS,
+ * so its position does not depend on when the stylesheet loads.
  */
 export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement {
   const props = useProps<SegmentedControlProps>('SegmentedControl', userProps);
@@ -56,7 +48,7 @@ export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement 
     });
 
     // Column count is structural - set once and forget. The active
-    // index is updated by `commitActive` whenever a change occurs.
+    // index is updated by `syncActive` whenever a change occurs.
     root.style.setProperty('--mkt-sc-count', String(items.length));
     root.style.setProperty('--mkt-sc-index', String(activeIndex()));
 
@@ -96,13 +88,9 @@ export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement 
       syncActive();
     });
 
-    // Hydration path: SSR already emitted radio + label pairs. Pair
-    // them positionally - the server-side `uniqueId` counter persists
-    // across requests / routes (a single Node process renders many
-    // pages back-to-back) while the client always starts at zero, so
-    // SSR ids like `segmented-3-0` don't line up with what a fresh
-    // client computes. Querying by class and pairing positionally
-    // sidesteps the id mismatch entirely.
+    // Hydration path: pair the SSR'd radios and labels by position, not
+    // id. The server's `uniqueId` counter persists across requests while
+    // the client's starts at zero, so the ids don't match.
     const existing = root.querySelectorAll<HTMLLabelElement>('.mkt-segmented-control__label');
     if (existing.length === items.length) {
       const existingInputs = root.querySelectorAll<HTMLInputElement>('.mkt-segmented-control__input');

@@ -3,8 +3,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { flushSync } from '@mikata/reactivity';
+import { createScope, flushSync } from '@mikata/reactivity';
 import { createRouter } from '../src/router';
+import { provideRouter } from '../src/outlet';
+import { useMatch } from '../src/hooks';
+import { createTestRouter } from '../src/testing';
 import { searchParam } from '../src/search-params';
 import type { Router, MatchedRoute } from '../src/types';
 
@@ -94,8 +97,6 @@ describe('createRouter()', () => {
     expect(router.isNavigating()).toBe(false);
 
     const promise = router.navigate('/about');
-    // isNavigating should be true during the navigation
-    // (in this case with no guards it may be very fast)
     await promise;
     expect(router.isNavigating()).toBe(false);
   });
@@ -336,5 +337,32 @@ describe('browser history base', () => {
       history.dispose();
       window.history.replaceState(null, '', original);
     }
+  });
+});
+
+describe('useMatch', () => {
+  function matches(pattern: string, url: string): boolean {
+    const router = createTestRouter([{ path: '/', component: () => document.createElement('p') }], url);
+    let result!: boolean;
+    const root = createScope(() => {
+      provideRouter(router);
+      result = useMatch(pattern)();
+    });
+    root.dispose();
+    return result;
+  }
+
+  it('matches whole leading segments', () => {
+    expect(matches('/users', '/users')).toBe(true);
+    expect(matches('/users', '/users/1')).toBe(true);
+    expect(matches('/users', '/usersx')).toBe(false);
+    expect(matches('/', '/users')).toBe(false);
+  });
+
+  it('matches :param and wildcard segments', () => {
+    expect(matches('/users/:id', '/users/42')).toBe(true);
+    expect(matches('/users/:id/posts', '/users/42/posts/1')).toBe(true);
+    expect(matches('/users/:id', '/users')).toBe(false);
+    expect(matches('/files/*', '/files/a/b')).toBe(true);
   });
 });

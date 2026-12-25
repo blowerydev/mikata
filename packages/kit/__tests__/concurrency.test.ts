@@ -1,6 +1,6 @@
 /**
- * renderRoute no longer holds a process-wide lock across actions and
- * loaders: two requests' loaders must be able to run at the same time.
+ * renderRoute must let the loaders of overlapping requests run at the
+ * same time.
  */
 import { describe, it, expect } from 'vitest';
 import { _template, _insert } from '@mikata/runtime';
@@ -50,7 +50,7 @@ describe('renderRoute concurrency', () => {
     const slow = renderRoute(routes, { url: '/slow' });
     await slowStarted.promise;
 
-    // Before the fix this awaited the slow request's lock and timed out.
+    // A process-wide lock would make this wait for the slow request.
     const fast = await Promise.race([
       renderRoute(routes, { url: '/fast' }),
       new Promise<null>((r) => setTimeout(() => r(null), 1000)),

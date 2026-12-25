@@ -16,23 +16,16 @@ export function clampFloatingElement(
 
   const padding = options.padding ?? 8;
   let frame = 0;
+  let shiftX = 0;
+  let shiftY = 0;
 
   const update = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       const rect = element.getBoundingClientRect();
-      let shiftX = 0;
-      let shiftY = 0;
-
-      if (rect.left < padding) shiftX = padding - rect.left;
-      else if (rect.right > window.innerWidth - padding) {
-        shiftX = window.innerWidth - padding - rect.right;
-      }
-
-      if (rect.top < padding) shiftY = padding - rect.top;
-      else if (rect.bottom > window.innerHeight - padding) {
-        shiftY = window.innerHeight - padding - rect.bottom;
-      }
+      // The rect includes the shift from the last measurement.
+      shiftX = shiftInto(rect.left - shiftX, rect.right - shiftX, window.innerWidth, padding);
+      shiftY = shiftInto(rect.top - shiftY, rect.bottom - shiftY, window.innerHeight, padding);
 
       element.style.setProperty('--mkt-floating-shift-x', `${shiftX}px`);
       element.style.setProperty('--mkt-floating-shift-y', `${shiftY}px`);
@@ -50,4 +43,10 @@ export function clampFloatingElement(
     element.style.removeProperty('--mkt-floating-shift-x');
     element.style.removeProperty('--mkt-floating-shift-y');
   };
+}
+
+function shiftInto(start: number, end: number, size: number, padding: number): number {
+  if (start < padding) return padding - start;
+  if (end > size - padding) return size - padding - end;
+  return 0;
 }

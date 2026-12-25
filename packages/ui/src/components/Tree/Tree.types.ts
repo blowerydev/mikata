@@ -12,9 +12,9 @@ export interface TreeProps extends MikataBaseProps {
   data: TreeNode[];
   /** Initially expanded node values */
   defaultExpanded?: string[];
-  /** Fire when a leaf is clicked */
+  /** Called when any node is clicked or activated with Enter/Space; parent nodes also toggle */
   onSelect?: (value: string, node: TreeNode) => void;
-  /** Currently selected node value (highlighted) */
+  /** Selected node value (highlighted). Applied at initial render; later changes are not tracked. */
   selected?: string;
   classNames?: ClassNamesInput<TreeParts>;
 }

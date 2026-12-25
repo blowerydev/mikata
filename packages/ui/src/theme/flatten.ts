@@ -42,9 +42,6 @@ function clampShade(n: number): number {
  * Produce a flat { token-name: css-value } record for the given structured
  * theme + color scheme. The record is what ThemeProvider writes to the wrapper
  * element's `style.setProperty('--mkt-{key}', value)` calls.
- *
- * Back-compat: if called with a flat-shaped Record<string,string> disguised as
- * a theme, passes the extra keys through via `other`.
  */
 export function flattenTheme(theme: MikataTheme, scheme: 'light' | 'dark'): Record<string, string> {
   const out: Record<string, string> = {};

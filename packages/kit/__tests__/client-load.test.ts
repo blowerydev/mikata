@@ -13,9 +13,8 @@ function resetGlobal(data: Record<string, unknown> | undefined) {
   }
 }
 
-// Poll a predicate — the client's loader effect defers via
-// queueMicrotask, and loaders themselves are async, so we yield a few
-// ticks before reading.
+// Poll a predicate — lazy modules and loaders resolve asynchronously, so
+// we yield a few ticks before reading.
 async function waitUntil(predicate: () => boolean, maxMs = 500): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
@@ -56,10 +55,8 @@ describe('client-side load() re-runs', () => {
     const { router, dispose } = mount(routes, container, { history: 'memory' });
     await router.navigate('/users/1');
     await waitUntil(() => container.textContent?.includes('1') ?? false);
-    // Seeded data was `{id:'1'}` and the URL matches — the loader
-    // still re-runs for the first match (there's no server-provided
-    // keying to tell us it's already fresh), but the result should be
-    // the same `'1'`.
+    // Embedded data is only reused for the initial URL ('/' here). This is
+    // a later navigation, so the loader runs and returns the same '1'.
     expect(container.textContent).toContain('1');
 
     calls.length = 0;
@@ -111,8 +108,8 @@ describe('client-side load() re-runs', () => {
     await waitUntil(() => container.textContent?.includes('2') ?? false);
     expect(container.textContent).toContain('2');
 
-    // Now resolve the stale /1. Its generation is behind /2's, so the
-    // store must ignore it and the DOM must still show '2'.
+    // Now resolve the stale /1. Its navigation was aborted, so the store
+    // must ignore it and the DOM must still show '2'.
     gate['1']({ id: '1' });
     await new Promise((r) => setTimeout(r, 20));
     expect(container.textContent).toContain('2');

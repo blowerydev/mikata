@@ -7,18 +7,8 @@ import { assignRef } from '../../utils/merge-refs';
 import type { ButtonProps } from './Button.types';
 import './Button.css';
 
-// Pilot component for the lazy-props + hydration-aware pattern:
-//   - Never destructure `props`; every read goes through `props.foo` so
-//     getters (JSX compilation, i18n, signal-backed values) stay live.
-//   - Resolve props with `useProps` — it preserves getter descriptors.
-//   - DOM writes that mirror a prop wrap in `renderEffect` so they re-run
-//     when the prop's underlying signal changes.
-//   - `adoptElement` pulls the server-rendered element out of the
-//     adoption cursor during hydration and creates fresh otherwise.
-//     Its `setup` callback scopes the cursor into the new element so
-//     nested `adoptElement` calls adopt children from the right subtree
-//     and auto-attach. No `appendChild` calls are needed - the helper
-//     handles attachment for both paths.
+// Read every prop through `props.foo`, never by destructuring, so
+// getter-backed values (JSX compilation, i18n, signals) stay reactive.
 export function Button(userProps: ButtonProps = {}): HTMLButtonElement {
   const props = useProps<ButtonProps>('Button', userProps);
 

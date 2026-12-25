@@ -25,7 +25,7 @@ interface QueryEntry {
 
 interface Registry {
   entries: Map<string, QueryEntry>;
-  /** Queries spawned during the most recent collectAll wave. */
+  /** Registered queries that collectAll has not started fetching yet. */
   pending: Set<QueryEntry>;
 }
 
@@ -40,8 +40,10 @@ export function endCollect(): void {
 }
 
 /**
- * Register a query with the current SSR registry, if any. Returns the
- * hydration-key that was used so the server can map back to payload entries.
+ * Register a query with the current SSR registry. Returns its serialised
+ * key, or null when no collection is active. If the key is already
+ * registered, `follow` receives the first registrant's result and `refetch`
+ * is not called.
  *
  * `serialiseKey` is the reactive key passed to `createQuery({ key })` — the
  * registry stringifies it deterministically so two queries with the same
@@ -116,8 +118,9 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
 
 /**
  * Deterministic JSON stringify: sorts object keys so `{a:1,b:2}` and
- * `{b:2,a:1}` serialise identically. Handles primitives, arrays, plain
- * objects; falls back to `String(x)` for anything exotic.
+ * `{b:2,a:1}` serialise identically. Maps and Sets serialise by their contents,
+ * whatever the insertion order, and objects with a `toJSON` method (such as
+ * Date) by its result.
  */
 export function stableStringify(value: unknown): string {
   return JSON.stringify(canonicalise(value));
@@ -126,12 +129,28 @@ export function stableStringify(value: unknown): string {
 function canonicalise(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map(canonicalise);
+  if (typeof (value as { toJSON?: unknown }).toJSON === 'function') {
+    return canonicalise((value as { toJSON(): unknown }).toJSON());
+  }
+  if (value instanceof Map) return { $map: sortByJson([...value]) };
+  if (value instanceof Set) return { $set: sortByJson([...value]) };
   const out: Record<string, unknown> = {};
   const keys = Object.keys(value as object).sort();
   for (const k of keys) {
     out[k] = canonicalise((value as Record<string, unknown>)[k]);
   }
   return out;
+}
+
+/** Canonicalise the items of an unordered collection and put them in a fixed order. */
+function sortByJson(items: unknown[]): unknown[] {
+  return items
+    .map((item) => {
+      const canonical = canonicalise(item);
+      return { canonical, json: JSON.stringify(canonical) ?? '' };
+    })
+    .sort((a, b) => (a.json < b.json ? -1 : a.json > b.json ? 1 : 0))
+    .map((item) => item.canonical);
 }
 
 // ---------------------------------------------------------------------------

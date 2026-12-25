@@ -11,7 +11,8 @@ const sourceAliases = readdirSync(packagesDir)
   .filter((name) => existsSync(resolve(packagesDir, name, 'src/index.ts')))
   .flatMap((name) => [
     {
-      // Subpath exports (`@mikata/kit/server`) map to `src/<subpath>.ts`.
+      // Single-segment subpath exports (`@mikata/kit/server`) map to
+      // `src/<subpath>.ts`; deeper ones resolve to `dist/`.
       find: new RegExp(`^@mikata/${name}/([a-z-]+)$`),
       replacement: resolve(packagesDir, name, 'src/$1.ts'),
     },

@@ -145,9 +145,14 @@ export interface QueryOptions<T, K = unknown> {
 }
 
 export interface QueryResult<T> {
+  /**
+   * Latest data. After a key change this is still the previous key's data
+   * until the new data arrives; check `isFetching` to tell.
+   */
   data: ReadSignal<T | undefined>;
   error: ReadSignal<Error | null>;
   status: ReadSignal<'idle' | 'loading' | 'error' | 'success'>;
+  /** Fetching with no data to show yet. */
   isLoading: ReadSignal<boolean>;
   isError: ReadSignal<boolean>;
   isSuccess: ReadSignal<boolean>;
@@ -280,19 +285,19 @@ export function createQuery<T, K = unknown>(
   }
   // A second query with the same key doesn't fetch on the server; it
   // follows the first one's result so both render the same data.
-  const ssrKey = registerSSRQuery(
-    untrack(options.key),
-    () => execute(untrack(options.key)),
-    (result) => {
+  function collectOnServer(key: K): boolean {
+    const registered = registerSSRQuery(key, () => execute(key), (result) => {
       if (result === undefined) return;
       setData(() => result as T);
       setError(null);
       setStatus('success');
-    },
-  );
-  if (ssrKey !== null) {
+    }) !== null;
+    if (registered) collectingOnServer = true;
+    return registered;
+  }
+  const isEnabled = () => options.enabled?.() ?? true;
+  if (untrack(isEnabled) && collectOnServer(untrack(options.key))) {
     skipInitialFetch = true;
-    collectingOnServer = true;
   }
 
   // Watch the key reactively - re-fetch when key changes. `execute()` reads
@@ -305,12 +310,14 @@ export function createQuery<T, K = unknown>(
   // "use this data, don't re-fetch on mount". A later key change still
   // triggers execute() normally.
   effect(() => {
-    const enabled = options.enabled?.() ?? true;
-    if (!enabled) return;
+    if (!isEnabled()) return;
 
     const key = options.key();
     if (skipInitialFetch) {
       skipInitialFetch = false;
+    } else if (untrack(() => collectOnServer(key))) {
+      // Enabled, or given a new key, by another query's result during SSR:
+      // the renderer awaits it in its next wave.
     } else {
       const id = staleTime > 0 ? stableStringify(key) : undefined;
       const cached = id !== undefined ? fresh.get(id) : undefined;

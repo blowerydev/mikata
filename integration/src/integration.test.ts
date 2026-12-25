@@ -117,7 +117,7 @@ beforeEach(() => {
 });
 
 // ============================================================
-// 1. SIGNALS
+// SIGNALS
 // ============================================================
 describe('Signals - primitive reactive values', () => {
   it('basic read/write cycle', () => {
@@ -156,7 +156,7 @@ describe('Signals - primitive reactive values', () => {
 });
 
 // ============================================================
-// 2. COMPUTED
+// COMPUTED
 // ============================================================
 describe('Computed - derived reactive values', () => {
   it('derives from signals', () => {
@@ -209,7 +209,7 @@ describe('Computed - derived reactive values', () => {
 });
 
 // ============================================================
-// 3. REACTIVE PROXIES
+// REACTIVE PROXIES
 // ============================================================
 describe('Reactive - proxy-based object tracking', () => {
   it('tracks deeply nested mutations', () => {
@@ -280,7 +280,7 @@ describe('Reactive - proxy-based object tracking', () => {
 });
 
 // ============================================================
-// 4. EFFECTS
+// EFFECTS
 // ============================================================
 describe('Effects - side effects and lifecycle', () => {
   it('cleanup runs before re-execution and on dispose', () => {
@@ -397,7 +397,7 @@ describe('Effects - side effects and lifecycle', () => {
 });
 
 // ============================================================
-// 5. SCOPES
+// SCOPES
 // ============================================================
 describe('Scopes - automatic cleanup', () => {
   it('disposes all children when scope is disposed', () => {
@@ -427,7 +427,7 @@ describe('Scopes - automatic cleanup', () => {
 });
 
 // ============================================================
-// 6. DOM RENDERING
+// DOM RENDERING
 // ============================================================
 describe('DOM rendering - createElement, props, insert', () => {
   it('creates elements and sets properties', () => {
@@ -467,7 +467,7 @@ describe('DOM rendering - createElement, props, insert', () => {
 });
 
 // ============================================================
-// 7. COMPONENTS
+// COMPONENTS
 // ============================================================
 describe('Components - setup functions with props', () => {
   it('creates a component with reactive props', () => {
@@ -526,7 +526,7 @@ describe('Components - setup functions with props', () => {
 });
 
 // ============================================================
-// 8. CONTROL FLOW
+// CONTROL FLOW
 // ============================================================
 describe('Control flow - show, each, switchMatch', () => {
   it('show() toggles between branches', () => {
@@ -615,7 +615,7 @@ describe('Control flow - show, each, switchMatch', () => {
 });
 
 // ============================================================
-// 9. CONTEXT
+// CONTEXT
 // ============================================================
 describe('Context - provide/inject through component tree', () => {
   it('provides and injects values across components', () => {
@@ -672,7 +672,7 @@ describe('Context - provide/inject through component tree', () => {
 });
 
 // ============================================================
-// 10. RENDER / MOUNT
+// RENDER / MOUNT
 // ============================================================
 describe('Render - mounting and unmounting', () => {
   it('mounts and disposes correctly', () => {
@@ -709,7 +709,7 @@ describe('Render - mounting and unmounting', () => {
 });
 
 // ============================================================
-// 11. STORE
+// STORE
 // ============================================================
 describe('Store - managed reactive state', () => {
   it('creates and updates a store', () => {
@@ -760,7 +760,7 @@ describe('Store - managed reactive state', () => {
 });
 
 // ============================================================
-// 12. QUERY - Async data fetching with mock API
+// QUERY - Async data fetching with mock API
 // ============================================================
 describe('Query - async data fetching with simulated AJAX', () => {
   it('fetches a list of users', async () => {
@@ -870,7 +870,7 @@ describe('Query - async data fetching with simulated AJAX', () => {
 });
 
 // ============================================================
-// 13. MUTATION - Async data modification
+// MUTATION - Async data modification
 // ============================================================
 describe('Mutation - async data modification with simulated AJAX', () => {
   it('creates a new user', async () => {
@@ -959,7 +959,7 @@ describe('Mutation - async data modification with simulated AJAX', () => {
 });
 
 // ============================================================
-// 14. FULL APP SIMULATION
+// FULL APP SIMULATION
 // ============================================================
 describe('Full app simulation - all features together', () => {
   it('builds a user management dashboard', async () => {
@@ -1610,18 +1610,14 @@ describe('Dev-mode warnings', () => {
   });
 
   it('scheduler circular detection guard exists', () => {
-    // The scheduler has a 1000-iteration guard that throws
-    // "Circular reactive dependency detected" and a dev-mode
-    // warning at 100 iterations. These fire inside microtasks
-    // and are difficult to test synchronously, but the mechanism
-    // is verified by code review. This test just verifies flushSync
-    // is available for explicit flushing.
+    // Only checks that `flushSync` is available; it does not trigger the
+    // scheduler's circular-dependency guard.
     expect(typeof flushSync).toBe('function');
   });
 });
 
 // ============================================================
-// 16. LAZY COMPONENTS
+// LAZY COMPONENTS
 // ============================================================
 describe('Lazy components - code-split via dynamic import', () => {
   it('loads and renders a component from a dynamic import', async () => {
@@ -1845,7 +1841,7 @@ describe('Lazy components - code-split via dynamic import', () => {
 });
 
 // ============================================================================
-// 12. Transitions / Animations
+// Transitions / Animations
 // ============================================================================
 
 describe('12. Transitions / Animations', () => {
@@ -2082,7 +2078,7 @@ describe('12. Transitions / Animations', () => {
 });
 
 // ============================================================================
-// 13. Router
+// Router
 // ============================================================================
 
 describe('13. Router', () => {
@@ -2292,7 +2288,7 @@ describe('13. Router', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════
-// 14. i18n
+// i18n
 // ════════════════════════════════════════════════════════════════════
 
 describe('14. i18n', () => {
@@ -2460,7 +2456,7 @@ describe('14. i18n', () => {
 });
 
 // ============================================================
-// 15. UI COMPONENT LIBRARY
+// UI COMPONENT LIBRARY
 // ============================================================
 describe('15. UI Components', () => {
   let container: HTMLElement;

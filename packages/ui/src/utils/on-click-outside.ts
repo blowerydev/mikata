@@ -2,7 +2,7 @@ import { getCurrentScope, onCleanup } from '@mikata/reactivity';
 import type { Ref } from '@mikata/runtime';
 
 /**
- * Call `handler` when a click occurs outside the referenced element.
+ * Call `handler` on `mousedown` outside the referenced element.
  * Automatically cleaned up when the scope disposes.
  */
 export function onClickOutside(

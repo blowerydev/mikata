@@ -5,6 +5,7 @@
 
 import { renderEffect, suppressLeakTracking } from '@mikata/reactivity';
 import { isHydrating, adoptNext, peekNext, pushFrame, popFrame } from './adopt';
+import { _latestNode } from './replaced-nodes';
 
 // Matches `<script`, `javascript:`, or inline `onXxx=` handlers - the three
 // common XSS shapes people paste into innerHTML without thinking.
@@ -28,11 +29,12 @@ function resolveClass(value: unknown): string {
   return value ? String(value) : '';
 }
 
+/** CSS properties set by each element's last style object, so dropped ones can be removed. */
+const STYLE_OBJECT_KEYS = new WeakMap<HTMLElement, Set<string>>();
+
 /**
  * Apply a style object to an element, converting camelCase to kebab-case.
  */
-const STYLE_OBJECT_KEYS = new WeakMap<HTMLElement, Set<string>>();
-
 function applyStyleObject(el: HTMLElement, styles: Record<string, unknown>): void {
   const nextKeys = new Set<string>();
   const previousKeys = STYLE_OBJECT_KEYS.get(el);
@@ -54,7 +56,6 @@ function applyStyleObject(el: HTMLElement, styles: Record<string, unknown>): voi
     if (val == null || val === false) {
       el.style.removeProperty(cssProp);
     } else {
-      // camelCase → kebab-case for setProperty
       el.style.setProperty(cssProp, String(val));
     }
   }
@@ -74,13 +75,9 @@ export function _createElement(tag: string): HTMLElement {
  * assemble their DOM with `document.createElement` + `appendChild`
  * instead of JSX.
  *
- * Without this, imperative components bypass the adoption cursor: the
- * server renders a `<button>` with children, but on hydration the
- * component calls `document.createElement('button')` to get a *fresh*
- * element, attaches all its reactive effects to that orphan, and leaves
- * the server's button in the DOM with no handlers wired. ThemeProvider,
- * all of @mikata/ui, and anything else using the imperative pattern has
- * this shape.
+ * A plain `document.createElement` bypasses the adoption cursor: on
+ * hydration the component would wire its effects to a fresh orphan and
+ * leave the server's element in the DOM with no handlers.
  *
  * Usage:
  *   return adoptElement('button', (el) => {
@@ -98,16 +95,10 @@ export function _createElement(tag: string): HTMLElement {
  * there). This matches how JSX compilation handles parent/child wiring
  * — the user never writes `appendChild` manually.
  *
- * Tag mismatches at hydration time throw in dev with a diagnostic that
- * names the expected tag, the node actually at the cursor, and the most
- * common root cause (a component factory invoked outside a JSX slot,
- * which silently consumes the wrong SSR node and desyncs every later
- * adopt). In production the mismatch falls through to a fresh element
- * so a single drifted node doesn't take the whole page down; the
- * orphaned SSR node is left in place but unreferenced. Cursor
- * exhaustion (no node at all) still falls through silently in both
- * modes — that's the legitimate "client rendered more than server"
- * path.
+ * A tag mismatch during hydration throws in dev. In production it falls
+ * back to a fresh element, so one drifted node doesn't take the whole
+ * page down. Running out of server nodes creates a fresh element in both
+ * modes: the client may legitimately render more than the server did.
  */
 export function adoptElement<T extends HTMLElement = HTMLElement>(
   tag: string,
@@ -142,10 +133,9 @@ export function adoptElement<T extends HTMLElement = HTMLElement>(
     el = document.createElement(tag) as unknown as T;
   }
 
-  // Auto-attach to an enclosing `adoptElement` setup's element. On the
-  // hydrate path the node is almost always already attached (we adopted
-  // it from its parent's children) so `appendChild` is a no-op; we guard
-  // it anyway in case the adopted node drifted out of the expected spot.
+  // Auto-attach to an enclosing `adoptElement` setup's element. Adopted
+  // nodes are normally already in place, and appendChild would move them
+  // to the end, so only attach when the parent differs.
   const parent = currentSetupParent();
   if (parent && el.parentNode !== parent) {
     parent.appendChild(el);
@@ -267,7 +257,7 @@ export function _insert(
     // content) and use it from the second run onward.
     let effectiveMarker = marker;
     // When the accessor produces multiple nodes at a mid-tree slot (a
-    // slot with static siblings after it), we wrap them in a synthetic
+    // slot that has sibling nodes), we wrap them in a synthetic
     // `<mkt-slot>` element. Without the wrapper the SSR HTML contains
     // N content nodes where the template reserved 1, so the client's
     // index-based navigation (`.firstChild.nextSibling×K`) walks onto
@@ -287,7 +277,7 @@ export function _insert(
           pushFrame(slot, 0);
         } else {
           // Scope the adoption cursor to `parent` starting at the
-          // marker's index so any `cloneNode()` calls inside the
+          // marker so any `cloneNode()` calls inside the
           // accessor adopt the correct sibling.
           pushFrame(parent, marker ?? null);
         }
@@ -327,6 +317,11 @@ export function _insert(
           for (const node of newNodes) slot.appendChild(node);
           currentNodes = newNodes;
           return;
+        }
+
+        if (__DEV__) {
+          currentNodes = currentNodes.map(_latestNode);
+          if (effectiveMarker) effectiveMarker = _latestNode(effectiveMarker);
         }
 
         // Text-node fast path: single existing text node + single new
@@ -419,10 +414,7 @@ export function _insert(
 
 /**
  * Identify the `<mkt-slot>` wrapper emitted around multi-node dynamic
- * content at mid-tree positions. Works across the shim too — we check
- * `nodeType === 1` before reaching for `tagName`, and uppercase the
- * result so jsdom (always uppercase) and the server shim (as-provided)
- * both match.
+ * content and multi-root control-flow branches.
  */
 export function isMktSlot(node: unknown): boolean {
   if (!node || typeof node !== 'object') return false;

@@ -21,10 +21,10 @@ const IMPERATIVE_DOM_METHODS = new Set(['createElement', 'createElementNS']);
  * matching SSR-rendered element, and the fresh element gets orphaned.
  *
  * The rule is intentionally narrow - it only flags calls whose *closest*
- * enclosing function is PascalCase-named. Calls inside nested helpers,
- * `renderEffect` / `effect` callbacks, event handlers, or `adoptElement`
- * setup callbacks are allowed because those run post-setup and typically
- * append to already-adopted parents.
+ * enclosing function is a component (PascalCase-named, or an anonymous
+ * default export). Calls inside nested helpers, `renderEffect` / `effect`
+ * callbacks, event handlers, or `adoptElement` setup callbacks are allowed
+ * because they typically append to already-adopted parents.
  *
  * ```ts
  * // ❌ top-level createElement in a component
@@ -76,11 +76,10 @@ export const noImperativeDomInUi: Rule.RuleModule = {
         if (callee.property.type !== 'Identifier') return;
         if (!IMPERATIVE_DOM_METHODS.has(callee.property.name)) return;
 
-        // Find the closest enclosing function. If it's a PascalCase-named
-        // component, the createElement is at its top level - that's the
-        // regression we want to flag. Anything deeper (nested helpers,
-        // effect callbacks, adoptElement setups) finds a non-component
-        // function first and slips through.
+        // Find the closest enclosing function. If it's a component, the
+        // createElement is at its top level and gets flagged. Anything
+        // deeper (nested helpers, effect callbacks, adoptElement setups)
+        // finds a non-component function first and is allowed.
         let closestFn: FunctionNode | null = null;
         for (const anc of ancestors(node, context)) {
           if (isFunctionNode(anc)) {
@@ -91,9 +90,8 @@ export const noImperativeDomInUi: Rule.RuleModule = {
         if (!closestFn) return;
 
         const name = getFunctionName(closestFn);
-        // PascalCase-named OR anonymous default export. Without the
-        // default-export branch, `export default () => { ... }` route
-        // files - common in apps - silently skipped this rule.
+        // Also covers `export default () => { ... }` route files, whose
+        // component has no name.
         if (!isComponentLikeFunction(closestFn, name)) return;
 
         context.report({

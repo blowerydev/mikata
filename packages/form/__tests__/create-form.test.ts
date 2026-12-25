@@ -309,3 +309,47 @@ describe('createForm - watch', () => {
     expect(cb).not.toHaveBeenCalled();
   });
 });
+
+describe('stale field errors', () => {
+  it('clears an error when the field passes validation on change', () => {
+    const form = createForm({
+      initialValues: { a: '' },
+      validate: { a: (v) => (v ? null : 'Required') },
+      validateInputOnChange: true,
+      clearInputErrorOnChange: false,
+    });
+    form.setFieldValue('a', '');
+    expect(form.errors).toEqual({ a: 'Required' });
+    form.setFieldValue('a', 'x');
+    expect(form.errors).toEqual({});
+  });
+
+  it('keeps an error set by hand on a field with no validator', () => {
+    const form = createForm({
+      initialValues: { a: '', b: '' },
+      validate: { b: () => null },
+      validateInputOnChange: true,
+      clearInputErrorOnChange: false,
+    });
+    form.setFieldError('a', 'Taken');
+    form.setFieldValue('a', 'x');
+    expect(form.errors).toEqual({ a: 'Taken' });
+  });
+
+  it('ignores an async result overtaken by a synchronous one', async () => {
+    let finish!: (error: string) => void;
+    const form = createForm({
+      initialValues: { a: '' },
+      validate: { a: (v) => (v === 'taken' ? new Promise<string>((r) => (finish = r)) : null) },
+      validateInputOnChange: true,
+    });
+    form.setFieldValue('a', 'taken');
+    expect(form.isValidating('a')).toBe(true);
+    form.setFieldValue('a', '');
+    expect(form.isValidating('a')).toBe(false);
+    finish('Already taken');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(form.errors).toEqual({});
+  });
+});

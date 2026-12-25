@@ -80,7 +80,7 @@ export function InputWrapper(props: InputWrapperProps): HTMLDivElement {
     // from the cursor position the label/description slots just
     // advanced past. When it's a pre-built node, append it (orphan
     // moves under `root` on fresh render; on hydration it's already
-    // in place and appendChild is a no-op for same-parent).
+    // in place, so the parentNode check skips the append).
     const childrenEntry =
       typeof props.children === 'function' ? props.children() : props.children;
     if (childrenEntry.parentNode !== root) {

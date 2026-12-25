@@ -34,8 +34,7 @@ function walk<Values>(
 
   // spec is an object; node should be an object or array
   if (Array.isArray(node)) {
-    // Array: if spec has numeric keys (rare) use per-index; otherwise treat the
-    // whole spec as the element-shape and apply it to every index.
+    // The spec describes the element shape; apply it to every index.
     for (let i = 0; i < node.length; i++) {
       const elPath = pathPrefix ? `${pathPrefix}.${i}` : String(i);
       walk(spec as ValidatorObject<Values>, node[i], rootValues, elPath, errors);

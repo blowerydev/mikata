@@ -71,7 +71,10 @@ export const noStaleSignalReadInEffect: Rule.RuleModule = {
 
   create(context) {
     const signalScopes: Array<Map<string, boolean>> = [];
-    /** identifier name → capture info (last write wins on shadowing). */
+    /**
+     * Identifier name → capture info, one map per function scope. Block-level
+     * shadowing is not modelled: the last declaration in a function wins.
+     */
     const captureScopes: Array<Map<string, CaptureInfo | null>> = [];
 
     function enterScope(): void {

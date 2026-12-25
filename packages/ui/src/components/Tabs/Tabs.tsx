@@ -137,9 +137,7 @@ export function Tabs(userProps: TabsProps): HTMLElement {
     });
 
     adoptElement<HTMLDivElement>('div', (_panelsContainer) => {
-      // Container was a styleless wrapper in the original imperative
-      // implementation; preserved here for structural parity (no
-      // className so no surprise styling).
+      // Unstyled wrapper that groups the panels.
 
       items.forEach((item, index) => {
         const tabId = `${id}-tab-${index}`;

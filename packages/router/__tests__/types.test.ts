@@ -1,7 +1,7 @@
 /**
- * Type-level tests for Phase A router additions (ExtractParams, PathParams,
- * InferSearchSchema, typed navigate). Runs under `vitest` via expectTypeOf -
- * no runtime assertions, but the file must type-check to pass.
+ * Type-level tests for ExtractParams, PathParams, InferSearchSchema and typed
+ * navigate. `expectTypeOf` does nothing at runtime, so vitest alone always
+ * passes; `pnpm typecheck` checks this file through `tsconfig.types.json`.
  */
 
 import { describe, it, expectTypeOf } from 'vitest';
@@ -79,7 +79,7 @@ describe('NavigateTarget<P> typing', () => {
 
   it('Router.navigate preserves param typing via its generic', () => {
     type NavFn = Router['navigate'];
-    // Type-only: tsc verifies both overloads compile. Never invoked.
+    // Type-only: exercises both target forms. Never invoked.
     const _compileCheck = (nav: NavFn): void => {
       nav({ path: '/users/:id', params: { id: 7 } });
       nav('/about');

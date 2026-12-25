@@ -32,10 +32,32 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     eventName,
     getAttrValue,
     isComponent,
+    isCall,
     isEventProp,
+    isMember,
     isPotentiallyReactive,
     jsxNameToExpression,
+    readsListItem,
   } = createTransformHelpers(t);
+
+  /** JSX names whose HTML attribute is spelled differently. */
+  const HTML_NAMES: Record<string, string> = {
+    className: 'class',
+    htmlFor: 'for',
+    defaultValue: 'value',
+    defaultChecked: 'checked',
+    acceptCharset: 'accept-charset',
+    httpEquiv: 'http-equiv',
+  };
+  /** Props with no attribute equivalent, so they can't go in the template. */
+  const PROPERTY_ONLY = new Set(['innerHTML', 'textContent', 'innerText', 'indeterminate']);
+
+  function isPropertyOnly(tag: string, name: string): boolean {
+    if (tag === 'textarea' || tag === 'select') {
+      return name === 'value' || name === 'defaultValue' || PROPERTY_ONLY.has(name);
+    }
+    return PROPERTY_ONLY.has(name);
+  }
 
   function addRuntimeImport(state: PluginState, name: string): void {
     state.runtimeImports.add(name);
@@ -81,17 +103,22 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         plan.deferredOps.push({ kind: 'reactive-attr', name: propName, expr: value });
         continue;
       }
+      if (isPropertyOnly(tag, propName)) {
+        plan.deferredOps.push({ kind: 'runtime-attr', name: propName, expr: value });
+        continue;
+      }
       // Non-reactive — try to bake into template HTML.
+      const htmlName = Object.hasOwn(HTML_NAMES, propName) ? HTML_NAMES[propName]! : propName;
       if (t.isBooleanLiteral(value)) {
-        if (value.value) plan.bakedAttrs.push([propName, '']);
+        if (value.value) plan.bakedAttrs.push([htmlName, '']);
         continue;
       }
       if (t.isStringLiteral(value)) {
-        plan.bakedAttrs.push([propName, value.value]);
+        plan.bakedAttrs.push([htmlName, value.value]);
         continue;
       }
       if (t.isNumericLiteral(value)) {
-        plan.bakedAttrs.push([propName, String(value.value)]);
+        plan.bakedAttrs.push([htmlName, String(value.value)]);
         continue;
       }
       plan.deferredOps.push({ kind: 'runtime-attr', name: propName, expr: value });
@@ -138,155 +165,99 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     // child. Instead of emitting `_insert(el, expr)` — which creates a Text
     // node and appendChilds — we bake a whitespace Text node into the template
     // HTML and have the walker assign `.data` on it. Eliminates
-    // createTextNode + appendChild per slot, the single biggest remaining
-    // creation-benchmark cost vs Solid.
+    // createTextNode + appendChild per slot.
     //
-    // Skip when the expression is known to produce a non-primitive (a Node,
-    // a function accessor, an array of nodes, ...) — stringifying those
-    // into `.data` produces garbage like "[object DocumentFragment]" or
-    // the raw source text of an arrow. All other expressions fall through;
-    // `.data` assignment implicitly coerces signals/primitives to string
-    // which is the intended fast path.
     if (plan.children.length === 1 && plan.children[0].kind === 'dynamic') {
       const c = plan.children[0];
-      if (!isNonPrimitiveExpr(c.expr)) {
-        c.bakeText = true;
-      }
+      c.bakeText = isText(c.expr, scope);
     }
 
     return plan;
   }
 
-  // Calls whose return is a DOM Node / Fragment — must NOT be text-baked.
-  const NODE_RETURNING_CALLS = new Set([
-    'each', 'show', 'switchMatch', 'Dynamic', 'For', 'Portal',
-    '_createComponent', '_createFragment',
-  ]);
-
   /**
-   * Conservative static check: does this expression clearly produce a
-   * non-primitive (Node, array, function) that must go through `_insert`
-   * rather than straight `.data` assignment?
+   * Whether the expression can only produce text, so it can be assigned to a
+   * text node's `.data`. Anything else might be a node, an array, a boolean
+   * (which renders nothing) or a signal getter, and goes through `_insert`.
    *
-   * Used to decide whether to apply the text-bake optimisation. The goal
-   * is not completeness - it's false-negative-safety: if we're unsure we
-   * text-bake (which is fine for strings/numbers) but we want to catch
-   * the common "obviously not a string" shapes so they don't silently
-   * stringify to garbage.
+   * Reads of a list item (`row.id`) are assumed to be text: that keeps large
+   * lists fast, but means an item holding a node must not be rendered as an
+   * element's only child.
    */
-  function isNonPrimitiveExpr(expr: BabelTypes.Expression): boolean {
-    // Arrow / function expression: a function accessor consumed by
-    // `_insert`'s reactive path. Must not be stringified as source.
-    if (
-      t.isArrowFunctionExpression(expr) ||
-      t.isFunctionExpression(expr)
-    ) {
-      return true;
-    }
-    // Array literal: user likely returning a list of nodes/values.
-    if (t.isArrayExpression(expr)) return true;
-    // JSX: a bare <X/> in an expression position produces a node.
-    if (t.isJSXElement(expr) || t.isJSXFragment(expr)) return true;
-    // Conditional `cond ? a : b`: text-bake only if *both* branches are
-    // safe. A branch returning a node would stringify to garbage.
-    if (t.isConditionalExpression(expr)) {
-      return (
-        isNonPrimitiveExpr(expr.consequent) ||
-        isNonPrimitiveExpr(expr.alternate)
-      );
-    }
-    // Logical `&&`, `||`, `??`: the expression can evaluate to the
-    // right-hand side, so if that side is non-primitive we must not
-    // bake. We also check the left of `||` / `??` since it's the
-    // fallback when the right hasn't taken over.
-    if (t.isLogicalExpression(expr)) {
-      return isNonPrimitiveExpr(expr.right) || isNonPrimitiveExpr(expr.left);
-    }
-    // Parenthesized expressions are usually wrapped as the inner type
-    // directly, but defensively unwrap and recurse.
+  function isText(expr: BabelTypes.Node, scope?: Scope): boolean {
     if ((expr as { type: string }).type === 'ParenthesizedExpression') {
-      return isNonPrimitiveExpr((expr as unknown as { expression: BabelTypes.Expression }).expression);
+      return isText((expr as unknown as { expression: BabelTypes.Expression }).expression, scope);
     }
-    // TS assertion shapes: `expr as T`, `<T>expr`, `expr!`. Unwrap.
-    if (t.isTSAsExpression(expr) || t.isTSTypeAssertion(expr) || t.isTSNonNullExpression(expr)) {
-      return isNonPrimitiveExpr(expr.expression);
+    if (
+      t.isTSAsExpression(expr) ||
+      t.isTSTypeAssertion(expr) ||
+      t.isTSNonNullExpression(expr) ||
+      t.isTSSatisfiesExpression(expr)
+    ) {
+      return isText(expr.expression, scope);
     }
-    // Common array-producing method calls. In JSX child position these
-    // almost always hold node arrays the compiler must send through
-    // `_insert` rather than stringify into `.data`.
-    if (t.isCallExpression(expr) && t.isMemberExpression(expr.callee)) {
-      const obj = expr.callee.object;
-      const member = expr.callee.property;
-      if (t.isIdentifier(member)) {
-        if (ARRAY_METHODS.has(member.name)) return true;
+    if (t.isConditionalExpression(expr)) {
+      return isText(expr.consequent, scope) && isText(expr.alternate, scope);
+    }
+    if (t.isLogicalExpression(expr)) {
+      return isText(expr.left, scope) && isText(expr.right, scope);
+    }
+    if (isCall(expr)) {
+      const callee = expr.callee;
+      if (t.isIdentifier(callee)) return PRIMITIVE_CALLS.has(callee.name);
+      if (isMember(callee)) {
+        const method = callee.property;
+        if (t.isIdentifier(method) && PRIMITIVE_METHODS.has(method.name)) return true;
+        if (t.isIdentifier(method) && ARRAY_METHODS.has(method.name)) return false;
       }
-      // `Array.from(...)`, `Array.of(...)` — static builders.
-      if (
-        t.isIdentifier(obj) &&
-        obj.name === 'Array' &&
-        t.isIdentifier(member) &&
-        (member.name === 'from' || member.name === 'of')
-      ) {
-        return true;
-      }
     }
-    // Bare-identifier calls like `routeOutlet()`, `render()`, or any
-    // user helper — we can't prove the return is primitive, and
-    // stringifying a Node to `.data` produces "[object HTMLElement]"
-    // garbage. Route these through `_insert` (which has a text-to-text
-    // fast path so simple-primitive cases like `{count()}` still mutate
-    // `.data` in place, no DOM churn). Well-known coercion builtins
-    // stay on the bake path.
-    if (t.isCallExpression(expr) && t.isIdentifier(expr.callee)) {
-      if (!PRIMITIVE_CALL_IDENTIFIERS.has(expr.callee.name)) return true;
+    if (readsListItem(expr as BabelTypes.Expression, scope)) {
+      const read = isCall(expr) ? expr.callee : expr;
+      return !(isMember(read) && t.isIdentifier(read.property, { name: 'children' }));
     }
-    // Direct calls to Mikata's node-returning helpers.
-    return isNodeReturningCall(expr);
+    return (
+      t.isStringLiteral(expr) ||
+      t.isNumericLiteral(expr) ||
+      t.isTemplateLiteral(expr) ||
+      t.isNullLiteral(expr) ||
+      t.isIdentifier(expr, { name: 'undefined' }) ||
+      (t.isBinaryExpression(expr) && !t.BOOLEAN_BINARY_OPERATORS.includes(expr.operator)) ||
+      (t.isUnaryExpression(expr) && ['+', '-', '~', 'typeof', 'void'].includes(expr.operator))
+    );
   }
 
-  // Identifier-call names the compiler treats as definitely primitive.
-  // Used to preserve the text-bake fast path for obvious string/number
-  // coercions without forcing users through `_insert`.
-  const PRIMITIVE_CALL_IDENTIFIERS = new Set([
-    'String', 'Number', 'Boolean', 'parseInt', 'parseFloat', 'isNaN', 'isFinite',
+  const PRIMITIVE_CALLS = new Set([
+    'String', 'Number', 'parseInt', 'parseFloat',
   ]);
 
-  // Array-prototype methods whose return value is another array. `slice`
-  // / `concat` preserve element types; `reduce` and `reduceRight` bail
-  // conservatively since the accumulator could be a node array. `sort`
-  // and `reverse` mutate and return the same array. All of these come
-  // up when users build lists of nodes in JSX.
+  const PRIMITIVE_METHODS = new Set([
+    'join', 'padEnd', 'padStart', 'toFixed', 'toISOString', 'toLocaleDateString',
+    'toLocaleString', 'toLocaleTimeString', 'toLowerCase', 'toPrecision',
+    'toString', 'toUpperCase', 'trim',
+  ]);
+
+  // Methods that may return an array of nodes, even on a list item.
   const ARRAY_METHODS = new Set([
-    'map',
-    'flatMap',
-    'filter',
-    'flat',
-    'concat',
-    'slice',
-    'reverse',
-    'sort',
-    'reduce',
-    'reduceRight',
+    'map', 'flatMap', 'filter', 'flat', 'concat', 'slice', 'reverse', 'sort',
+    'reduce', 'reduceRight',
   ]);
-
-  function isNodeReturningCall(expr: BabelTypes.Expression): boolean {
-    if (!t.isCallExpression(expr)) return false;
-    const callee = expr.callee;
-    if (t.isIdentifier(callee)) return NODE_RETURNING_CALLS.has(callee.name);
-    return false;
-  }
 
   function emitTemplateHTML(plan: Plan, parent?: ElementPlan, indexInParent?: number): string {
-    if (plan.kind === 'text') return escapeHtml(plan.text);
+    if (plan.kind === 'text') {
+      // The HTML parser doesn't decode entities inside these.
+      return parent?.tag === 'style' || parent?.tag === 'script'
+        ? plan.text
+        : escapeHtml(plan.text);
+    }
     if (plan.kind === 'dynamic') {
       // Text-bake: bake a space placeholder the walker will mutate via `.data`.
       if (plan.bakeText) return ' ';
       // Tail-dynamic optimisation: if this is the only child of its parent,
       // skip the comment marker and let the walker emit `_insert` with no
       // marker (appendChild semantics). Saves one comment node per slot.
-      // Only safe as the sole child - with preceding static siblings, the
-      // hydration cursor (which `markerIndex(parent, undefined) → 0`)
-      // would adopt the first static child instead of the SSR slot.
+      // Only safe as the sole child: without a marker the hydration cursor
+      // starts at the parent's first child, so a preceding static sibling
+      // would be adopted instead of the SSR slot.
       if (parent && parent.children.length === 1) {
         return '';
       }
@@ -393,7 +364,6 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     addRuntimeImport(state, '_insert');
     let valueArg: BabelTypes.Expression;
     if (child.kind === 'dynamic') {
-      if (child.reactive) addReactivityImport(state, 'renderEffect');
       valueArg = child.reactive
         ? t.arrowFunctionExpression([], child.expr)
         : child.expr;
@@ -407,7 +377,6 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       // children as dead orphans. Adds a disposed-immediately
       // renderEffect (no tracked sources → auto-dispose), negligible
       // overhead.
-      addReactivityImport(state, 'renderEffect');
       valueArg = t.arrowFunctionExpression([], child.expr);
     } else {
       return;
@@ -456,34 +425,12 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       ]));
       // `value ?? ''` coerces null/undefined to empty string; anything else
       // stringifies via the DOM's implicit toString on `.data`.
-      //
-      // For bare Identifiers we can't tell at compile time whether the binding
-      // holds a signal getter (function) or a plain value, so we wrap with a
-      // runtime typeof-function call — mirroring `_insert`'s auto-unwrap.
-      // Without this, `<p>{count}</p>` would assign the getter itself to
-      // `.data`, which stringifies to the function's source text.
-      const dataValue = t.isIdentifier(child.expr)
-        ? t.conditionalExpression(
-            t.binaryExpression(
-              '===',
-              t.unaryExpression('typeof', t.cloneNode(child.expr)),
-              t.stringLiteral('function'),
-            ),
-            t.callExpression(t.cloneNode(child.expr), []),
-            t.cloneNode(child.expr),
-          )
-        : child.expr;
       const assign = t.assignmentExpression(
         '=',
         t.memberExpression(textId, t.identifier('data')),
-        t.logicalExpression('??', dataValue, t.stringLiteral('')),
+        t.logicalExpression('??', child.expr, t.stringLiteral('')),
       );
-      // Identifier exprs force the reactive wrap: if the binding *is* a
-      // signal getter, the typeof-guarded call inside renderEffect subscribes
-      // to it so `.data` tracks changes. For non-signal values renderEffect
-      // just runs once — cheap and correct.
-      const wrapInEffect = child.reactive || t.isIdentifier(child.expr);
-      if (wrapInEffect) {
+      if (child.reactive) {
         addReactivityImport(state, 'renderEffect');
         // Arrow MUST have a block body: expression-bodied arrows return the
         // assignment's value, which `renderEffect` then stores as `_cleanup`
@@ -623,11 +570,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         : t.stringLiteral(propName);
 
       if (isPotentiallyReactive(value, scope)) {
-        // Both identifier and string-literal keys can host a getter.
-        // Without this, dashed names like `aria-label` and `data-id`
-        // were emitted as eager properties that snapshot the value at
-        // setup time - subsequent signal updates never reached the
-        // component's prop reads.
+        // Identifier and string-literal keys (`aria-label`, `data-id`)
+        // both get getters: an eager property would snapshot the value at
+        // setup and miss later signal updates.
         propsProperties.push(
           t.objectMethod(
             'get',
@@ -695,6 +640,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     if (hasSpread) {
       addRuntimeImport(state, '_mergeProps');
+      // Later sources win in `_mergeProps`, so explicit attributes override
+      // every spread regardless of their order in the JSX.
       return t.callExpression(t.identifier('_createComponent'), [
         componentExpr,
         t.callExpression(t.identifier('_mergeProps'), [...spreadArgs, propsObj]),
@@ -789,6 +736,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
       CallExpression: {
         enter(path) {
+          // `show()` branches that are plain static JSX need no scope of
+          // their own, so opt them into `{ static: true }`.
           if (!canAutoStaticShow(path.node, path.scope)) return;
           if (path.node.arguments.length === 2) {
             path.node.arguments.push(t.identifier('undefined'));
@@ -800,12 +749,12 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       },
 
       VariableDeclarator: {
-        exit(path) {
+        exit(path, state) {
+          if (state.opts.labels === false) return;
           // Auto-label signal() and computed() calls with the binding name so
           // dev tools can identify them without the user writing
           // `signal(0, 'count')`. Only fires when the user hasn't provided
-          // their own label. The label is gated on `__DEV__` so production
-          // bundles can strip the string literal.
+          // their own label. The Vite plugin turns labels off in production.
           const init = path.node.init;
           if (!init || !t.isCallExpression(init)) return;
           const callee = init.callee;

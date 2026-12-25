@@ -39,7 +39,7 @@ export function provideUILabels(labels: Partial<UILabels>): void {
 }
 
 /**
- * Get UI labels. Returns English defaults unless a UILabelsProvider is present.
+ * Get UI labels. Returns English defaults unless `provideUILabels()` overrides them in an ancestor scope.
  */
 export function useUILabels(): UILabels {
   return inject(UILabelsContext);

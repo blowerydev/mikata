@@ -112,7 +112,7 @@ export function createRouter(options: RouterOptions): Router {
   work.start(currentRoute(), history.location, true);
 
   // --- Listen for history changes (back/forward) ---
-  // Set while navigate() drives the history itself, so the listener only
+  // Set while the router writes history itself, so the listener only
   // handles moves made outside the router (back/forward, history.go).
   let ownHistoryWrite = false;
   // Set while reverting a blocked back/forward move, so the resulting

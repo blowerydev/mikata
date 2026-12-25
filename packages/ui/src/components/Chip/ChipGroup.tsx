@@ -17,8 +17,9 @@ const sizeMap: Record<string, string> = {
 export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
   const props = useProps<ChipGroupProps>('ChipGroup', userProps);
 
-  // `multiple`, `value`/`defaultValue`, `children`, `onChange` are structural -
-  // they decide name/role, initial selection, and chip wiring at setup.
+  // `multiple`, `defaultValue`, `children`, `onChange` are structural - they
+  // decide name/role, initial selection, and chip wiring at setup. `value`
+  // also seeds the selection, and an effect below keeps it in sync.
   const multiple = props.multiple;
   const children = props.children;
   const onChange = props.onChange;

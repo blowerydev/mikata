@@ -5,8 +5,8 @@
   position: absolute;
   inset: 0;
   z-index: var(--mkt-z-overlay);
-  background: var(--_overlay-color);
-  opacity: var(--_overlay-opacity);
+  /* Not `opacity`, which would also fade the content */
+  background: color-mix(in srgb, var(--_overlay-color) calc(var(--_overlay-opacity) * 100%), transparent);
   backdrop-filter: blur(var(--_overlay-blur));
   -webkit-backdrop-filter: blur(var(--_overlay-blur));
 }
@@ -21,6 +21,4 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Cancel the parent opacity so text stays crisp */
-  opacity: calc(1 / var(--_overlay-opacity));
 }

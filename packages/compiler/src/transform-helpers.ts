@@ -89,85 +89,51 @@ export function createTransformHelpers(t: typeof BabelTypes) {
     return node.arguments.length === 2 || branchReturnsStaticJSX(node.arguments[2]);
   }
 
+  function isMember(
+    node: BabelTypes.Node,
+  ): node is BabelTypes.MemberExpression | BabelTypes.OptionalMemberExpression {
+    return t.isMemberExpression(node) || t.isOptionalMemberExpression(node);
+  }
+
+  function isCall(
+    node: BabelTypes.Node,
+  ): node is BabelTypes.CallExpression | BabelTypes.OptionalCallExpression {
+    return t.isCallExpression(node) || t.isOptionalCallExpression(node);
+  }
+
+  /** `row.id` or `row.label()`, where `row` is the parameter of an `each()` style callback. */
+  function readsListItem(node: BabelTypes.Expression, scope?: Scope): boolean {
+    const path = isCall(node) ? node.callee : node;
+    if (!isMember(path)) return false;
+    const root = rootIdentifier(path);
+    return !!root && isStaticCallbackParam(scope?.getBinding(root.name));
+  }
+
   function rootIdentifier(node: BabelTypes.Expression): BabelTypes.Identifier | null {
     let current: BabelTypes.Expression = node;
-    while (t.isMemberExpression(current)) {
+    while (isMember(current)) {
       if (current.computed) return null;
       current = current.object as BabelTypes.Expression;
     }
     return t.isIdentifier(current) ? current : null;
   }
 
-  function isPotentiallyReactive(
-    node: BabelTypes.Expression,
-    scope?: Scope,
-  ): boolean {
-    if ((node as { type: string }).type === 'ParenthesizedExpression') {
-      return isPotentiallyReactive((node as unknown as { expression: BabelTypes.Expression }).expression, scope);
-    }
-    if (t.isTSAsExpression(node) || t.isTSTypeAssertion(node) || t.isTSNonNullExpression(node)) {
-      return isPotentiallyReactive(node.expression, scope);
-    }
-    if (t.isCallExpression(node)) return true;
-    if (t.isMemberExpression(node)) {
-      if (scope) {
-        const root = rootIdentifier(node);
-        if (root) {
-          const binding = scope.getBinding(root.name);
-          if (isStaticCallbackParam(binding)) return false;
-        }
-      }
-      return true;
-    }
-    if (t.isConditionalExpression(node)) {
-      return (
-        isPotentiallyReactive(node.test, scope) ||
-        isPotentiallyReactive(node.consequent, scope) ||
-        isPotentiallyReactive(node.alternate, scope)
+  /**
+   * Whether evaluating the expression may read a signal, so it needs an
+   * effect: any call, or any property read except on a list item.
+   */
+  function isPotentiallyReactive(node: BabelTypes.Node, scope?: Scope): boolean {
+    if (isCall(node) || t.isTaggedTemplateExpression(node)) return true;
+    if (isMember(node)) return !readsListItem(node, scope);
+    // Evaluated later, or creates its own effects.
+    if (t.isFunction(node) || t.isClass(node) || t.isJSX(node)) return false;
+    return (t.VISITOR_KEYS[node.type] ?? []).some((key) => {
+      const child = (node as unknown as Record<string, unknown>)[key];
+      return (Array.isArray(child) ? child : [child]).some(
+        (item: BabelTypes.Node | null | undefined) =>
+          !!item && !t.isTSType(item) && isPotentiallyReactive(item, scope),
       );
-    }
-    if (t.isBinaryExpression(node)) {
-      return (
-        isPotentiallyReactive(node.left as BabelTypes.Expression, scope) ||
-        isPotentiallyReactive(node.right as BabelTypes.Expression, scope)
-      );
-    }
-    if (t.isTemplateLiteral(node)) {
-      return node.expressions.some((e) => isPotentiallyReactive(e as BabelTypes.Expression, scope));
-    }
-    if (t.isLogicalExpression(node)) {
-      return isPotentiallyReactive(node.left, scope) || isPotentiallyReactive(node.right, scope);
-    }
-    if (t.isUnaryExpression(node)) {
-      return isPotentiallyReactive(node.argument as BabelTypes.Expression, scope);
-    }
-    if (t.isArrayExpression(node)) {
-      return node.elements.some((element) => {
-        if (!element) return false;
-        if (t.isSpreadElement(element)) {
-          return isPotentiallyReactive(element.argument as BabelTypes.Expression, scope);
-        }
-        return isPotentiallyReactive(element as BabelTypes.Expression, scope);
-      });
-    }
-    if (t.isObjectExpression(node)) {
-      return node.properties.some((prop) => {
-        if (t.isSpreadElement(prop)) {
-          return isPotentiallyReactive(prop.argument as BabelTypes.Expression, scope);
-        }
-        if (t.isObjectProperty(prop)) {
-          const keyReactive =
-            prop.computed && t.isExpression(prop.key)
-              ? isPotentiallyReactive(prop.key, scope)
-              : false;
-          return keyReactive || isPotentiallyReactive(prop.value as BabelTypes.Expression, scope);
-        }
-        return false;
-      });
-    }
-    if (t.isArrowFunctionExpression(node) || t.isFunctionExpression(node)) return false;
-    if (t.isLiteral(node)) return false;
-    return false;
+    });
   }
 
   function isComponent(
@@ -248,9 +214,12 @@ export function createTransformHelpers(t: typeof BabelTypes) {
     escapeHtml,
     eventName,
     getAttrValue,
+    isCall,
     isComponent,
     isEventProp,
+    isMember,
     isPotentiallyReactive,
     jsxNameToExpression,
+    readsListItem,
   };
 }

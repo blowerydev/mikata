@@ -2,8 +2,9 @@ import { requestUrl } from './path';
 import { signal } from '@mikata/reactivity';
 import type { HistoryLocation, MatchedRoute, NormalizedRoute, RouterOptions } from './types';
 
-/** Imports are shared across hover, navigation and retry. Failed imports
- * leave the cache so a subsequent visit can recover. */
+/** In-flight imports are shared across hover, navigation and retry. A loaded
+ * module is kept on its route; a failed import is dropped so a subsequent
+ * visit can recover. */
 export function createNavigation(prepare: RouterOptions['prepare'], base: string) {
   const imports = new WeakMap<NormalizedRoute, Promise<void>>();
   const [pending, setPending] = signal(false);

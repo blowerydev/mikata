@@ -86,9 +86,9 @@ export function ensureCsrfToken(
 
 /**
  * Verify a request's CSRF token against the cookie. Returns `true` only
- * when both are present and byte-for-byte equal. Header wins over form
- * field when both are supplied — it's the path enhanced submit uses and
- * avoids consuming the request body when not needed.
+ * when the cookie's signature is valid and its token equals the submitted
+ * one. Header wins over form field when both are supplied — it's the path
+ * enhanced submit uses and avoids reading the request body when not needed.
  *
  * When verification needs the body, the request is cloned first so the
  * caller's `request.formData()` still works in the route action.

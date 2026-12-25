@@ -60,9 +60,8 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
         orientation,
       });
 
-      // Virtualized <div> item nodes are dynamic client-only content —
-      // they depend on scroll position. Any SSR-rendered children get
-      // overwritten by the effect below as it populates/removes nodes.
+      // Rows depend on scroll position, so the effect below creates and
+      // removes them.
       // Each row owns a scope so whatever `renderItem` creates is disposed
       // when the row scrolls out, not kept until the list unmounts.
       const nodeCache = new Map<number, { el: HTMLElement; scope: Scope }>();

@@ -366,3 +366,40 @@ describe('scope', () => {
     expect(fn2).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a returned cleanup that throws', () => {
+  function setup() {
+    const nested = vi.fn();
+    const [tick, setTick] = signal(0);
+    const runs: number[] = [];
+    const scope = createScope(() => {
+      effect(() => {
+        const n = tick();
+        runs.push(n);
+        onCleanup(nested);
+        return () => {
+          if (n === 0) throw new Error('cleanup failed');
+        };
+      });
+    });
+    flushSync();
+    return { nested, setTick, runs, scope };
+  }
+
+  it('still disposes what the run created when the effect is disposed', () => {
+    const { nested, scope } = setup();
+    try { scope.dispose(); } catch { /* reported */ }
+    expect(nested).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not called again on the next run', () => {
+    const { nested, setTick, runs, scope } = setup();
+    setTick(1);
+    try { flushSync(); } catch { /* reported */ }
+    expect(nested).toHaveBeenCalledTimes(1);
+    setTick(2);
+    flushSync();
+    expect(runs).toEqual([0, 2]);
+    scope.dispose();
+  });
+});

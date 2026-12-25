@@ -23,8 +23,9 @@ import {
 /**
  * Create a reactive form handle. Setup-once: call `createForm({...})` inside a
  * component body, store the returned handle, and use it for the component's
- * lifetime. Field reads through `form.values` and `form.errors` track at the
- * leaf so consumers re-run only when the fields they read change.
+ * lifetime. `form.values` and `form.errors` are each backed by one signal, so
+ * an effect that reads either re-runs when any field changes. Use
+ * `form.watch(path, callback)` to react to a single field.
  */
 export function createForm<Values extends object>(
   options: FormOptions<Values>
@@ -97,8 +98,13 @@ export function createForm<Values extends object>(
           }
         },
       );
-    } else if (raw) {
-      setFieldError(path, raw);
+    } else {
+      // This result is newer than any async one still pending.
+      validationTokens.set(path, (validationTokens.get(path) ?? 0) + 1);
+      setPathValidating(path, false);
+      if (raw) setFieldError(path, raw);
+      // `undefined`: nothing validates this path, so its error isn't ours to clear.
+      else if (raw === null) clearFieldError(path);
     }
   }
 
@@ -389,9 +395,8 @@ export function createForm<Values extends object>(
   }
 
   /**
-   * Subscribe to changes of a single field. Returns an unsubscribe function.
-   * Built on top of signals via a lightweight polling effect - for heavier use
-   * callers can just read `form.values.field` inside their own `effect(...)`.
+   * Call `callback` when the value at `path` changes (deep comparison).
+   * Returns an unsubscribe function.
    */
   function watch(path: string, callback: (value: unknown) => void): () => void {
     let last = untrack(() => getPath(valuesSignal(), path));

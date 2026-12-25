@@ -6,6 +6,7 @@ export interface ToastOptions {
   title?: string;
   message: string;
   color?: MikataColor;
+  /** Auto-dismiss delay in ms (default 5000). 0 keeps the toast open. */
   duration?: number;
   closable?: boolean;
   icon?: () => Node;

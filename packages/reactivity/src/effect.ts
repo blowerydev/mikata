@@ -82,16 +82,24 @@ class EffectNode implements ReactiveNode {
     this._priority = _isRender ? 'render' : 'user';
   }
 
+  /** Call the returned cleanup once, even if it throws. */
+  _runCleanup(): void {
+    const cleanup = this._cleanup;
+    if (!cleanup) return;
+    this._cleanup = undefined;
+    cleanup();
+  }
+
   _dispose(): void {
     unregisterNode(this);
     this._run = undefined;
     this._dirty = false;
     try {
-      if (this._cleanup) {
-        this._cleanup();
-        this._cleanup = undefined;
+      try {
+        this._runCleanup();
+      } finally {
+        this._runScope?.dispose();
       }
-      this._runScope?.dispose();
     } finally {
       this._runScope = null;
       cleanupSources(this);
@@ -139,11 +147,11 @@ EffectNode.prototype._run = function run(this: EffectNode): void {
 
   // Run cleanup from previous execution, then tear down what that run
   // created (nested effects, child scopes, onCleanup callbacks).
-  if (this._cleanup) {
-    this._cleanup();
-    this._cleanup = undefined;
+  try {
+    this._runCleanup();
+  } finally {
+    this._runScope?.reset();
   }
-  this._runScope?.reset();
 
   // Mark dependencies read during this run, then sweep only stale links.
   // Stable DOM bindings keep their indexed edges instead of unlinking

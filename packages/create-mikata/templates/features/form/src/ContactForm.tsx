@@ -12,8 +12,8 @@ export function ContactForm() {
   const form = createForm<Values>({
     initialValues: { name: '', email: '' },
     validate: {
-      name: (v) => (v.length > 0 ? null : 'Name is required'),
-      email: (v) => (/^.+@.+\..+$/.test(v) ? null : 'Enter a valid email'),
+      name: (v) => (String(v) ? null : 'Name is required'),
+      email: (v) => (/^.+@.+\..+$/.test(String(v)) ? null : 'Enter a valid email'),
     },
   });
 
@@ -28,7 +28,7 @@ export function ContactForm() {
         <Stack gap="sm">
           <Title order={3}>Contact</Title>
           <TextInput label="Name" {...form.getInputProps('name')} />
-          <TextInput label="Email" type="email" {...form.getInputProps('email')} />
+          <TextInput label="Email" {...form.getInputProps('email')} />
           <Button type="submit">Send</Button>
         </Stack>
       </form>
@@ -41,14 +41,14 @@ export function ContactForm() {
       <h3>Contact</h3>
       <label>
         Name
-        <input {...form.getInputProps('name')} />
+        <input {...form.getInputProps('name', { withError: false })} />
       </label>
-      {form.errors().name && <span style={{ color: 'red' }}>{form.errors().name}</span>}
+      {form.errors.name && <span style={{ color: 'red' }}>{form.errors.name}</span>}
       <label>
         Email
-        <input type="email" {...form.getInputProps('email')} />
+        <input type="email" {...form.getInputProps('email', { withError: false })} />
       </label>
-      {form.errors().email && <span style={{ color: 'red' }}>{form.errors().email}</span>}
+      {form.errors.email && <span style={{ color: 'red' }}>{form.errors.email}</span>}
       <button type="submit">Send</button>
     </form>
   );

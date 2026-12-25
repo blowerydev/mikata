@@ -2,10 +2,9 @@ import { ErrorBoundary } from '@mikata/kit/client';
 import { useLoaderData, type LoadContext } from '@mikata/kit/loader';
 
 // Intentionally fails so the ErrorBoundary below can show its fallback.
-// The throw happens on the server during SSR and — re-run on the client
-// during navigation — also when a user clicks this link without a full
-// page reload. Either way the error is serialised into the page shell
-// and re-raised by `useLoaderData()` so a parent boundary catches it.
+// On a full page load the error is serialised into the page and rethrown
+// by `useLoaderData()` inside the boundary. On client navigation the
+// router shows its own error view instead.
 export async function load(_ctx: LoadContext) {
   throw new Error('boom — the server said no');
 }

@@ -1,4 +1,4 @@
-import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
+import { signal, effect, renderEffect, getCurrentScope, onCleanup, untrack } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { createIcon, ChevronLeft, ChevronRight } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
@@ -34,7 +34,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
   const direction = useDirection();
   const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
 
-  const initialView = startOfMonth(date ?? defaultDate ?? value ?? (rangeValue?.[0] ?? multipleValue?.[0] ?? new Date()));
+  const initialView = startOfMonth(date ?? defaultDate ?? value ?? defaultValue ?? (rangeValue?.[0] ?? multipleValue?.[0] ?? new Date()));
   const [viewDate, setViewDate] = signal<Date>(initialView);
 
   const initialSingle = value !== undefined ? value : defaultValue;
@@ -261,11 +261,14 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
             dayButtons.push({ day, btn });
           }
         }
+        // The new buttons have no selection state yet.
+        untrack(applyDayState);
       });
 
-      // State overlay: toggles attributes on the stable button set
-      // without replacing any DOM.
-      effect(() => {
+      effect(applyDayState);
+
+      // Toggles attributes on the current buttons without replacing any DOM.
+      function applyDayState() {
         for (const { day, btn } of dayButtons) {
           if (isSelectedCell(day)) {
             btn.dataset.selected = '';
@@ -284,7 +287,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
             else delete btn.dataset.rangeEnd;
           }
         }
-      });
+      }
 
       const getDayFromTarget = (target: EventTarget | null): Date | null => {
         const btn = target instanceof Element

@@ -1,12 +1,12 @@
 /**
  * File-system route scanner.
  *
- * Walks a routes directory and produces an intermediate representation
- * the Vite plugin can serialise into a `virtual:mikata-routes` module.
+ * Turns the list of files in a routes directory into an intermediate
+ * representation the Vite plugin serialises as `virtual:mikata-routes`.
  * The scanner itself is a pure function of `(files: string[]) => RouteManifest`
  * so it's fully unit-testable without touching the filesystem.
  *
- * Conventions (kept deliberately small for v1):
+ * Conventions:
  *
  *   about.loader.ts      →  server-only load for about.tsx
  *   index.tsx            →  matches the parent path
@@ -17,7 +17,7 @@
  *   404.tsx              →  not-found route; rendered when no other route matches
  *                           (only recognised at the top-level routes/ directory)
  *   files prefixed _     →  ignored (except _layout which has special meaning)
- *   files not ending .tsx/.jsx/.ts/.js/.mdx  →  ignored
+ *   files that aren't JS, TS or MDX  →  ignored
  *
  * `.mdx` files are treated as page routes - the default export is the
  * compiled document. API-route classification ignores them: MDX modules
@@ -26,9 +26,10 @@
  * stays a README, not a route.
  *
  * API routes (files with no `default` export but with at least one of
- * `GET/POST/PUT/PATCH/DELETE`) follow the same path-derivation rules but
- * are emitted into `apiRoutes` instead of `routes` and bypass layouts —
- * they only ever produce `Response` objects, never UI.
+ * `GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS`) follow the same
+ * path-derivation rules but are emitted into `apiRoutes` instead of
+ * `routes` and bypass layouts — they only ever produce `Response`
+ * objects, never UI.
  */
 
 export interface RouteManifestEntry {
@@ -39,6 +40,7 @@ export interface RouteManifestEntry {
    * including the extension. The plugin turns this into a dynamic import.
    */
   file: string;
+  /** Companion `.loader.ts` / `.loader.js` file, if the page has one. */
   serverLoader?: string;
   /** IDs of layouts wrapping this route, outer-most first. */
   layouts: string[];
@@ -79,7 +81,7 @@ export interface ScanOptions {
   /**
    * Set of route files that the caller has identified as API routes —
    * typically by reading the file source and finding no `export default`
-   * but at least one `export function GET|POST|PUT|PATCH|DELETE`. The
+   * but at least one HTTP verb export (see `isApiRouteSource`). The
    * scanner itself stays pure by accepting this classification rather
    * than doing the IO.
    */
@@ -101,10 +103,8 @@ export interface NavEntry {
   /** Display text in the sidebar / top nav. */
   title: string;
   /**
-   * Section name. The app keeps a separate ordered list of section
-   * names (e.g. `apps/docs/src/sections.ts`) - `section` is matched
-   * against that list, and the order of pages within a section is
-   * controlled by `order` below.
+   * Section name. Grouping and section order are up to the consumer;
+   * `order` below controls the order of pages within a section.
    */
   section: string;
   /**
@@ -140,8 +140,7 @@ export function scanRoutes(
   let notFound: string | undefined;
 
   // Deterministic order so the manifest is stable from one scan to the
-  // next. Sorting also ensures a directory's layout is registered before
-  // its sibling routes are processed.
+  // next.
   const sorted = [...files].sort();
 
   // Pass 1 — register layouts first so route entries can link to them.
@@ -152,21 +151,19 @@ export function scanRoutes(
     const stem = basename.replace(ROUTE_EXT_RE, '');
     if (stem !== '_layout') continue;
     const dir = segments.slice(0, -1).join('/');
-    // Parent layout: walk up until we find another _layout.
-    let parentDir = parentDirOf(dir);
-    let parent: string | null = null;
-    while (parentDir !== null) {
-      const found = layoutsByDir.get(parentDir);
-      if (found) {
-        parent = found.id;
-        break;
-      }
-      parentDir = parentDirOf(parentDir);
-    }
-    const id = `layout:${dir || '/'}`;
-    const entry: RouteManifestLayout = { id, file, parent };
+    const entry: RouteManifestLayout = { id: `layout:${dir || '/'}`, file, parent: null };
     layouts.push(entry);
     layoutsByDir.set(dir, entry);
+  }
+
+  // Link each layout to its closest ancestor. This needs every layout
+  // registered: `[lang]/_layout.tsx` sorts before `_layout.tsx`.
+  for (const [dir, layout] of layoutsByDir) {
+    let parentDir = parentDirOf(dir);
+    while (parentDir !== null && !layoutsByDir.has(parentDir)) {
+      parentDir = parentDirOf(parentDir);
+    }
+    if (parentDir !== null) layout.parent = layoutsByDir.get(parentDir)!.id;
   }
 
   const companions = new Map<string, string>();
@@ -176,6 +173,9 @@ export function scanRoutes(
     const segments = file.split('/');
     const basename = segments[segments.length - 1]!;
     const stem = basename.replace(ROUTE_EXT_RE, '');
+    if (stem === '_layout.loader') {
+      throw new Error(`Layouts cannot have a server loader: ${file}`);
+    }
     if (stem.startsWith('_')) continue; // _layout, _private helpers
     if (/\.loader\.[jt]s$/.test(file)) {
       const page = file.replace(/\.loader\.[jt]s$/, '');
@@ -338,9 +338,8 @@ function toPathSegment(raw: string): string {
   const dyn = DYNAMIC_SEGMENT_RE.exec(raw);
   if (!dyn) return raw;
   const [, rest, name] = dyn;
-  // @mikata/router's catch-all is a bare `*` — the parameter is always
-  // exposed as `params['*']`. `[...slug]` in a filename documents intent
-  // but doesn't carry through to the router yet.
+  // @mikata/router's catch-all is a bare `*`, always exposed as
+  // `params['*']`. The name in `[...slug]` is documentation only.
   return rest ? '*' : `:${name}`;
 }
 

@@ -8,6 +8,7 @@ import mikataKit, { scanRoutes } from '../src/plugin';
 it('requires one companion per page', () => {
   expect(() => scanRoutes(['about.loader.js'])).toThrow('Missing page');
   expect(() => scanRoutes(['index.tsx', 'index.loader.js', 'index.loader.ts'])).toThrow('Duplicate');
+  expect(() => scanRoutes(['_layout.tsx', '_layout.loader.ts'])).toThrow('Layouts cannot have');
 });
 
 it('excludes loader dependencies and API handlers from all client chunks', async () => {

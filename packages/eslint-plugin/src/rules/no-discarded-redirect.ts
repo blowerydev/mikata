@@ -18,7 +18,6 @@ import type {
  *
  *   // OK:
  *   return redirect('/login');
- *   // or throw redirect('/login');
  * }
  * ```
  *
@@ -31,13 +30,13 @@ export const noDiscardedRedirect: Rule.RuleModule = {
     type: 'problem',
     docs: {
       description:
-        'Require `redirect(...)` calls from @mikata/kit to be returned or thrown.',
+        'Require `redirect(...)` calls from @mikata/kit to be returned.',
       recommended: true,
     },
     schema: [],
     messages: {
       discarded:
-        '`redirect()` returns a Response — you must `return` (or `throw`) it so the adapter can emit the HTTP redirect.',
+        '`redirect()` returns a Response — you must `return` it so the adapter can emit the HTTP redirect.',
     },
   },
 

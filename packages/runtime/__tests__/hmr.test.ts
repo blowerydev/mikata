@@ -5,7 +5,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { _registerComponent, _hotReplace } from '../src/hmr';
 import { _createComponent } from '../src/component';
-import { signal, flushSync } from '@mikata/reactivity';
+import { createContext, inject, provide } from '../src/context';
+import { createScope, flushSync, getCurrentScope, onCleanup, renderEffect, signal } from '@mikata/reactivity';
+import { Dynamic } from '../src/control-flow';
+import { ErrorBoundary } from '../src/error-boundary';
+import { lazy } from '../src/lazy';
+import { portal } from '../src/portal';
+import { render } from '../src/render';
+import { Suspense, SUSPENSE_CONTEXT_KEY, type SuspenseBoundary } from '../src/suspense';
+import { transition, transitionGroup } from '../src/transition';
 
 // @ts-expect-error - define __DEV__ for tests
 globalThis.__DEV__ = true;
@@ -233,5 +241,254 @@ describe('HMR Runtime', () => {
     expect(container.textContent).toBe('[v2][v2][v2]');
 
     consoleSpy.mockRestore();
+  });
+
+  describe('updates that pass the re-registered proxy', () => {
+    // An updated module registers its component while it evaluates, so the
+    // accept callback receives that module's proxy, not the raw function.
+    const text = (value: string) => () => {
+      const el = document.createElement('p');
+      el.textContent = value;
+      return el;
+    };
+
+    beforeEach(() => {
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('swaps the instance on every update', () => {
+      const id = 'test::ProxyUpdate';
+      const V1 = _registerComponent(id, text('v1'));
+      container.appendChild(_createComponent(V1, {}));
+
+      for (const version of ['v2', 'v3', 'v4']) {
+        _hotReplace(id, _registerComponent(id, text(version)));
+        expect(container.innerHTML).toBe(`<p>${version}</p>`);
+      }
+    });
+
+    it('keeps tracking instances after an update with a raw function', () => {
+      const id = 'test::RawTwice';
+      const V1 = _registerComponent(id, text('v1'));
+      container.appendChild(_createComponent(V1, {}));
+      _hotReplace(id, text('v2'));
+      _hotReplace(id, text('v3'));
+      expect(container.innerHTML).toBe('<p>v3</p>');
+    });
+
+    it('re-renders with the registered version when no component is passed', () => {
+      const id = 'test::NoComponent';
+      const V1 = _registerComponent(id, text('v1'));
+      container.appendChild(_createComponent(V1, {}));
+      _registerComponent(id, text('v2'));
+      _hotReplace(id);
+      expect(container.innerHTML).toBe('<p>v2</p>');
+    });
+
+    it('keeps the context of the component it replaces', () => {
+      const Name = createContext('none');
+      const id = 'test::Context';
+      const child = (version: string) => () => text(`${version}:${inject(Name)}`)();
+      const V1 = _registerComponent(id, child('v1'));
+      const Parent = () => {
+        provide(Name, 'provided');
+        const root = document.createElement('div');
+        root.appendChild(_createComponent(V1, {}));
+        return root;
+      };
+      container.appendChild(_createComponent(Parent, {}));
+      expect(container.textContent).toBe('v1:provided');
+
+      _hotReplace(id, _registerComponent(id, child('v2')));
+      expect(container.textContent).toBe('v2:provided');
+    });
+
+    it('disposes replaced scopes, and new ones along with their parent', () => {
+      const disposed: string[] = [];
+      const id = 'test::Dispose';
+      const child = (version: string) => () => {
+        onCleanup(() => disposed.push(version));
+        return text(version)();
+      };
+      const V1 = _registerComponent(id, child('v1'));
+      const parent = createScope(() => {
+        container.appendChild(_createComponent(V1, {}));
+      });
+      _hotReplace(id, _registerComponent(id, child('v2')));
+      expect(disposed).toEqual(['v1']);
+      parent.dispose();
+      expect(disposed).toEqual(['v1', 'v2']);
+    });
+
+    it('does not re-render an instance whose scope is already disposed', () => {
+      const id = 'test::Unmounted';
+      const V1 = _registerComponent(id, text('v1'));
+      const parent = createScope(() => {
+        container.appendChild(_createComponent(V1, {}));
+      });
+      parent.dispose();
+      const next = vi.fn(text('v2'));
+      _hotReplace(id, _registerComponent(id, next));
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('switches between an element and a fragment root', () => {
+      const id = 'test::Fragment';
+      const V1 = _registerComponent(id, text('v1'));
+      container.appendChild(_createComponent(V1, {}));
+      const fragment = () => {
+        const frag = document.createDocumentFragment();
+        frag.append(text('a')(), text('b')());
+        return frag;
+      };
+      _hotReplace(id, _registerComponent(id, fragment));
+      expect(container.textContent).toBe('ab');
+      _hotReplace(id, _registerComponent(id, text('v3')));
+      expect(container.innerHTML).toBe('<p>v3</p>');
+    });
+
+    it('asks for a reload when a mounted component has a fragment root', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const id = 'test::FragmentFirst';
+      const V1 = _registerComponent(id, () => {
+        const frag = document.createDocumentFragment();
+        frag.append(text('a')(), text('b')());
+        return frag;
+      });
+      container.appendChild(_createComponent(V1, {}));
+      _hotReplace(id, _registerComponent(id, text('v2')));
+      _hotReplace(id, _registerComponent(id, text('v3')));
+      expect(container.textContent).toBe('ab');
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn.mock.calls[0]![0]).toContain('Reload the page');
+    });
+
+    // These keep the rendered node so they can swap or remove it later.
+    type Holder = [string, (Child: any, on: () => boolean) => () => Node];
+    const off = () => text('off')();
+    const holders: Holder[] = [
+      ['Dynamic', (Child, on) => {
+        const Off = off;
+        return () => _createComponent(Dynamic as any, { get component() { return on() ? Child : Off; } });
+      }],
+      ['transition()', (Child, on) => () => transition(on, () => _createComponent(Child, {}), off)],
+      ['transitionGroup()', (Child, on) => () =>
+        transitionGroup(() => (on() ? [1] : []), () => _createComponent(Child, {}), off)],
+      ['ErrorBoundary', (Child, on) => () =>
+        _createComponent(ErrorBoundary as any, {
+          fallback: off,
+          get children() {
+            renderEffect(() => { if (!on()) throw new Error('off'); });
+            return _createComponent(Child, {});
+          },
+        })],
+    ];
+    it.each(holders)('is removed by %s after an update', (name, make) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const id = `test::Holder ${name}`;
+      const Child = _registerComponent(id, text('v1'));
+      const [on, setOn] = signal(true);
+      const scope = createScope(() => {
+        container.appendChild(make(Child, on)());
+      });
+      flushSync();
+      expect(container.textContent).toBe('v1');
+      _hotReplace(id, _registerComponent(id, text('v2')));
+      expect(container.textContent).toBe('v2');
+      setOn(false);
+      flushSync();
+      expect(container.textContent).toBe('off');
+      scope.dispose();
+    });
+
+    it('mounts the updated version after a pending Suspense resolves', () => {
+      const id = 'test::Suspended';
+      const [loading, setLoading] = signal(true);
+      const child = (version: string) => () => {
+        let scope = getCurrentScope();
+        while (scope && !scope.getContext(SUSPENSE_CONTEXT_KEY)) scope = scope.parent;
+        (scope!.getContext(SUSPENSE_CONTEXT_KEY) as SuspenseBoundary).register(loading);
+        return text(version)();
+      };
+      const Child = _registerComponent(id, child('v1'));
+      const dispose = render(
+        () => Suspense({
+          fallback: document.createTextNode('loading'),
+          children: () => _createComponent(Child, {}),
+        }),
+        container,
+      );
+      flushSync();
+      expect(container.textContent).toBe('loading');
+      _hotReplace(id, _registerComponent(id, child('v2')));
+      expect(container.textContent).toBe('loading');
+      setLoading(false);
+      flushSync();
+      expect(container.innerHTML).toBe('<p>v2</p>');
+      dispose();
+    });
+
+    it('is removed when it was a lazy() fallback', async () => {
+      const id = 'test::LazyFallback';
+      const Fallback = _registerComponent(id, text('v1'));
+      let resolve!: (mod: any) => void;
+      const loaded = new Promise<any>((r) => { resolve = r; });
+      const Lazy = lazy(() => loaded, { fallback: () => _createComponent(Fallback, {}) });
+      container.appendChild(_createComponent(Lazy as any, {}));
+      _hotReplace(id, _registerComponent(id, text('v2')));
+      expect(container.textContent).toBe('v2');
+      resolve({ default: text('page') });
+      await new Promise((r) => setTimeout(r));
+      expect(container.textContent).toBe('page');
+    });
+
+    it('is removed with its portal after an update', () => {
+      const id = 'test::Portal';
+      const Child = _registerComponent(id, text('v1'));
+      const scope = createScope(() => {
+        portal(() => _createComponent(Child, {}), container);
+      });
+      _hotReplace(id, _registerComponent(id, text('v2')));
+      expect(container.textContent).toBe('v2');
+      scope.dispose();
+      expect(container.textContent).toBe('');
+    });
+
+    it('does not re-render an error node whose parent is already disposed', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const id = 'test::UnmountedError';
+      const V1 = _registerComponent(id, text('v1'));
+      const parent = createScope(() => {
+        container.appendChild(_createComponent(V1, {}));
+      });
+      _hotReplace(id, _registerComponent(id, () => { throw new Error('typo'); }));
+      expect(container.textContent).toContain('typo');
+      parent.dispose();
+      const next = vi.fn(text('v3'));
+      _hotReplace(id, _registerComponent(id, next));
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('updates a component and a wrapper that share a root node', () => {
+      const disposed: string[] = [];
+      const Inner = _registerComponent('test::Inner', text('inner1'));
+      const outer = (version: string) => () => {
+        onCleanup(() => disposed.push(version));
+        return _createComponent(Inner, {});
+      };
+      const Outer = _registerComponent('test::Outer', outer('outer1'));
+      container.appendChild(_createComponent(Outer, {}));
+
+      _hotReplace('test::Inner', _registerComponent('test::Inner', text('inner2')));
+      expect(container.innerHTML).toBe('<p>inner2</p>');
+      expect(disposed).toEqual([]);
+
+      _hotReplace('test::Outer', _registerComponent('test::Outer', outer('outer2')));
+      expect(container.innerHTML).toBe('<p>inner2</p>');
+      expect(disposed).toEqual(['outer1']);
+    });
   });
 });

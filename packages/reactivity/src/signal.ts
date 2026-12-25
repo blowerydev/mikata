@@ -21,8 +21,8 @@ import { registerNode, unregisterNode } from './debug';
 import { SIGNAL_BRAND } from './brand';
 
 // The getter carries its node under a module-private symbol so subscribe()
-// can find it. A WeakMap keyed by getter did the same job but cost ~4x more
-// per signal to create, plus ephemeron work on every GC.
+// can find it. A WeakMap keyed by getter would make signals more expensive
+// to create and add ephemeron work to every GC.
 const SIGNAL_NODE = Symbol('mikata.signalNode');
 
 export type ReadSignal<T> = (() => T) & { [SIGNAL_BRAND]: true };
@@ -106,6 +106,10 @@ export function signal<T>(initialValue: T, label?: string): Signal<T> {
  * changed signal value and does not need dependency tracking, cleanup scopes,
  * or scheduler ordering. Use effect() when the callback reads dynamic
  * dependencies or participates in component lifecycle cleanup.
+ *
+ * `fn` is called immediately with the current value, then synchronously each
+ * time the value changes, even inside `batch()`. Only signal getters are
+ * accepted; passing a computed throws.
  */
 export function subscribe<T>(
   source: ReadSignal<T>,

@@ -27,7 +27,7 @@ import { SIGNAL_BRAND } from './brand';
 /**
  * State and behavior of one computed. Methods live on the prototype rather
  * than as per-instance closures: a chain of computeds revalidates through
- * `_revalidate`/`update` recursively, and shared methods keep those call
+ * `_revalidate`/`_update` recursively, and shared methods keep those call
  * sites monomorphic (and each computed cheaper to create).
  */
 class ComputedNode<T> implements ReactiveNode {
@@ -67,7 +67,7 @@ class ComputedNode<T> implements ReactiveNode {
     cleanupPropertySources(this);
     this._hasPropertyDeps = false;
     pushSubscriber(this, trackEpoch);
-    if (__DEV__) setInsideComputed(true);
+    const wasInsideComputed = __DEV__ ? setInsideComputed(true) : false;
     // Leaving the error state is a change even when the value matches the
     // one cached before the error: readers saw a throw in between.
     const recovering = this._hasError;
@@ -93,7 +93,7 @@ class ComputedNode<T> implements ReactiveNode {
       this._version++;
       throw e;
     } finally {
-      if (__DEV__) setInsideComputed(false);
+      if (__DEV__) setInsideComputed(wasInsideComputed);
       popSubscriber();
       cleanupStaleSources(this, trackEpoch);
       this._computing = false;
@@ -112,8 +112,8 @@ class ComputedNode<T> implements ReactiveNode {
    * property deps aren't versioned, so their presence forces a re-run.
    */
   _update(): boolean {
-    // A cached error is retried whenever we're dirty: a source may have
-    // recovered to the same version-less state it had before throwing.
+    // In the error state, always re-run `fn` instead of relying on the
+    // version check below.
     if (!this._initialized || this._hasPropertyDeps || this._hasError) {
       return this._recompute();
     }

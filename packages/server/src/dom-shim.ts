@@ -171,6 +171,7 @@ export abstract class SNode {
 
 export class SText extends SNode {
   nodeType = TEXT_NODE as typeof TEXT_NODE;
+  /** Written directly by compiled text bindings. */
   data: string;
 
   constructor(data: string) {
@@ -186,7 +187,6 @@ export class SText extends SNode {
     this.data = v;
   }
 
-  // Compiler text-bake optimisation writes to `.data` directly.
   cloneNode(): SText {
     return new SText(this.data);
   }
@@ -221,15 +221,29 @@ class SStyle {
     this._props = [];
   }
 
+  /** Split assigned `cssText` into properties, so one can be changed. */
+  private _parseText(): void {
+    if (!this._text) return;
+    // A `;` inside quotes or parentheses is part of the value.
+    const declarations = this._text.match(/(?:"[^"]*"|'[^']*'|\([^)]*\)|[^;"'(])+/g) ?? [];
+    this._text = '';
+    for (const declaration of declarations) {
+      const colon = declaration.indexOf(':');
+      if (colon < 0) continue;
+      this.setProperty(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
+    }
+  }
+
   setProperty(prop: string, value: string): void {
-    // Adopting a key wins — later sets replace earlier ones with the same prop.
+    this._parseText();
+    // A later set of the same property replaces the earlier one.
     const i = this._props.findIndex(([k]) => k === prop);
     if (i >= 0) this._props[i][1] = value;
     else this._props.push([prop, value]);
-    this._text = '';
   }
 
   removeProperty(prop: string): string {
+    this._parseText();
     const i = this._props.findIndex(([k]) => k === prop);
     if (i >= 0) {
       const [, v] = this._props.splice(i, 1)[0];
@@ -256,10 +270,8 @@ export class SElement extends SNode {
   tagName: string; // uppercase, matches DOM
   private _attrs: Map<string, string> = new Map();
   private _style: SStyle = new SStyle();
-  // Stored separately so the real-DOM `className` getter behaviour is faithful.
+  // Kept apart from `_attrs`; the serializer emits it as `class`.
   private _className = '';
-  // innerHTML content captured raw (used for the template-parsing path).
-  private _innerHTMLRaw: string | null = null;
 
   constructor(tag: string) {
     super();
@@ -301,15 +313,10 @@ export class SElement extends SNode {
 
   // ---- Reflected HTML boolean properties ----
   //
-  // A handful of boolean props (hidden, disabled, readonly, required,
-  // checked, selected, autofocus, multiple, open) reflect to attributes
-  // in the real DOM. Components commonly write `el.hidden = true` or
-  // `input.disabled = !!props.disabled`; without these setters the
-  // shim silently drops the write and SSR HTML goes out with the
-  // attribute missing, producing a visible flash on hydration when the
-  // client finally applies the state. Each reflected prop: setting
-  // `true` adds the boolean attribute (empty value), `false` removes
-  // it. The getter reads back from the attribute bag.
+  // Boolean properties stored as attributes, so a component's
+  // `el.disabled = true` reaches the SSR HTML instead of flashing in on
+  // hydration. `checked` and `selected` don't reflect in a real DOM; they
+  // do here so the markup carries the initial state.
   get hidden(): boolean { return this.hasAttribute('hidden'); }
   set hidden(v: boolean) {
     if (v) this.setAttribute('hidden', '');
@@ -385,11 +392,9 @@ export class SElement extends SNode {
     }
   }
 
-  // HTMLElement.dataset — proxies to data-* attributes. The real DOM
-  // camelCase-to-kebab-case converts on access (el.dataset.fooBar →
-  // data-foo-bar); @mikata/ui only uses single-token keys so simple
-  // camel→kebab handles every current caller. Lazy so elements that
-  // never touch dataset pay nothing.
+  // HTMLElement.dataset — maps camelCase keys to data-* attributes
+  // (el.dataset.fooBar → data-foo-bar). Lazy so elements that never touch
+  // dataset pay nothing.
   private _dataset: DOMStringMap | null = null;
   get dataset(): DOMStringMap {
     if (!this._dataset) {
@@ -437,15 +442,13 @@ export class SElement extends SNode {
   }
 
   get innerHTML(): string {
-    if (this._innerHTMLRaw != null) return this._innerHTMLRaw;
-    // Best-effort serialisation of current children.
+    const root: SNode = this instanceof STemplateElement ? this.content : this;
     let out = '';
-    for (const c of this.childNodes) out += serializeForInner(c);
+    for (const c of root.childNodes) out += serializeForInner(c, this.tagName);
     return out;
   }
 
   set innerHTML(v: string) {
-    this._innerHTMLRaw = v;
     this.childNodes = [];
     if (this.tagName === 'TEMPLATE') {
       // <template>'s children live under .content.
@@ -478,7 +481,7 @@ export class SElement extends SNode {
   // ---- misc real-DOM shim hooks tolerated by runtime code ----
 
   querySelector(): SElement | null {
-    // Portals that call this on the server render nothing.
+    // Selector lookups find nothing on the server.
     return null;
   }
 
@@ -527,10 +530,9 @@ export class SDocumentFragment extends SNode {
 
 /**
  * <template> — `innerHTML = "..."` parses the input into `.content`
- * (a DocumentFragment), matching real DOM semantics. The compiler uses
- * `_template('<div>...</div>').content.firstChild` indirectly via
- * `document.createElement('template')`; `firstChild` on the template
- * element itself returns the same parsed first child.
+ * (a DocumentFragment), which is where the runtime's `_template()` reads
+ * it from. Unlike a real `<template>`, `firstChild` on the element itself
+ * also returns the parsed first child.
  */
 class STemplateElement extends SElement {
   content: SDocumentFragment;
@@ -541,9 +543,6 @@ class STemplateElement extends SElement {
   }
 
   get firstChild(): SNode | null {
-    // `<template>.firstChild` on a template with innerHTML set returns its
-    // content's first child in no-VDOM compilers (Mikata's runtime reads
-    // `.content.firstChild` directly anyway — but we align for safety).
     return this.content.firstChild ?? super.firstChild;
   }
 }
@@ -561,9 +560,9 @@ class SDocument {
   /**
    * SVG-aware element creation. Imperative components that use inline
    * checkmarks / icons (Checkbox, Radio, Loader with <svg>) reach for
-   * this. The shim ignores the namespace - we don't paint, so the
-   * distinction doesn't affect the serialised markup beyond the tag
-   * name, which is already preserved.
+   * this. The shim ignores the namespace. Tag names are serialised in
+   * lowercase; HTML parsers restore the case of SVG ones such as
+   * `linearGradient`.
    */
   createElementNS(_ns: string, tag: string): SElement {
     return new SElement(tag);
@@ -709,8 +708,14 @@ function createShim(): ActiveShim {
 //     source, track, wbr
 //   - text (already HTML-escaped)
 //   - comment placeholders: <!>
-// We implement exactly that; anything richer goes through user `innerHTML`
-// which the runtime warns about and doesn't walk over.
+// The parser also accepts full comments, any attribute quoting and numeric
+// entities, because it handles user `innerHTML` and the rendered HTML that
+// `verifyHydration` re-reads. It is not a general HTML parser.
+
+/** Elements whose text is taken literally, with no entities. */
+export function isRawTextElement(tag: string): boolean {
+  return /^(?:script|style)$/i.test(tag);
+}
 
 export const VOID_ELEMENTS = new Set([
   'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
@@ -766,10 +771,17 @@ function parseHTMLInto(html: string, parent: SNode): void {
         else if (k === 'style') el.style = v;
         else el.setAttribute(k, v);
       }
-      if (!VOID_ELEMENTS.has(tag.toLowerCase()) && !selfClosing) {
-        stack.push(el);
-      }
       i = openEnd + 1;
+      if (selfClosing || VOID_ELEMENTS.has(tag.toLowerCase())) continue;
+      if (isRawTextElement(tag)) {
+        const close = new RegExp(`</${tag}[\\s/>]`, 'i').exec(html.slice(i));
+        const text = html.slice(i, close ? i + close.index : n);
+        if (text) el.appendChild(new SText(text));
+        i += text.length;
+        if (close) i = html.indexOf('>', i) + 1 || n;
+        continue;
+      }
+      stack.push(el);
       continue;
     }
 
@@ -860,8 +872,11 @@ function unescapeEntities(s: string): string {
     .replace(/&amp;/g, '&');
 }
 
-function serializeForInner(node: SNode): string {
-  if (node.nodeType === TEXT_NODE) return escapeText((node as SText).data);
+function serializeForInner(node: SNode, parentTag: string): string {
+  if (node.nodeType === TEXT_NODE) {
+    const { data } = node as SText;
+    return isRawTextElement(parentTag) ? data : escapeText(data);
+  }
   if (node.nodeType === COMMENT_NODE) return `<!--${escapeComment((node as SComment).data)}-->`;
   if (node.nodeType === ELEMENT_NODE) {
     const el = node as SElement;
@@ -875,7 +890,7 @@ function serializeForInner(node: SNode): string {
     }
     out += '>';
     if (!VOID_ELEMENTS.has(tag)) {
-      for (const c of el.childNodes) out += serializeForInner(c);
+      for (const c of el.childNodes) out += serializeForInner(c, tag);
       out += `</${tag}>`;
     }
     return out;

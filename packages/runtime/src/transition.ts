@@ -8,22 +8,24 @@
  * and JavaScript animation hooks (for GSAP, Web Animations API, etc).
  *
  * CSS class convention (same as Vue):
- *   {name}-enter-from   → applied at insert, removed after one frame
+ *   {name}-enter-from   → applied at insert, removed after a forced reflow
  *   {name}-enter-active → applied during entire enter phase
- *   {name}-enter-to     → applied after one frame, removed when enter ends
- *   {name}-leave-from   → applied at removal start, removed after one frame
+ *   {name}-enter-to     → applied after that reflow, removed when enter ends
+ *   {name}-leave-from   → applied at removal start, removed after a forced reflow
  *   {name}-leave-active → applied during entire leave phase
- *   {name}-leave-to     → applied after one frame, removed when leave ends
+ *   {name}-leave-to     → applied after that reflow, removed when leave ends
  */
 
 import {
   renderEffect,
+  signal,
   createScope,
   getCurrentScope,
   runWithOwner,
   suppressLeakTracking,
   type Scope,
 } from '@mikata/reactivity';
+import { _latestNode } from './replaced-nodes';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -48,8 +50,9 @@ export interface TransitionOptions {
   leaveTo?: string;
 
   /**
-   * Fallback duration in ms. Used if transitionend/animationend
-   * never fires (e.g., no CSS transition defined). Default: 300
+   * Longest time in ms to wait for transitionend/animationend before
+   * finishing the phase; keep it at least as long as the CSS transition.
+   * Ignored for a phase with an onEnter/onLeave hook. Default: 300
    */
   duration?: number;
 
@@ -79,7 +82,7 @@ export interface TransitionOptions {
   onBeforeLeave?: (el: Element) => void;
   /** Called when leave starts. Call `done()` to signal completion. */
   onLeave?: (el: Element, done: () => void) => void;
-  /** Called after leave completes. el has been removed. */
+  /** Called after leave completes, just before el is removed from the DOM. */
   onAfterLeave?: (el: Element) => void;
 }
 
@@ -227,6 +230,9 @@ async function runLeave(
  * Conditional rendering with enter/exit transitions.
  * Same signature as show() but with a transition options argument.
  *
+ * A change to `when` during a running animation takes effect once that
+ * animation ends.
+ *
  * Usage:
  *   transition(
  *     () => visible(),
@@ -267,11 +273,21 @@ export function transition<T>(
   let currentBranch: 'render' | 'fallback' | 'none' = 'none';
   let isFirstRender = true;
   let transitioning = false;
+  // Bumped after an animation that a change arrived during, to catch up.
+  let missedChange = false;
+  const [settled, setSettled] = signal(0);
+  const finish = () => {
+    transitioning = false;
+    if (!missedChange) return;
+    missedChange = false;
+    setSettled((n) => n + 1);
+  };
   // Branches outlive the effect run that mounts them, so they belong to
   // the owner rather than the effect's per-run scope.
   const owner = getCurrentScope();
 
   renderEffect(() => runWithOwner(owner, () => {
+    settled();
     const value = when();
     const newBranch: 'render' | 'fallback' | 'none' = value
       ? 'render'
@@ -279,10 +295,13 @@ export function transition<T>(
         ? 'fallback'
         : 'none';
 
+    if (transitioning) {
+      missedChange = true;
+      return;
+    }
     if (newBranch === currentBranch) return;
-    if (transitioning) return;
 
-    const oldNode = currentNode;
+    const oldNode = _latestNode(currentNode);
     const oldScope = currentScope;
     const isInitial = isFirstRender;
     isFirstRender = false;
@@ -342,17 +361,11 @@ export function transition<T>(
     transitioning = true;
 
     if (options.mode === 'out-in') {
-      doOutIn(parent, oldNode, newNode!, oldScope, options).then(() => {
-        transitioning = false;
-      });
+      doOutIn(parent, oldNode, newNode!, oldScope, options).then(finish);
     } else if (options.mode === 'in-out') {
-      doInOut(parent, oldNode, newNode!, oldScope, options).then(() => {
-        transitioning = false;
-      });
+      doInOut(parent, oldNode, newNode!, oldScope, options).then(finish);
     } else {
-      doSimultaneous(parent, oldNode, newNode!, oldScope, options).then(() => {
-        transitioning = false;
-      });
+      doSimultaneous(parent, oldNode, newNode!, oldScope, options).then(finish);
     }
   }));
 
@@ -400,7 +413,8 @@ async function doSimultaneous(
 
 /**
  * List rendering with per-item enter/exit transitions.
- * Same signature as each() but with a transition options argument.
+ * Same signature as each() but with a transition options argument, and
+ * `index` is fixed when an item is created: it does not update on reorder.
  *
  * Usage:
  *   transitionGroup(
@@ -442,6 +456,11 @@ export function transitionGroup<T>(
     const parent = marker.parentNode;
     if (!parent) return;
     const shouldAnimate = animated && (!isFirstRender || !!opts.appear);
+
+    if (__DEV__) {
+      for (const entry of entries) entry.node = _latestNode(entry.node);
+      if (fallbackEntry) fallbackEntry.node = _latestNode(fallbackEntry.node);
+    }
 
     // Remove fallback if it exists
     if (fallbackEntry) {

@@ -1,6 +1,6 @@
 /**
- * Internal date utilities used by Calendar, DatePicker, MonthPicker,
- * YearPicker, DateInput and TimeInput. Pure functions; no external deps.
+ * Internal date utilities shared by the calendar, picker and date-input
+ * components. Pure functions; no external deps.
  * Month indices are 0-based to match JS `Date`.
  */
 
@@ -80,7 +80,7 @@ export function getFirstDayOfWeek(locale: string): number {
       getWeekInfo?: () => { firstDay: number };
     });
     const wi = info.getWeekInfo ? info.getWeekInfo() : info.weekInfo;
-    if (wi?.firstDay) return wi.firstDay % 7; // ICU: Mon=1..Sun=7 → 0..6
+    if (wi?.firstDay) return wi.firstDay % 7; // Intl weekInfo: Mon=1..Sun=7 → Sun=0..Sat=6
   } catch { /* noop */ }
   return 1;
 }

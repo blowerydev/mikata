@@ -21,6 +21,11 @@ export interface ValibotResolverOptions {
   messages?: (issue: ValibotIssue) => string | Node | null | undefined;
 }
 
+/**
+ * Valibot resolver. Maps issues to a flat `FormErrors` map keyed by dotted
+ * path, keeping the first issue per path. Return `null` from `messages` to
+ * keep Valibot's message.
+ */
 export function valibotResolver<Values>(
   schema: unknown,
   options: ValibotResolverOptions

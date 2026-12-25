@@ -45,7 +45,12 @@ function handleKey(event: KeyboardEvent) {
   }
 }
 
-/** Portals are siblings. Only the last one may handle input or restore focus. */
+/**
+ * Push a dialog: locks scroll, makes the background inert, and moves focus into
+ * `panel`. Undone via `onCleanup` in the current scope. Dialog portals are
+ * siblings, so only the topmost one handles keys or restores focus; the
+ * returned function reports whether this dialog is topmost.
+ */
 export function pushDialog(root: HTMLElement, panel: HTMLElement, escape?: () => void) {
   const entry: Dialog = { root, panel, escape, trigger: document.activeElement as HTMLElement | null };
   if (!stack.length) {

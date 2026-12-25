@@ -67,6 +67,20 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
       }
     };
 
+    const wire = (input: HTMLInputElement, label: HTMLLabelElement, value: number) => {
+      input.addEventListener('change', () => {
+        current = value;
+        paint(current);
+        syncChecked();
+        props.onChange?.(value);
+      });
+      label.addEventListener('mouseenter', () => {
+        if (readOnly) return;
+        paint(value);
+        props.onHover?.(value);
+      });
+    };
+
     if (root.firstChild) {
       // Hydrate path: grab references to the SSR fill spans in order.
       const groups = root.querySelectorAll('.mkt-rating__symbol-group');
@@ -74,28 +88,13 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
         const fill = g.querySelector('.mkt-rating__symbol-body--fill');
         if (fill) fillSpans.push(fill as HTMLElement);
       });
-      // Re-wire events on the existing inputs.
-      for (let i = 0; i < count; i++) {
-        for (let f = 1; f <= fractions; f++) {
-          const fracVal = i + f * step;
-          const inputId = `${name}-${i}-${f}`;
-          const input = root.querySelector(`#${CSS.escape(inputId)}`) as HTMLInputElement | null;
-          if (!input) continue;
-          inputs.push(input);
-          input.addEventListener('change', () => {
-            current = fracVal;
-            paint(current);
-            syncChecked();
-            props.onChange?.(fracVal);
-          });
-          const label = root.querySelector(`label[for="${inputId}"]`);
-          label?.addEventListener('mouseenter', () => {
-            if (readOnly) return;
-            paint(fracVal);
-            props.onHover?.(fracVal);
-          });
-        }
-      }
+      // Re-wire events by position: the server's ids come from its own
+      // counter and don't match `name` here.
+      const labels = root.querySelectorAll('label');
+      root.querySelectorAll('input').forEach((input, index) => {
+        inputs.push(input);
+        wire(input, labels[index]!, Number(input.value));
+      });
     } else {
       for (let i = 0; i < count; i++) {
         const symbolGroup = document.createElement('span');
@@ -132,13 +131,6 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
           if (Math.abs(current - fracVal) < 1e-6) input.checked = true;
           inputs.push(input);
 
-          input.addEventListener('change', () => {
-            current = fracVal;
-            paint(current);
-            syncChecked();
-            props.onChange?.(fracVal);
-          });
-
           const label = document.createElement('label');
           renderEffect(() => {
             label.className = mergeClasses('mkt-rating__label', props.classNames?.label);
@@ -148,12 +140,7 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
           label.style.left = `${((f - 1) / fractions) * 100}%`;
           label.setAttribute('aria-label', `${fracVal} of ${count}`);
 
-          label.addEventListener('mouseenter', () => {
-            if (readOnly) return;
-            paint(fracVal);
-            props.onHover?.(fracVal);
-          });
-
+          wire(input, label, fracVal);
           symbolGroup.appendChild(input);
           symbolGroup.appendChild(label);
         }

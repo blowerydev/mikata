@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
- * Checks on the published shape of the packages (run against `dist`, so
- * `pnpm build` must have run first, as for every cross-package test).
+ * Checks on the published shape of the packages. Runs against `dist`, so
+ * `pnpm build` must have run first (other tests resolve to package sources).
  *
  *   - Sibling @mikata/* packages are peer dependencies, so an app never
  *     ends up with two copies of the reactive runtime.
@@ -63,6 +63,40 @@ describe('Kit subpath contexts', () => {
       });
     }
   });
+});
+
+describe('ESLint plugin CommonJS build', () => {
+  const pluginDir = path.join(packagesDir, 'eslint-plugin');
+  const requireFromPlugin = createRequire(path.join(pluginDir, 'package.json'));
+
+  it('exposes the plugin fields on the required module', () => {
+    const plugin = requireFromPlugin('@mikata/eslint-plugin');
+    expect(plugin.configs).toBe(plugin.default.configs);
+    expect(plugin.rules).toBe(plugin.default.rules);
+  });
+
+  it.each(['legacy-recommended', 'legacy-recommended-kit'])(
+    'loads plugin:@mikata/%s from an eslintrc config',
+    async (preset) => {
+      const { LegacyESLint } = requireFromPlugin('eslint/use-at-your-own-risk');
+      const eslint = new LegacyESLint({
+        cwd: pluginDir,
+        useEslintrc: false,
+        resolvePluginsRelativeTo: pluginDir,
+        overrideConfig: {
+          root: true,
+          extends: [`plugin:@mikata/${preset}`],
+          parserOptions: { ecmaVersion: 2022, sourceType: 'module' },
+        },
+      });
+      const [result] = await eslint.lintText('export async function App() {}', {
+        filePath: 'app.js',
+      });
+      expect(result.messages.map((m: { ruleId: string }) => m.ruleId)).toContain(
+        '@mikata/no-async-component',
+      );
+    },
+  );
 });
 
 type Manifest = {

@@ -63,6 +63,35 @@ describe('yupResolver', () => {
   it('maps inner errors', () => {
     expect(yupResolver(mockYup())({ name: '' })).toEqual({ name: 'Required' });
   });
+
+  function yupThrowing(error: unknown) {
+    return yupResolver({
+      validateSync() {
+        throw error;
+      },
+    });
+  }
+
+  it('reports errors about the whole object under an empty path', () => {
+    const resolve = yupThrowing({ inner: [], path: '', message: 'Passwords must match' });
+    expect(resolve({})).toEqual({ '': 'Passwords must match' });
+  });
+
+  it('converts bracketed list paths to dotted paths', () => {
+    const resolve = yupThrowing({
+      inner: [
+        { path: 'friends[1].name', message: 'Required' },
+        { path: '["first.name"]', message: 'Too short' },
+      ],
+      message: '2 errors occurred',
+    });
+    expect(resolve({})).toEqual({ 'friends.1.name': 'Required', 'first.name': 'Too short' });
+  });
+
+  it('rethrows anything that is not a validation error', () => {
+    const resolve = yupThrowing(new Error('async test in a sync schema'));
+    expect(() => resolve({})).toThrow('async test in a sync schema');
+  });
 });
 
 describe('valibotResolver', () => {

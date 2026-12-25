@@ -1,9 +1,8 @@
 .mkt-checkbox {
   display: inline-flex;
-  /* `center` works for the common case (a single-line label); when a
-     description or error slot is visible below the label, each text
-     child adds the bottom-aligned mass back, so the visual centre
-     still lands on the icon/label row. */
+  /* Centres the icon against the whole text column, so it lines up with
+     a single-line label but sits lower when a description or error
+     is visible. */
   align-items: center;
   gap: var(--mkt-space-2);
   cursor: pointer;

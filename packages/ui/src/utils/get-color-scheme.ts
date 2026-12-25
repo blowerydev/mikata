@@ -1,9 +1,6 @@
 /**
- * Detect the current color scheme from the nearest ThemeProvider in the DOM.
- * Falls back to 'light' if no ThemeProvider is found.
- *
- * Used by components that render outside the ThemeProvider tree
- * (Toast, Modal, Drawer) to mirror the color scheme attribute.
+ * Color scheme of the first themed element in the document, or 'light' if
+ * there is none.
  */
 export function getColorScheme(): 'light' | 'dark' {
   const themed = document.querySelector('[data-mkt-color-scheme]');
@@ -11,11 +8,11 @@ export function getColorScheme(): 'light' | 'dark' {
 }
 
 /**
- * Copy the ThemeProvider's CSS custom properties, color scheme, and writing
- * direction onto a portal element that renders outside the ThemeProvider
- * tree (e.g. Modal, Toast, Drawer, Popover). This ensures theming cascades
- * correctly and RTL-aware CSS (`inset-inline-start`, `margin-inline-end`,
- * etc.) resolves to the right physical edge.
+ * Copy the CSS custom properties, color scheme, and writing direction of the
+ * first ThemeProvider in the document onto a portal element that renders
+ * outside the ThemeProvider tree (e.g. Modal, Toast, Drawer, Affix). This
+ * ensures theming cascades correctly and RTL-aware CSS (`inset-inline-start`,
+ * `margin-inline-end`, etc.) resolves to the right physical edge.
  */
 export function applyThemeToPortal(el: HTMLElement): void {
   const themed = document.querySelector('[data-mkt-theme]') as HTMLElement | null;

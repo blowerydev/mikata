@@ -77,16 +77,10 @@ export interface CreateRequestHandlerOptions {
   headMarker?: string;
   /**
    * When `true`, read `x-forwarded-host` and `x-forwarded-proto` to
-   * build `request.url`. Default: `false`. Only enable when a trusted
-   * reverse proxy fronts this server and is guaranteed to overwrite
-   * any client-supplied forwarded headers - otherwise a remote client
-   * can poison `request.url`, which cascades into open redirects,
-   * origin-check bypasses, and OAuth callback tampering.
-   *
-   * Without this flag, the handler reads `req.headers.host` and
-   * infers the scheme from `req.socket.encrypted`. Falls back to
-   * `localhost` only when no host header is present at all (curl
-   * `--no-host`, synthetic test harnesses).
+   * build `request.url`. Default: `false`, which uses the `Host` header
+   * and the socket's scheme. Enable only behind a reverse proxy that
+   * overwrites client-supplied forwarded headers; otherwise a remote
+   * client can poison `request.url`.
    */
   trustProxy?: boolean;
   /**
@@ -132,9 +126,8 @@ export function createRequestHandler(
     const pathname = rawUrl.split('?')[0];
 
     // Prefer static assets first so hashed Vite bundles never race the
-    // SSR path. Only valid for safe methods — a POST to a .js URL is
-    // almost certainly a misrouted mutation that belongs in the render
-    // path (where the 405 will come from the route not matching).
+    // SSR path. Only for safe methods; a POST to an asset-like URL is a
+    // mutation that belongs in the render path.
     if ((method === 'GET' || method === 'HEAD') && ASSET_EXT_RE.test(pathname)) {
       let served: boolean;
       try {
@@ -233,7 +226,7 @@ async function tryServeStatic(
   } catch {
     return false;
   }
-  // Strip the leading slash so `path.join` doesn't treat it as an
+  // Strip the leading slash so `path.resolve` doesn't treat it as an
   // absolute path and escape `clientDir`.
   const rel = decoded.replace(/^\/+/, '');
   const abs = path.resolve(clientDir, rel);
@@ -261,9 +254,9 @@ async function tryServeStatic(
   res.statusCode = 200;
   res.setHeader('Content-Type', contentType);
   res.setHeader('Content-Length', String(stat.size));
-  // Vite's filenames include content hashes, so assets are effectively
-  // immutable. Browsers will honour the cache for a year.
-  if (/[.-][a-f0-9]{8,}\./i.test(path.basename(abs))) {
+  // A content hash in the name means the file never changes, so browsers can
+  // cache it for a year.
+  if (hasContentHash(path.relative(clientDir, abs))) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   }
 
@@ -276,4 +269,17 @@ async function tryServeStatic(
   // rejects on read errors so the caller can answer instead of hanging.
   await pipeline(createReadStream(abs), res);
   return true;
+}
+
+/**
+ * True for `name.<hex hash>.ext`, and for the 8-character base64url hashes
+ * Vite puts in `assets/`. An all-lowercase match there is taken for a word
+ * (`logo-original.png`), since a real hash is almost never one.
+ */
+function hasContentHash(file: string): boolean {
+  const name = path.basename(file);
+  if (/[.-][a-f0-9]{8,}\./i.test(name)) return true;
+  if (!file.split(path.sep).includes('assets')) return false;
+  const hash = /-([\w-]{8})\./.exec(name)?.[1];
+  return hash !== undefined && /[^a-z]/.test(hash);
 }

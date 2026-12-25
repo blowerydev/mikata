@@ -39,12 +39,12 @@ export interface CalendarProps extends MikataBaseProps {
   locale?: string;
   /** Override the locale's first day of week (0 = Sun, 1 = Mon, …). */
   firstDayOfWeek?: number;
-  /** Called with the newly selected Date, Date[] (multiple) or [Date, Date] (range). */
+  /** Called with the newly selected Date, Date[] (multiple) or [start, end] (range; end is null until the second pick). */
   onChange?: (value: Date | Date[] | [Date | null, Date | null]) => void;
   /** Called when the viewed month changes. */
   onDateChange?: (date: Date) => void;
   size?: MikataSize;
-  /** Hide the "week" label row. */
+  /** Hide the row of weekday names. */
   hideWeekdays?: boolean;
   /** Hide outside-month days. */
   hideOutsideDates?: boolean;

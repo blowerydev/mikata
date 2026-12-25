@@ -1,9 +1,8 @@
 /**
  * `<Form>` component for `@mikata/kit`.
  *
- * Renders a plain `<form method="post">` — but with JS enabled, the
- * first submit is intercepted and handled by `fetch()` so the page
- * doesn't reload:
+ * Renders a plain `<form method="post">` — but with JS enabled, submits
+ * are intercepted and handled by `fetch()` so the page doesn't reload:
  *
  *   1. POST to the form's action URL with `Accept: application/json`
  *      and an `X-Mikata-Form: 1` header so the server adapter
@@ -11,8 +10,9 @@
  *   2. Update the action + loader stores with the JSON payload —
  *      consumers of `useActionData()` / `useLoaderData()` rerender
  *      against the new values automatically.
- *   3. Follow any `redirect` the response included by calling
- *      `router.navigate()`.
+ *   3. Follow any `redirect` the response included: via
+ *      `router.navigate()` inside the app, otherwise with a full
+ *      navigation.
  *
  * Without JS the browser handles the whole flow natively: it POSTs
  * to `action`, the server adapter runs the action + loaders and
@@ -44,7 +44,8 @@ export interface FormProps {
   /**
    * Form encoding. `application/x-www-form-urlencoded` is the default
    * and covers most forms; `multipart/form-data` is required when any
-   * `<input type="file">` is present.
+   * `<input type="file">` is present. Only affects native submits;
+   * enhanced submits always send `multipart/form-data`.
    */
   encType?: 'application/x-www-form-urlencoded' | 'multipart/form-data';
   /**
@@ -54,16 +55,15 @@ export interface FormProps {
    */
   reloadDocument?: boolean;
   /**
-   * Skip CSRF protection for this form. The hidden `_csrf` input is
-   * omitted and enhanced submit doesn't send the `X-Mikata-CSRF`
-   * header — the server will refuse the action with `403`. Use only
-   * when the target route deliberately opts out of CSRF (e.g. a public
-   * webhook endpoint accepting form data). Default: `true` (on).
+   * Send the CSRF token with this form: a hidden `_csrf` input, plus the
+   * `X-Mikata-CSRF` header on enhanced submits. Default: `true`. Set
+   * `false` only when posting to an API route, which kit does not
+   * CSRF-check; page actions refuse a submit without the token (`403`).
    */
   csrf?: boolean;
   /**
-   * Called before the enhanced fetch runs. Invoke `event.preventDefault()`
-   * to cancel the submission entirely; otherwise the fetch proceeds.
+   * Called before the form is submitted, with or without `reloadDocument`.
+   * Invoke `event.preventDefault()` to cancel the submission entirely.
    * Useful for client-side validation.
    */
   onSubmit?: (event: SubmitEvent) => void;
@@ -77,13 +77,13 @@ export interface FormProps {
  * adapter writes when it sees `X-Mikata-Form: 1`.
  */
 export interface FormSubmitResponse {
-  /** One entry per matched route that had an `action` export. */
+  /** Entry for the leaf route, if its `action` ran. */
   actionData?: Record<string, unknown>;
   /** One entry per matched route that had a `load` export. */
   loaderData?: Record<string, unknown>;
   /** Present when the action returned a Response with a `Location` header. */
   redirect?: { url: string; status: number };
-  /** HTTP status the response carried. */
+  /** Not set by kit's adapters; read the status from the HTTP response. */
   status?: number;
 }
 
@@ -169,13 +169,13 @@ export function Form(props: FormProps): HTMLFormElement {
     if (!isHydrating()) appendChildren(el, children);
   });
 
-  // Only install the enhancement hook when a live `window.fetch` is
-  // available and we have a kit context to feed the submit path. On
-  // the server we're building markup, not handling events; outside
-  // mount() there's nothing to update, so in both cases we let the
-  // browser submit the form natively.
-  if (typeof window !== 'undefined' && typeof fetch === 'function' && !props.reloadDocument && ctx) {
-    const capturedCtx = ctx;
+  // Only enhance the submit when a live `window.fetch` is available and we
+  // have a kit context to feed the submit path. On the server we're building
+  // markup, not handling events; outside mount() there's nothing to update,
+  // so in both cases we let the browser submit the form natively.
+  const live = typeof window !== 'undefined';
+  const enhanceCtx = typeof fetch === 'function' && !props.reloadDocument ? ctx : undefined;
+  if (live && (enhanceCtx || props.onSubmit)) {
     const capturedCsrf = csrfEnabled ? csrfToken : undefined;
     useEventListener(form, 'submit', (event) => {
       if (event.defaultPrevented) return;
@@ -183,9 +183,10 @@ export function Form(props: FormProps): HTMLFormElement {
         props.onSubmit(event as SubmitEvent);
         if (event.defaultPrevented) return;
       }
+      if (!enhanceCtx) return;
       // Delegate to the enhanced submit path. It calls preventDefault()
       // itself so the browser doesn't also do a native submit.
-      void enhancedSubmit(form, event as SubmitEvent, capturedCtx, capturedCsrf);
+      void enhancedSubmit(form, event as SubmitEvent, enhanceCtx, capturedCsrf);
     });
   }
 
@@ -204,9 +205,10 @@ async function enhancedSubmit(
   const method = (form.dataset.mikataMethod || form.method || 'post').toUpperCase();
   const actionUrl = form.getAttribute('action') || ctx.currentUrl?.() || router.route().path;
 
-  // Build the body from the form itself so the encoding matches what
-  // a native submission would have produced. Using a fresh FormData
-  // also picks up any programmatic changes the onSubmit handler made.
+  // Build the body from the form itself so it holds the same fields a
+  // native submission would, including the submitter button and any
+  // changes the onSubmit handler made. `fetch` always sends FormData as
+  // `multipart/form-data`.
   const formData = new FormData(form, event.submitter ?? undefined);
 
   // Duplicate the token onto a header as well. The server accepts

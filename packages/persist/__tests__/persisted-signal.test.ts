@@ -289,3 +289,18 @@ describe('persistedSignal - adapter smoke', () => {
     expect(sessionStorageAdapter.getItem('x')).toBeNull();
   });
 });
+
+describe('failed initial read', () => {
+  it('resolves ready and keeps the initial value', async () => {
+    const saved = persistedSignal('broken', 5, {
+      sync: false,
+      storage: {
+        getItem: () => Promise.reject(new Error('database is blocked')),
+        setItem: () => {},
+        removeItem: () => {},
+      },
+    });
+    await expect(saved.ready).resolves.toBeUndefined();
+    expect(saved[0]()).toBe(5);
+  });
+});

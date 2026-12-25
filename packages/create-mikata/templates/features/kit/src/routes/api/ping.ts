@@ -1,5 +1,3 @@
-import type { ApiContext } from '@mikata/kit/api';
-
-export async function GET(_ctx: ApiContext): Promise<Response> {
+export async function GET(): Promise<Response> {
   return Response.json({ message: 'pong' });
 }

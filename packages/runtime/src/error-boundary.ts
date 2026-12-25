@@ -21,6 +21,7 @@ import {
 } from '@mikata/reactivity';
 import { isNodeLike } from './dom';
 import { renderBranch } from './control-flow';
+import { _latestNode } from './replaced-nodes';
 
 interface ErrorBoundaryProps {
   fallback: (error: Error, reset: () => void) => Node;
@@ -98,6 +99,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
     }
 
     const next = error ? renderFallback(error) : renderChildren();
+    currentNode = _latestNode(currentNode);
     if (next !== currentNode && currentNode.parentNode) {
       currentNode.parentNode.replaceChild(next, currentNode);
     }

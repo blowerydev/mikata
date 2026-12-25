@@ -1,8 +1,9 @@
 /**
  * Control flow primitives for conditional and list rendering.
  *
- * These are functions (not components) that return DOM nodes.
- * They manage their own reactive scopes for proper cleanup.
+ * show(), each() and switchMatch() are functions that return DOM nodes;
+ * Dynamic is a component. All manage their own reactive scopes for proper
+ * cleanup.
  */
 
 import {
@@ -25,6 +26,7 @@ import {
   currentFrameParent,
 } from './adopt';
 import { isMktSlot } from './dom';
+import { _latestNode } from './replaced-nodes';
 
 const DOCUMENT_FRAGMENT = 11;
 
@@ -137,10 +139,19 @@ function anchorHydratedMarker(marker: Comment): void {
  * otherwise renders `fallback`.
  *
  * The truthy value is passed to the render function for type narrowing.
+ * The branch is rebuilt whenever that value changes (by `Object.is`); use
+ * `() => !!user()` to rebuild only when its truthiness flips.
  *
  * Branches may return a fragment: single-child fragments unwrap, and
  * multi-root fragments are wrapped in a layout-invisible `<mkt-slot>`
  * (display: contents) so the branch can be swapped as one node.
+ *
+ * Options:
+ *   - `keepAlive`: keep each branch mounted once shown and toggle visibility;
+ *     `render` runs only for the first truthy value.
+ *   - `static`: give branches no scope of their own. Effects and cleanups
+ *     inside them live until the owner is disposed, so use it only for
+ *     plain DOM. The compiler sets it for branches it can prove static.
  *
  * Usage:
  *   show(
@@ -206,6 +217,7 @@ export function show<T>(
     }
 
     // Swap in DOM
+    currentNode = _latestNode(currentNode);
     if (currentNode.parentNode) {
       currentNode.parentNode.replaceChild(newNode!, currentNode);
     }
@@ -387,7 +399,7 @@ export function each<T>(
   // In that case we skip the fragment wrapper (items are already in the
   // real DOM) and splice the marker in after them so subsequent reactive
   // updates still have an anchor. Outside hydration we build into a
-  // fragment as before — the caller flattens it into the real parent.
+  // fragment — the caller flattens it into the real parent.
   const hydrating = isHydrating();
   const marker = document.createComment('each');
   const container: DocumentFragment | Comment = hydrating
@@ -444,7 +456,7 @@ export function each<T>(
     return { node: node!, scope, item, setIndex };
   };
 
-  if (options?.static && !hydrating) {
+  if (options?.static) {
     const createStaticNode = (item: T, i: number): Node => {
       let node: Node;
       const index = () => i;
@@ -454,17 +466,20 @@ export function each<T>(
       return node!;
     };
     const items = untrack(list);
+    // While hydrating, rendering adopts the server's rows in place and the
+    // fragments built here stay empty.
     const frag = document.createDocumentFragment();
     if (items.length === 0 && fallback) {
       let fallbackNode: Node;
       createLazyScope(() => {
         fallbackNode = untrack(fallback!);
       });
-      frag.appendChild(fallbackNode!);
+      if (!hydrating) frag.appendChild(fallbackNode!);
       return frag;
     }
     for (let i = 0; i < items.length; i++) {
-      frag.appendChild(createStaticNode(items[i], i));
+      const node = createStaticNode(items[i], i);
+      if (!hydrating) frag.appendChild(node);
     }
     return frag;
   }
@@ -535,6 +550,11 @@ export function each<T>(
 
     const parent = marker.parentNode;
     if (!parent) return;
+
+    if (__DEV__) {
+      for (const entry of entries) entry.node = _latestNode(entry.node);
+      if (fallbackEntry) fallbackEntry.node = _latestNode(fallbackEntry.node);
+    }
 
     // Remove fallback if it exists
     if (fallbackEntry) {
@@ -681,8 +701,8 @@ export function each<T>(
       // Compute LIS of `sources` (ignoring -1 entries). Any reused entry
       // whose index sits in the LIS is already in the correct relative DOM
       // position and doesn't need to move — only non-LIS entries and
-      // freshly-created entries are inserted. This turns a two-element
-      // swap in a 1000-item list from ~1000 moves into 1.
+      // freshly-created entries are inserted, so swapping two rows moves
+      // at most two nodes however long the list is.
       const lisIndices = longestIncreasingSubsequence(sources);
       let lisPtr = lisIndices.length - 1;
       let nextRef: Node = anchor;
@@ -754,7 +774,8 @@ function longestIncreasingSubsequence(arr: readonly number[]): number[] {
 
 /**
  * Switch/match rendering. Renders the matching case based on value.
- * TypeScript enforces exhaustive matching when T is a union type.
+ * Cases are optional: a value with no matching case uses `default`, or
+ * renders nothing (with a dev warning) when there is none.
  *
  * Usage:
  *   switchMatch(
@@ -809,6 +830,7 @@ export function switchMatch<T extends string | number>(
       newNode = document.createComment('switch:empty');
     }
 
+    currentNode = _latestNode(currentNode);
     if (currentNode.parentNode) {
       currentNode.parentNode.replaceChild(newNode!, currentNode);
     }
@@ -819,6 +841,13 @@ export function switchMatch<T extends string | number>(
   return currentNode;
 }
 
+type AnyComponent = (props: Record<string, unknown>) => Node | null;
+
+interface DynamicProps {
+  component: AnyComponent | null | undefined;
+  [key: string]: unknown;
+}
+
 /**
  * Render a component whose identity can change at runtime. Reads
  * `props.component` reactively and re-instantiates when it changes,
@@ -827,17 +856,10 @@ export function switchMatch<T extends string | number>(
  * The `component` prop may be `null`/`undefined` to render nothing.
  *
  * Usage:
- *   const kind = signal<'button' | 'link'>('button');
+ *   const [kind, setKind] = signal<'button' | 'link'>('button');
  *   const Current = computed(() => kind() === 'button' ? Button : Link);
  *   <Dynamic component={Current()} label="Click" onClick={handle} />
  */
-type AnyComponent = (props: Record<string, unknown>) => Node | null;
-
-interface DynamicProps {
-  component: AnyComponent | null | undefined;
-  [key: string]: unknown;
-}
-
 export function Dynamic(props: DynamicProps): Node {
   // Forward every prop except `component` via getter, so the inner component
   // sees live values even though we only build this bag once.
@@ -865,7 +887,8 @@ export function Dynamic(props: DynamicProps): Node {
       currentScope = null;
     }
     // Also dispose the previous rendered node's component scope if it was one.
-    if (currentNode) disposeComponent(currentNode);
+    currentNode = _latestNode(currentNode);
+    disposeComponent(currentNode);
 
     let newNode: Node;
     if (!Comp) {

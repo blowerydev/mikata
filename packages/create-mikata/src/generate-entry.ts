@@ -1,4 +1,4 @@
-// Generate src/main.tsx, src/App.tsx, src/pages/Home.tsx, and src/App.test.tsx
+// Generate src/main.tsx, src/App.tsx, src/pages/*.tsx, and src/App.test.tsx
 // based on the selected feature set. Programmatic generation avoids the
 // combinatorial matrix in conditional template blocks - especially inside
 // JSX where /* @if */ markers would leave orphan braces.
@@ -6,46 +6,32 @@
 // main.tsx mounts Root, which wires whichever providers (ThemeProvider, i18n,
 // router) are selected and renders App.
 //
-// App.tsx shows a simple demo that opts into ui / icons / store / form. When
-// router is selected, App.tsx becomes the shell with nav + routeOutlet(), and
-// routes live in src/pages/.
+// App.tsx shows a simple demo built from the selected features. When router is
+// selected, App.tsx becomes the shell with nav + routeOutlet(), and routes live
+// in src/pages/.
 //
-// pages/Home.tsx is generated only when router is selected; it mirrors the
-// simple-app demo content (form, i18n, icons, store) so those features aren't
-// orphaned when the router shell replaces the App demo.
+// pages/Home.tsx is generated only when router is selected; it carries the
+// simple-app demo content so those features aren't orphaned when the router
+// shell replaces the App demo.
 //
-// App.test.tsx is generated only when testing is selected, and it
-// conditionally wires provideRouter so rendering App doesn't blow up.
+// App.test.tsx is generated only when testing is selected, and wraps App in the
+// same providers as main.tsx. Kit apps get app.test.ts instead, which renders a
+// route on the server.
 
 import type { Feature } from './types.js';
 
 export function generateMainTsx(features: Set<Feature>): string {
-  const hasUi = features.has('ui');
-  const hasI18n = features.has('i18n');
-  const hasTailwind = features.has('tailwind');
-  const hasRouter = features.has('router');
-
   const imports: string[] = [`import { render } from 'mikata';`];
-  if (hasUi) imports.push(`import { ThemeProvider } from '@mikata/ui';`, `import '@mikata/ui/styles.css';`);
-  if (hasTailwind) imports.push(`import './index.css';`);
-  if (hasI18n) imports.push(`import { provideI18n } from 'mikata';`, `import { i18n } from './i18n';`);
-  if (hasRouter) imports.push(`import { provideRouter } from 'mikata';`, `import { router } from './router';`);
-  imports.push(`import { App } from './App';`);
-
-  const body: string[] = [];
-  if (hasI18n) body.push('  provideI18n(i18n);');
-  if (hasRouter) body.push('  provideRouter(router);');
-
-  const inner = '<App />';
-  const wrapped = hasUi ? `<ThemeProvider>\n      ${inner}\n    </ThemeProvider>` : inner;
-  body.push(`  return (\n    ${wrapped}\n  );`);
+  if (features.has('ui')) imports.push(`import { ThemeProvider } from '@mikata/ui';`, `import '@mikata/ui/styles.css';`);
+  if (features.has('tailwind')) imports.push(`import './index.css';`);
+  const providers = generateProviders(features);
+  imports.push(...providers.imports, `import { App } from './App';`);
 
   return (
     imports.join('\n') +
     '\n\n' +
-    'function Root() {\n' +
-    body.join('\n') +
-    '\n}\n\n' +
+    generateRoot(features, providers.setup) +
+    '\n' +
     `render(Root, document.getElementById('app')!);\n`
   );
 }
@@ -56,11 +42,11 @@ export function generateAppTsx(features: Set<Feature>): string {
 }
 
 /**
- * Home page when router is selected - mirrors the simple-app demo so
- * form/i18n/icons/store aren't orphaned by the router shell.
+ * Home page when router is selected - carries the simple-app demo so the
+ * selected features aren't orphaned by the router shell.
  */
 export function generateRouterHome(features: Set<Feature>): string {
-  return generateDemoModule(features, { exportName: 'Home', contactFormPath: '../ContactForm' });
+  return generateDemoModule(features, { exportName: 'Home', srcPath: '..' });
 }
 
 export function generateRouterAbout(): string {
@@ -77,31 +63,22 @@ export function generateRouterAbout(): string {
 }
 
 export function generateAppTest(features: Set<Feature>): string {
-  const hasRouter = features.has('router');
-  const hasUi = features.has('ui');
-
   const imports: string[] = [
     `import { describe, it, expect } from 'vitest';`,
     `import { renderComponent, flushSync } from '@mikata/testing';`,
   ];
-  if (hasUi) imports.push(`import { ThemeProvider } from '@mikata/ui';`);
-  if (hasRouter) imports.push(`import { provideRouter } from 'mikata';`, `import { router } from './router';`);
-  imports.push(`import { App } from './App';`);
-
-  const setup: string[] = [];
-  if (hasRouter) setup.push(`    provideRouter(router);`);
-
-  const rendered = hasUi
-    ? `renderComponent(() => <ThemeProvider><App /></ThemeProvider>, {})`
-    : `renderComponent(App, {})`;
+  if (features.has('ui')) imports.push(`import { ThemeProvider } from '@mikata/ui';`);
+  const providers = generateProviders(features);
+  imports.push(...providers.imports, `import { App } from './App';`);
 
   return (
     imports.join('\n') +
     '\n\n' +
+    generateRoot(features, providers.setup) +
+    '\n' +
     `describe('App', () => {\n` +
     `  it('renders without crashing', () => {\n` +
-    (setup.length ? setup.join('\n') + '\n' : '') +
-    `    const r = ${rendered};\n` +
+    `    const r = renderComponent(Root, {});\n` +
     `    flushSync();\n` +
     `    expect(r.container.textContent?.length ?? 0).toBeGreaterThan(0);\n` +
     `    r.dispose();\n` +
@@ -110,41 +87,90 @@ export function generateAppTest(features: Set<Feature>): string {
   );
 }
 
-function generateRouterShell(features: Set<Feature>): string {
-  const hasUi = features.has('ui');
-  const imports: string[] = [`import { routeOutlet, Link } from 'mikata';`];
-  if (hasUi) imports.push(`import { AppShell, Group, Anchor } from '@mikata/ui';`);
-
-  const nav = hasUi
-    ? `      <AppShell.Header>\n        <Group px="md" h="100%">\n          <Anchor component={Link} href="/">Home</Anchor>\n          <Anchor component={Link} href="/about">About</Anchor>\n        </Group>\n      </AppShell.Header>\n      <AppShell.Main>{routeOutlet()}</AppShell.Main>`
-    : `      <nav style={{ padding: '1rem', borderBottom: '1px solid #ddd' }}>\n        <Link href="/">Home</Link>{' · '}\n        <Link href="/about">About</Link>\n      </nav>\n      <main style={{ padding: '1rem' }}>{routeOutlet()}</main>`;
-
-  const wrap = hasUi ? `<AppShell header={{ height: 56 }}>\n${nav}\n    </AppShell>` : `<div>\n${nav}\n    </div>`;
-
+/** Sample test for kit apps: renders the home route the way the server does. */
+export function generateKitTest(): string {
   return (
-    imports.join('\n') +
-    '\n\n' +
-    'export function App() {\n' +
-    '  return (\n' +
-    '    ' +
-    wrap +
-    '\n  );\n' +
-    '}\n'
+    `// @vitest-environment node\n` +
+    `import { expect, it } from 'vitest';\n` +
+    `import { render } from './entry-server';\n\n` +
+    `it('renders the home page', async () => {\n` +
+    `  const { html, status } = await render({ url: '/' });\n` +
+    `  expect(status).toBe(200);\n` +
+    `  expect(html).toContain('Hello, Mikata Kit!');\n` +
+    `});\n`
   );
 }
 
+/** Imports and setup calls for the providers App needs around it. */
+function generateProviders(features: Set<Feature>): { imports: string[]; setup: string[] } {
+  const imports: string[] = [];
+  const setup: string[] = [];
+  if (features.has('i18n')) {
+    imports.push(`import { provideI18n } from 'mikata';`, `import { i18n } from './i18n';`);
+    setup.push('  provideI18n(i18n);');
+  }
+  if (features.has('router')) {
+    imports.push(`import { provideRouter } from 'mikata';`, `import { router } from './router';`);
+    setup.push('  provideRouter(router);');
+  }
+  return { imports, setup };
+}
+
+function generateRoot(features: Set<Feature>, setup: string[]): string {
+  const app = features.has('ui')
+    ? `<ThemeProvider>\n      <App />\n    </ThemeProvider>`
+    : '<App />';
+  return `function Root() {\n${[...setup, `  return (\n    ${app}\n  );`].join('\n')}\n}\n`;
+}
+
+function generateRouterShell(features: Set<Feature>): string {
+  if (features.has('ui')) {
+    return `import { routeOutlet, Link } from 'mikata';
+import { AppShell, Group } from '@mikata/ui';
+
+export function App() {
+  const nav = (
+    <Group gap="md">
+      <Link class="mkt-anchor" to="/">Home</Link>
+      <Link class="mkt-anchor" to="/about">About</Link>
+    </Group>
+  );
+  return (
+    <AppShell header={{ size: 56, children: nav }}>
+      {routeOutlet()}
+    </AppShell>
+  );
+}
+`;
+  }
+  return `import { routeOutlet, Link } from 'mikata';
+
+export function App() {
+  return (
+    <div>
+      <nav style={{ padding: '1rem', borderBottom: '1px solid #ddd' }}>
+        <Link to="/">Home</Link>{' · '}
+        <Link to="/about">About</Link>
+      </nav>
+      <main style={{ padding: '1rem' }}>{routeOutlet()}</main>
+    </div>
+  );
+}
+`;
+}
+
 function generateSimpleApp(features: Set<Feature>): string {
-  return generateDemoModule(features, { exportName: 'App', contactFormPath: './ContactForm' });
+  return generateDemoModule(features, { exportName: 'App', srcPath: '.' });
 }
 
 /**
  * Shared demo content used by the non-router App.tsx and by the router
  * Home.tsx. The only differences are the exported name and the relative
- * path used to import ContactForm.
+ * path to `src/`.
  */
 function generateDemoModule(
   features: Set<Feature>,
-  opts: { exportName: string; contactFormPath: string }
+  opts: { exportName: string; srcPath: string }
 ): string {
   const hasUi = features.has('ui');
   const hasIcons = features.has('icons');
@@ -159,9 +185,9 @@ function generateDemoModule(
   if (hasPersist) imports.push(`import { persistedSignal } from '@mikata/persist';`);
   if (hasUi) imports.push(`import { Button, Card, Group, Stack, Text, Title } from '@mikata/ui';`);
   if (hasIcons) imports.push(`import { createIcon, Star } from '@mikata/icons';`);
-  if (hasStore) imports.push(`import { createQuery } from 'mikata';`);
-  if (hasForm) imports.push(`import { ContactForm } from '${opts.contactFormPath}';`);
-  if (hasI18n) imports.push(`import { useI18n } from 'mikata';`);
+  if (hasStore) imports.push(`import { createQuery, each } from 'mikata';`);
+  if (hasForm) imports.push(`import { ContactForm } from '${opts.srcPath}/ContactForm';`);
+  if (hasI18n) imports.push(`import { useI18n } from 'mikata';`, `import type { Messages } from '${opts.srcPath}/i18n';`);
 
   const body: string[] = [];
   body.push(
@@ -169,7 +195,7 @@ function generateDemoModule(
       ? `  const [count, setCount] = persistedSignal('count', 0);`
       : `  const [count, setCount] = signal(0);`
   );
-  if (hasI18n) body.push(`  const { t } = useI18n();`);
+  if (hasI18n) body.push(`  const { t } = useI18n<Messages>();`);
   if (hasStore) {
     body.push(`
   const todos = createQuery({
@@ -181,39 +207,45 @@ function generateDemoModule(
   });`);
   }
 
-  const titleText = hasI18n ? `{t('greeting' as any, { name: 'World' })}` : 'Hello, Mikata!';
-  const introText = hasI18n ? `{t('intro' as any)}` : 'Edit src/App.tsx and save to reload.';
+  const titleText = hasI18n ? `{t('greeting', { name: 'World' })}` : 'Hello, Mikata!';
+  const introText = hasI18n ? `{t('intro')}` : 'Edit src/App.tsx and save to reload.';
 
   const sections: string[] = [];
-  const iconBit = hasIcons
-    ? `{createIcon(Star, { size: 28${hasUi ? `, color: 'var(--mkt-color-primary)'` : ''} })} `
-    : '';
+  const icon = `{createIcon(Star, { size: 28${hasUi ? `, color: 'var(--mkt-color-primary)'` : ''} })}`;
   sections.push(
     hasUi
-      ? `      <Group>\n        ${iconBit}<Title order={1}>${titleText}</Title>\n      </Group>`
-      : `      <h1>${iconBit}${titleText}</h1>`
+      ? `        <Group>\n${hasIcons ? `          ${icon}\n` : ''}          <Title order={1}>${titleText}</Title>\n        </Group>`
+      : `      <h1>${hasIcons ? `${icon} ` : ''}${titleText}</h1>`
   );
-  sections.push(hasUi ? `      <Text>${introText}</Text>` : `      <p>${introText}</p>`);
+  sections.push(hasUi ? `        <Text>${introText}</Text>` : `      <p>${introText}</p>`);
 
   sections.push(
     hasUi
-      ? `      <Card>\n        <Stack gap="sm">\n          <Text>Count: {count()}</Text>\n          <Group>\n            <Button onClick={() => setCount(count() + 1)}>Increment</Button>\n            <Button variant="subtle" onClick={() => setCount(0)}>Reset</Button>\n          </Group>\n        </Stack>\n      </Card>`
+      ? `        <Card>
+          <Stack gap="sm">
+            <Text>{\`Count: \${count()}\`}</Text>
+            <Group>
+              <Button onClick={() => setCount(count() + 1)}>Increment</Button>
+              <Button variant="subtle" onClick={() => setCount(0)}>Reset</Button>
+            </Group>
+          </Stack>
+        </Card>`
       : `      <div>\n        <p>Count: {count()}</p>\n        <button onClick={() => setCount(count() + 1)}>Increment</button>{' '}\n        <button onClick={() => setCount(0)}>Reset</button>\n      </div>`
   );
 
   if (hasStore) {
-    sections.push(
-      hasUi
-        ? `      <Card>\n        <Stack gap="sm">\n          <Title order={3}>Todos (from API)</Title>\n          {todos.isLoading() && <Text c="dimmed">Loading…</Text>}\n          {todos.error() && <Text c="red">{todos.error()?.message}</Text>}\n          {todos.data()?.map((t) => <Text key={t.id}>• {t.title}</Text>)}\n        </Stack>\n      </Card>`
-        : `      <div>\n        <h3>Todos (from API)</h3>\n        {todos.isLoading() && <p>Loading…</p>}\n        {todos.error() && <p style={{ color: 'red' }}>{todos.error()?.message}</p>}\n        <ul>{todos.data()?.map((t) => <li key={t.id}>{t.title}</li>)}</ul>\n      </div>`
-    );
+    const list = `{todos.isLoading() && <p>Loading…</p>}
+        {todos.error() && <p style={{ color: 'red' }}>{todos.error()?.message}</p>}
+        <ul>{each(() => todos.data() ?? [], (todo) => <li>{todo.title}</li>)}</ul>`;
+    const section = `      <section>\n        <h3>Todos (from API)</h3>\n        ${list}\n      </section>`;
+    sections.push(hasUi ? `        <Card>\n${indent(section, 4)}\n        </Card>` : section);
   }
 
-  if (hasForm) sections.push(`      <ContactForm />`);
+  if (hasForm) sections.push(`${hasUi ? '  ' : ''}      <ContactForm />`);
 
   const wrap = hasUi
-    ? `    <Stack p="xl" gap="lg" style={{ maxWidth: 720, margin: '0 auto' }}>\n${sections.join('\n')}\n    </Stack>`
-    : `    <main style={{ maxWidth: 720, margin: '2rem auto', padding: '0 1rem', fontFamily: 'system-ui' }}>\n${sections.join('\n')}\n    </main>`;
+    ? `    <main style={{ maxWidth: '720px', margin: '0 auto', padding: '2rem' }}>\n      <Stack gap="lg">\n${sections.join('\n')}\n      </Stack>\n    </main>`
+    : `    <main style={{ maxWidth: '720px', margin: '2rem auto', padding: '0 1rem', fontFamily: 'system-ui' }}>\n${sections.join('\n')}\n    </main>`;
 
   return (
     imports.join('\n') +
@@ -226,4 +258,8 @@ function generateDemoModule(
     '\n  );\n' +
     '}\n'
   );
+}
+
+function indent(text: string, by: number): string {
+  return text.replace(/^/gm, ' '.repeat(by));
 }

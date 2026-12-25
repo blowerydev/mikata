@@ -19,11 +19,10 @@
  *     browser would never have worked; session changes have to be made
  *     by an action running on the server.
  *
- * This is strictly a build-time shim. In dev mode against the Node
- * SSR server, all session calls hit the real module; in production
- * the client bundle never exercises these stubs because loaders and
- * actions re-run via `fetch` against the server rather than calling
- * `createSessionCookie` locally.
+ * Actions and `*.loader.ts` loaders always run on the server and use the
+ * real module. A `load` exported from a page or layout also runs in the
+ * browser on client navigation, where `read()` returns `undefined`, so
+ * read sessions in a server loader.
  */
 
 import type { SessionCookieOptions, SessionCookie } from './session';

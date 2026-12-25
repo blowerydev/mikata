@@ -13,9 +13,9 @@ export interface AppShellSection {
   children: Node;
   /** Width/height in pixels or CSS length (default: 60 for header/footer, 260 for navbar/aside) */
   size?: number | string;
-  /** Whether this section is collapsed (hidden while keeping layout reserved = false means removed) */
+  /** Whether this section is collapsed; `collapseRemoves` controls the effect */
   collapsed?: boolean;
-  /** If true, collapsing hides the space entirely (default). Otherwise keeps the space reserved. */
+  /** If true (default), collapsing removes the section and its space. If false, the section is hidden but its space is kept. */
   collapseRemoves?: boolean;
 }
 

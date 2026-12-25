@@ -1,7 +1,7 @@
 /**
- * Regression tests for the reactivity fixes from the architecture review:
- * effect error isolation, scope teardown, computed short-circuiting,
- * synchronous batch flushes, signal brand sharing and subscribe() edges.
+ * Regression tests: effect error isolation, scope teardown, computed
+ * short-circuiting, synchronous batch flushes, signal brand sharing and
+ * subscribe() edges.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { signal, subscribe, isSignal } from '../src/signal';
@@ -27,8 +27,8 @@ describe('scheduler error isolation', () => {
     expect(() => flushSync()).toThrow('boom');
     expect(runs).toBe(2);
 
-    // Before the fix the queued sibling kept `_dirty = true` forever and
-    // never ran again.
+    // A sibling left with a stale `_dirty = true` would never be queued
+    // again.
     set(2);
     flushSync();
     set(3);
@@ -234,7 +234,7 @@ describe('scope disposal', () => {
     for (const child of children) child.dispose();
     const elapsed = performance.now() - start;
     expect(parent.children.filter(Boolean)).toHaveLength(0);
-    // indexOf + splice took seconds here; the O(1) detach takes ~ms.
+    // Generous bound: only a detach that scans the child list exceeds it.
     expect(elapsed).toBeLessThan(500);
   });
 });

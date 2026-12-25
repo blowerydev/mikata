@@ -1,22 +1,12 @@
 /**
- * Tag descriptors for the plugin's `transformIndexHtml` hook.
+ * Helpers for the plugin's `transformIndexHtml` hook: the color-scheme
+ * init script, serialized pre-hydration scripts, and CSS href
+ * normalization.
  *
- * Two concerns covered here, both sharp enough to trip every app that
- * doesn't know the workaround:
- *
- *   1. Color-scheme resolution must happen *before* CSS paints. Otherwise
- *      a user on system-dark with a stored `auto` preference sees a white
- *      flash while the JS bundle loads and calls `applyThemeToDocument`.
- *      Every SSR framework solves this with an inline `<script>` in
- *      `<head>` that synchronously reads localStorage + matchMedia and
- *      sets the attribute. This file produces that script.
- *
- *   2. CSS imported from JS (the canonical `import './styles.css'` in
- *      `entry-client.tsx`) is injected by Vite as a `<style>` tag *after*
- *      module execution in dev - which happens after first paint. Render-
- *      blocking `<link>` tags dodge the flash. This file produces those
- *      link descriptors so users declare CSS via the plugin and skip the
- *      JS import.
+ * These tags go in `<head>` to avoid a flash on first paint. The color
+ * scheme has to be set before CSS paints, which is earlier than the JS
+ * bundle runs. CSS imported from JS is only injected by Vite's dev server
+ * once that module executes, so stylesheets are linked directly instead.
  */
 
 export interface ColorSchemeInitOptions {
@@ -33,9 +23,9 @@ export interface ColorSchemeInitOptions {
    */
   attribute?: string;
   /**
-   * Value used when neither localStorage nor `matchMedia` resolves (e.g.
-   * a browser with storage blocked and no media-query support). Default:
-   * `'light'`.
+   * Value used when the script throws, e.g. because localStorage is
+   * blocked. The system preference is not consulted in that case.
+   * Default: `'light'`.
    */
   fallback?: 'light' | 'dark';
 }
@@ -98,8 +88,8 @@ export function normalizeCssHref(href: string): string {
  *     thing that ships - if it references `myFlag` declared in the
  *     module above it, the runtime will throw `ReferenceError`.
  *   - No module imports, no TS-only helpers. Plain ES syntax only.
- *   - Synchronous. `await` suspends HTML parsing and undoes the whole
- *     point of running before paint.
+ *   - Synchronous. Code after an `await` runs later and may miss first
+ *     paint.
  *   - Keep it small. This is on the critical path between
  *     `<head>` open and the first CSS link.
  *

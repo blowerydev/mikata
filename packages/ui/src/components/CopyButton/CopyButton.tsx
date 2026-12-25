@@ -1,4 +1,7 @@
+import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { mergeClasses } from '../../utils/class-merge';
+import { assignRef } from '../../utils/merge-refs';
 import { copyText } from '../../utils/create-clipboard';
 import type { CopyButtonProps } from './CopyButton.types';
 import { useProps } from '../../theme/component-defaults';
@@ -15,13 +18,16 @@ export function CopyButton(userProps: CopyButtonProps): HTMLElement {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   return adoptElement<HTMLElement>('span', (wrapper) => {
-    wrapper.className = 'mkt-copy-button';
+    renderEffect(() => {
+      wrapper.className = mergeClasses('mkt-copy-button', props.class);
+    });
     wrapper.style.display = 'contents';
 
     const render = () => {
-      wrapper.textContent = '';
       const node = children({ copy, copied });
-      wrapper.appendChild(node);
+      // While hydrating, a compiled child adopts the server's node and is
+      // already in place.
+      if (node.parentNode !== wrapper) wrapper.replaceChildren(node);
     };
 
     const copy = () => {
@@ -38,10 +44,10 @@ export function CopyButton(userProps: CopyButtonProps): HTMLElement {
       void copyText(props.value).then(done, () => {});
     };
 
-    // Initial render only when empty. On hydration the SSR already
-    // ran `children({copy, copied: false})` to produce the wrapped
-    // node; skip rebuilding so the adopted child and its handlers
-    // survive. Client-side post-copy re-renders still mutate freely.
-    if (!wrapper.firstChild) render();
+    // Also needed on hydration, to attach the child's event handlers.
+    render();
+
+    if (getCurrentScope()) onCleanup(() => clearTimeout(timer));
+    assignRef(props.ref, wrapper);
   });
 }

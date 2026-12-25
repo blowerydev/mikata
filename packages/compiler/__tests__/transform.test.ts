@@ -14,6 +14,14 @@ function transform(code: string): string {
 }
 
 describe('JSX transform', () => {
+  it('keeps optional reads of a list item static', () => {
+    const code = (read: string) =>
+      transform(`const el = <ul>{each(rows, (row) => <li>{${read}}</li>)}</ul>;`);
+    expect(code('row?.label')).not.toContain('renderEffect');
+    expect(code('row.label')).not.toContain('renderEffect');
+    expect(code('row?.label()')).toContain('renderEffect');
+  });
+
   it('emits a module-scope _template for a static element', () => {
     const output = transform(`const el = <div class="container">Hello</div>;`);
     expect(output).toContain('_template(');
@@ -130,26 +138,12 @@ describe('JSX transform', () => {
   it('bakes a text-node placeholder for only-child dynamic text', () => {
     // `<el>{expr}</el>` skips _insert / createTextNode / appendChild by
     // emitting a whitespace Text into the template and writing its `.data`.
-    // Uses a bare identifier here because call-expression returns are
-    // not statically known to be primitive — those go through `_insert`
-    // (with a text-node fast path for the common primitive case).
-    const output = transform(`const el = <span>{count}</span>;`);
+    // Only for expressions that can't produce a node; the rest go through
+    // `_insert`, which has a fast path for text.
+    const output = transform('const el = <span>{`${count} items`}</span>;');
     expect(output).toContain('<span> </span>');
     expect(output).toMatch(/\.data\s*=/);
     expect(output).not.toContain('_insert');
-  });
-
-  it('unwraps bare signal getters in text-baked children', () => {
-    // `<span>{count}</span>` — `count` is a bare identifier; the compiler
-    // can't know whether it's a signal getter or a plain value. The emitted
-    // bake must call it if it's a function (to match `_insert`'s runtime
-    // behaviour) and wrap in renderEffect so signal subscriptions work.
-    const output = transform(`const el = <span>{count}</span>;`);
-    expect(output).toContain('<span> </span>');
-    expect(output).toContain('renderEffect');
-    // typeof-guarded call so plain values still work as text.
-    expect(output).toMatch(/typeof count === "function"/);
-    expect(output).toMatch(/count\(\)/);
   });
 
   it('handles fragments', () => {
@@ -306,26 +300,38 @@ const node = show(open, () => <strong>Expanded</strong>, () => <em>Collapsed</em
   });
 
   it('leaves component props.x reactive', () => {
-    // Component-body props are lazy-prop proxies — reads stay reactive.
+    // Component props are getter-backed, so reads stay reactive.
     const output = transform(
       `function Comp(props) { return <td>{props.x}</td>; }`
     );
-    expect(output).toContain('renderEffect');
-    expect(output).toContain('props.x');
+    expect(output).toContain('_insert(_el, () => props.x)');
   });
 });
 
 describe('text-bake skip list', () => {
   // Text-bake writes a single dynamic child's value straight into a
   // text node via `.data = expr`. That's a huge win for primitives but
-  // catastrophic for expressions that evaluate to a Node or node array
-  // — they'd stringify to "[object HTMLElement]" or arrow source.
-  // isNonPrimitiveExpr has to catch each shape before bake kicks in.
+  // would stringify a Node, an array or a getter, so only expressions
+  // that must be text are baked.
 
   function bakesAsText(code: string): boolean {
     const output = transform(code);
     return output.includes('.data =') && !output.includes('_insert(');
   }
+
+  it.each(['icon', 'props.icon', 'props?.icon', 'item.render()', '!ready', 'a > b', 'true'])(
+    'does not bake %s',
+    (expr) => {
+      expect(bakesAsText(`const el = <p>{${expr}}</p>;`)).toBe(false);
+    },
+  );
+
+  it.each(['a + b', 'price.toFixed(2)', '`${a}`', '-n', 'typeof x', 'a ? 1 : "b"'])(
+    'bakes %s',
+    (expr) => {
+      expect(bakesAsText(`const el = <p>{${expr}}</p>;`)).toBe(true);
+    },
+  );
 
   it('does not bake arrow functions', () => {
     expect(bakesAsText(`const el = <p>{() => count()}</p>;`)).toBe(false);
@@ -421,13 +427,47 @@ describe('text-bake skip list', () => {
     ).toBe(false);
   });
 
-  it('still bakes bare signal getters and member reads', () => {
-    // Sanity: the skip list shouldn't be so eager that it kills the
-    // common-case win on plain values. Bare identifiers and member
-    // expressions stay on the bake path — the compiler inserts a
-    // runtime typeof check for identifiers to unwrap function-shaped
-    // values, and member reads don't trigger the non-primitive rule.
-    expect(bakesAsText(`const el = <p>{count}</p>;`)).toBe(true);
-    expect(bakesAsText(`const el = <p>{props.label}</p>;`)).toBe(true);
+  it('bakes list item reads, except children and arrays', () => {
+    const code = (read: string) =>
+      `const el = each(rows, (row) => <li>{${read}}</li>);`;
+    expect(bakesAsText(code('row.name'))).toBe(true);
+    expect(bakesAsText(code('row.name()'))).toBe(true);
+    expect(bakesAsText(code('row.children'))).toBe(false);
+    expect(bakesAsText(code('row.tags.map(render)'))).toBe(false);
+  });
+});
+
+describe('literal attributes with a DOM name', () => {
+  it.each([
+    ['<p className="a b" />', '<p class=\\"a b\\"></p>'],
+    ['<label htmlFor="x" />', '<label for=\\"x\\"></label>'],
+    ['<input defaultValue="x" defaultChecked />', '<input value=\\"x\\" checked>'],
+    ['<form acceptCharset="utf-8" />', '<form accept-charset=\\"utf-8\\"></form>'],
+  ])('bakes %s under its HTML name', (jsx, html) => {
+    expect(transform(`const el = ${jsx};`)).toContain(`_template("${html}")`);
+  });
+
+  it.each([
+    ['<div innerHTML="<b>x</b>" />', '"innerHTML", "<b>x</b>"'],
+    ['<div textContent="x" />', '"textContent", "x"'],
+    ['<input indeterminate />', '"indeterminate", true'],
+    ['<textarea value="x" />', '"value", "x"'],
+    ['<select value="b"><option>a</option><option>b</option></select>', '"value", "b"'],
+  ])('sets %s as a property', (jsx, args) => {
+    const output = transform(`const el = ${jsx};`);
+    expect(output).toMatch(/_setProp\(\w[\w$]*, /);
+    expect(output).toContain(`${args})`);
+  });
+
+  it('keeps CSS in a <style> element unescaped', () => {
+    expect(transform(`const el = <style>{"a > b {}"}</style>;`)).toContain('<style>a > b {}</style>');
+  });
+});
+
+describe('imports', () => {
+  it('imports renderEffect only when the output uses it', () => {
+    const output = transform(`const el = <div><Child /><i>{a()}</i></div>;`);
+    expect(output).toContain('_insert');
+    expect(output).not.toContain('renderEffect');
   });
 });

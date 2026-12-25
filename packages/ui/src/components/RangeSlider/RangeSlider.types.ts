@@ -12,7 +12,7 @@ export interface RangeSliderProps extends MikataBaseProps {
   minRange?: number;
   size?: MikataSize;
   color?: MikataColor;
-  /** Optional label shown above the track. If function, receives current [min,max]. */
+  /** Optional label shown above the track. If function, receives the selected [low, high]. */
   label?: string | ((value: [number, number]) => string);
   disabled?: boolean;
   /** Fires during drag/keyboard */

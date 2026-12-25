@@ -108,7 +108,7 @@ function showToast(options: ToastOptions): ToastInstance {
   const container = getContainer(position);
   const el = createToastEl(id, options);
 
-  // Insert at top for top positions, bottom for bottom positions
+  // Newest toast goes last in top positions, first in bottom positions
   if (position.startsWith('top')) {
     container.appendChild(el);
   } else {

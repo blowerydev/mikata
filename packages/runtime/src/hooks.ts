@@ -119,8 +119,8 @@ export function useSubscription(subscribe: () => () => void): void {
 
 /**
  * Observe a DOM element's size. The observer is disconnected on scope
- * dispose. Pass a function for `target` if the element is created later
- * (e.g., inside an onMount) — it's only read once, at registration time.
+ * dispose. `target` may be a function; it is called once, immediately, and
+ * nothing is observed if it returns null, so the element must already exist.
  */
 export function useResizeObserver(
   target: Element | (() => Element | null | undefined),

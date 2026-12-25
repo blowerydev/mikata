@@ -1,6 +1,6 @@
 /**
  * Shared debounce + cancellation helper for async-data dropdowns
- * (Autocomplete / MultiSelect / Select). Keeps at most one in-flight request
+ * (Autocomplete / MultiSelect). Keeps at most one in-flight request
  * per controller: a newer `request()` aborts the pending fetch (or the pending
  * debounce timer) so stale results can never overwrite fresher ones.
  */

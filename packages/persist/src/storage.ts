@@ -59,7 +59,7 @@ interface IDBStorageOptions {
 /**
  * IndexedDB-backed adapter. Reads return Promises; callers who care about the
  * initial value should `await` via the `ready` promise returned by
- * `persistedSignal`. Writes fire-and-forget — failures are logged in dev only.
+ * `persistedSignal`, which ignores failed writes.
  */
 export function indexedDBStorage(options: IDBStorageOptions = {}): StorageAdapter {
   const dbName = options.dbName ?? 'mikata-persist';

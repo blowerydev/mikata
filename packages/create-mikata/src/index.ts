@@ -12,7 +12,7 @@ import { scaffold } from './scaffold.js';
 import { runPrompts } from './prompts.js';
 import { FEATURES } from './types.js';
 import type { Feature, PackageManager, ResolvedConfig } from './types.js';
-import { isValidProjectName, PROJECT_NAME_HINT } from './validate.js';
+import { DEFAULT_PROJECT_NAME, isValidProjectName, PROJECT_NAME_HINT } from './validate.js';
 
 const PRESETS: Record<string, Feature[]> = {
   minimal: [],
@@ -37,6 +37,7 @@ ${pc.bold('Options')}
   --form                  add form example
   --i18n                  add @mikata/i18n with en/fr
   --store                 add createQuery example
+  --persist               add @mikata/persist with a saved counter
   --testing               add Vitest + @mikata/testing
   --eslint                add ESLint + @mikata/eslint-plugin
   --tailwind              add Tailwind CSS
@@ -88,17 +89,14 @@ async function main(): Promise<void> {
     return;
   }
 
-  const hasAnyFeatureFlag = flagFeatures.size > 0 || flagExclusions.size > 0;
-
   let config: ResolvedConfig;
 
-  // Fast path: --yes with enough flags given → skip prompts entirely.
-  if (args.yes && cwdName && (preset || hasAnyFeatureFlag)) {
+  if (args.yes) {
     const base = preset ? new Set<Feature>(PRESETS[preset]) : new Set<Feature>();
     for (const f of flagFeatures) base.add(f);
     for (const f of flagExclusions) base.delete(f);
     config = {
-      name: cwdName,
+      name: cwdName ?? DEFAULT_PROJECT_NAME,
       features: [...base],
       pm: (args.pm as PackageManager) ?? 'pnpm',
     };

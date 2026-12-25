@@ -10,12 +10,13 @@
  * bundle.
  *
  * Strategy: the double-submit cookie pattern. On every page render kit
- * ensures a random token lives in an HttpOnly cookie (`mikata_csrf`) and
- * embeds the same value both in a window global (`__MIKATA_CSRF__`)
- * and in a component context. On any non-GET page request the server
- * compares the submitted token (form field `_csrf` or `X-Mikata-CSRF`
- * header) against the cookie — if either is missing or they don't
- * match, the action is refused with `403`.
+ * ensures a signed random token lives in an HttpOnly cookie
+ * (`mikata_csrf`, holding `token.signature`) and embeds the bare token
+ * both in a window global (`__MIKATA_CSRF__`) and in a component
+ * context. On any non-GET page request the server checks the cookie's
+ * signature and compares its token with the submitted one (form field
+ * `_csrf` or `X-Mikata-CSRF` header) — if either is missing or they
+ * don't match, the action is refused with `403`.
  *
  * API routes are deliberately *not* covered — their auth model is
  * different (Bearer tokens / API keys) and imposing a cookie handshake

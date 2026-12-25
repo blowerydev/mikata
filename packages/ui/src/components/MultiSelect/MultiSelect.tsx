@@ -38,8 +38,8 @@ export function MultiSelect(userProps: MultiSelectProps): HTMLDivElement {
 
   // Refs captured from adoption callbacks so the interaction handlers
   // (renderPills, renderDropdown, ...) can mutate the DOM without
-  // re-running setup. Pills and <li> options are dynamic client-only
-  // content that gets rebuilt inside the adopted containers.
+  // re-running setup. Pills and <li> options are rebuilt
+  // inside the adopted containers.
   let inputEl!: HTMLInputElement;
   let pillsContainerEl!: HTMLDivElement;
   let dropdownEl!: HTMLUListElement;

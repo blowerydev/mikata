@@ -62,7 +62,7 @@ export function TimeInput(userProps: TimeInputProps = {}): HTMLDivElement {
         });
 
         if (onChange) {
-          input.addEventListener('change', () => onChange(input.value));
+          // Browsers also fire `change` after each of these.
           input.addEventListener('input', () => onChange(input.value));
         }
 

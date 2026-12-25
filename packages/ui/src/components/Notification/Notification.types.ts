@@ -11,9 +11,9 @@ export interface NotificationProps extends MikataBaseProps {
   icon?: Node;
   /** Show loader instead of icon */
   loading?: boolean;
-  /** Hide the close button */
+  /** Show the close button (default true). Only rendered when `onClose` is set. */
   withCloseButton?: boolean;
-  /** Hide the accent border */
+  /** Draw a 1px border instead of the drop shadow */
   withBorder?: boolean;
   /** Called when close button is clicked */
   onClose?: () => void;

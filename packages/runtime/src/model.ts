@@ -17,6 +17,10 @@
  *
  *   const [checked, setChecked] = signal(false);
  *   <input type="checkbox" {...model(checked, setChecked, 'checkbox')} />
+ *
+ *   const [color, setColor] = signal('red');
+ *   <input type="radio" name="color" {...model(color, setColor, 'radio', 'red')} />
+ *   <input type="radio" name="color" {...model(color, setColor, 'radio', 'blue')} />
  */
 
 type ModelType = 'text' | 'checkbox' | 'radio' | 'number' | 'select';
@@ -37,10 +41,15 @@ export interface InputModelProps<T> extends BaseModelProps {
   onInput: (e: Event) => void;
 }
 
-/** Props for checkbox / radio — writes flow through `onChange` and read from `checked`. */
+/** Props for checkbox — writes flow through `onChange` and read from `checked`. */
 export interface CheckedModelProps extends BaseModelProps {
   readonly checked: boolean;
   onChange: (e: Event) => void;
+}
+
+/** Props for one radio button. `value` identifies it within its group. */
+export interface RadioModelProps<T> extends CheckedModelProps {
+  readonly value: T;
 }
 
 /** Props for `<select>` — writes flow through `onChange`. */
@@ -68,15 +77,25 @@ export function model<T>(
 ): InputModelProps<T>;
 
 /**
- * Checkbox or radio — write flows through `onChange`, read via the
- * `checked` attribute. For radio groups set each input's `value=` to
- * the candidate value; `model()` forwards `e.target.value` to the setter.
+ * Checkbox — write flows through `onChange`; the setter receives
+ * `e.target.checked`.
  */
 export function model<T>(
   getter: () => T,
   setter: (value: NoInfer<T>) => void,
-  type: 'checkbox' | 'radio',
+  type: 'checkbox',
 ): CheckedModelProps;
+
+/**
+ * One radio button of a group: checked while the getter returns `value`,
+ * and choosing it passes `value` to the setter.
+ */
+export function model<T>(
+  getter: () => T,
+  setter: (value: NoInfer<T>) => void,
+  type: 'radio',
+  value: NoInfer<T>,
+): RadioModelProps<T>;
 
 /**
  * `<select>` — write flows through `onChange`.
@@ -93,6 +112,7 @@ export function model<T>(
   // (updater: (prev: T) => T) => void doesn't hijack inference.
   setter: (value: NoInfer<T>) => void,
   type: ModelType = 'text',
+  value?: NoInfer<T>,
 ): InputModelProps<T> | CheckedModelProps | SelectModelProps<T> {
   if (type === 'checkbox') {
     return {
@@ -107,11 +127,12 @@ export function model<T>(
 
   if (type === 'radio') {
     return {
+      value: value as T,
       get checked() {
-        return getter() as boolean;
+        return Object.is(getter(), value);
       },
-      onChange(e: Event) {
-        setter((e.target as HTMLInputElement).value as unknown as T);
+      onChange() {
+        setter(value as T);
       },
     };
   }

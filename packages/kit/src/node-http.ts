@@ -23,9 +23,9 @@ import { buildRequestUrl } from './request-url';
 
 export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 
-// URLs that look like a static asset (`.js`, `.css`, etc.). `?` lets
-// query strings come along for the ride.
-export const ASSET_EXT_RE = /\.[a-z0-9]+(?:\?|$)/i;
+// URLs whose path looks like a static asset (`.js`, `.css`, etc.). A file
+// name in the query string doesn't count.
+export const ASSET_EXT_RE = /^[^?#]*\.[a-z0-9]+(?:[?#]|$)/i;
 
 /** What `render()` receives from a Node host. */
 export interface NodeRenderContext {
@@ -104,9 +104,7 @@ export async function buildFetchRequest(
     signal,
     headers,
     body: body ? new Uint8Array(body) : undefined,
-    // Node's undici Request requires `duplex: 'half'` when a body is
-    // present on the request side — the 'half' value matches the
-    // single-read-then-done pattern actions use.
+    // Only required for stream bodies; harmless for this buffered one.
     ...(body ? { duplex: 'half' } : {}),
   } as RequestInit);
 }
@@ -130,8 +128,7 @@ export function writeReply(res: ServerResponse, reply: PageReply): void {
  * the response empty. The body is read in one go rather than streamed —
  * API handlers typically produce modest JSON payloads, and buffering
  * avoids the complexity of pumping a web ReadableStream into a Node
- * Writable. If larger payloads become a concern later, swap this for
- * `Readable.fromWeb(response.body).pipe(res)`.
+ * Writable.
  */
 export async function sendFetchResponse(
   res: ServerResponse,
@@ -228,7 +225,8 @@ export async function serveNodeRequest<Req extends IncomingMessage>(
     const rawCookieHeader = req.headers.cookie;
     const cookieHeader = typeof rawCookieHeader === 'string' ? rawCookieHeader : null;
 
-    // Ordinary page GETs still skip Request construction.
+    // Page GETs don't receive a `request`, even when one was built above
+    // for API dispatch.
     const rendered = await entry.render({
       url,
       req,

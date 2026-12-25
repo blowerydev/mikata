@@ -8,7 +8,7 @@ export interface LoadingOverlayProps extends MikataBaseProps {
   visible?: boolean;
   /** Z-index override */
   zIndex?: number;
-  /** Background overlay opacity (0-1) */
+  /** Backdrop blur in pixels */
   overlayBlur?: number;
   /** Props passed to the Loader */
   loaderProps?: LoaderProps;

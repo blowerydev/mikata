@@ -18,8 +18,12 @@
  * Performance: with the default equals, selection changes are O(1) - we look
  * up only the prev and next buckets. With a custom `equals` we must iterate
  * every registered key on each source change to ask which flipped, so the
- * work is O(k) where k = distinct keys ever queried. Still avoids re-running
+ * work is O(k) where k = keys with live subscribers. Still avoids re-running
  * effects whose selection didn't actually change.
+ *
+ * The selection updates during the flush, so `isSelected()` read right after
+ * a write still returns the previous answer. Write inside `batch()` or call
+ * `flushSync()` first when the new one is needed immediately.
  */
 
 import {
@@ -47,7 +51,7 @@ export function createSelector<T, U = T>(
 ): (key: U) => boolean {
   // One fake source-node per distinct key queried. Subscribers track the
   // bucket they care about via the standard _sources/_subscribers edges,
-  // so cleanupSources during re-runs drops stale links automatically.
+  // so cleanupStaleSources after each re-run drops stale links.
   const buckets = new Map<U, ReactiveNode>();
   let currentValue: T;
   const isDefaultEquals = equals === DEFAULT_EQUALS;
@@ -66,7 +70,7 @@ export function createSelector<T, U = T>(
   };
 
   // Lazy-GC empty buckets so long-running apps that rotate keys don't grow
-  // the bucket map unboundedly. Called from the iteration path.
+  // the bucket map unboundedly.
   const pruneIfEmpty = (key: U, bucket: ReactiveNode): boolean => {
     if (bucket._subscribers.length === 0) {
       buckets.delete(key);

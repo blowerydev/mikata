@@ -11,8 +11,10 @@
  * while running new setup code would create inconsistencies.
  */
 
-import { createScope, type Scope } from '@mikata/reactivity';
-import { _createComponent, disposeComponent } from './component';
+import { getCurrentScope, runWithOwner, type Scope } from '@mikata/reactivity';
+import { _createComponent, disposeComponent, moveComponentScope } from './component';
+import { renderBranch } from './control-flow';
+import { markReplaced } from './replaced-nodes';
 
 /**
  * A tracked component instance that can be re-rendered on HMR.
@@ -20,27 +22,33 @@ import { _createComponent, disposeComponent } from './component';
 interface HMRComponentInstance {
   /** The DOM node this component rendered */
   node: Node;
-  /** The reactive scope for this instance */
-  scope: Scope;
+  /** The component's own scope. Null for an error node. */
+  scope: Scope | null;
+  /** The scope the component was created under; its replacement goes there too. */
+  owner: Scope | null;
   /** The props passed to this instance */
   props: Record<string, unknown>;
-  /** The container/parent node */
-  parent: Node | null;
-  /** Sibling reference for reinsertion */
-  nextSibling: Node | null;
 }
+
+type AnyComponent = (props: any) => Node | null;
 
 /**
  * Registry mapping component IDs to their latest function and active instances.
  */
 interface HMRRegistryEntry {
   /** The latest version of the component function */
-  current: (props: any) => Node | null;
-  /** All live instances of this component */
+  current: AnyComponent;
+  /**
+   * Instances rendered since the last hot update. Unmounted ones are not
+   * removed; `_hotReplace` skips those whose scope is disposed.
+   */
   instances: Set<HMRComponentInstance>;
 }
 
 const registry = new Map<string, HMRRegistryEntry>();
+
+/** The component each proxy was registered with. */
+const proxied = new WeakMap<AnyComponent, AnyComponent>();
 
 /**
  * Register a component function for HMR tracking.
@@ -62,7 +70,14 @@ export function _registerComponent<P extends Record<string, unknown>>(
   // Always update to latest version
   entry.current = Comp;
 
-  // Return a proxy that delegates to the latest version and tracks instances
+  return createProxy(id, Comp);
+}
+
+/** A component that delegates to the latest version and tracks its instances. */
+function createProxy<P extends Record<string, unknown>>(
+  id: string,
+  Comp: (props: P) => Node | null
+): (props: P) => Node | null {
   function HMRProxy(props: P): Node | null {
     const currentEntry = registry.get(id);
     if (!currentEntry) return Comp(props);
@@ -70,20 +85,12 @@ export function _registerComponent<P extends Record<string, unknown>>(
     const result = currentEntry.current(props);
     if (!result) return result;
 
-    // Track this instance
-    const instance: HMRComponentInstance = {
+    const scope = getCurrentScope();
+    currentEntry.instances.add({
       node: result,
-      scope: null as unknown as Scope, // Scope is attached by _createComponent
-      props: props as Record<string, unknown>,
-      parent: null,
-      nextSibling: null,
-    };
-    currentEntry.instances.add(instance);
-
-    // Set up a MutationObserver or schedule a microtask to capture parent
-    queueMicrotask(() => {
-      instance.parent = result.parentNode;
-      instance.nextSibling = result.nextSibling;
+      scope,
+      owner: scope?.parent ?? null,
+      props,
     });
 
     return result;
@@ -91,46 +98,90 @@ export function _registerComponent<P extends Record<string, unknown>>(
 
   // Copy over the original name for debugging
   Object.defineProperty(HMRProxy, 'name', { value: Comp.name || id });
+  proxied.set(HMRProxy, Comp);
 
   return HMRProxy;
+}
+
+/** Point every instance rooted at `from` to `to`. */
+function retarget(from: Node, to: Node): void {
+  for (const entry of registry.values()) {
+    for (const instance of entry.instances) {
+      if (instance.node === from) instance.node = to;
+    }
+  }
 }
 
 /**
  * Accept a hot update for a component.
  * Called by the compiler-injected `import.meta.hot.accept()` callback.
  *
- * Replaces all active instances with the new component version.
+ * Replaces all active instances with the new component version. Without
+ * `NewComp`, uses the version registered last: an updated module registers
+ * its components as it evaluates, before the accept callback runs.
  */
-export function _hotReplace(id: string, NewComp: (props: any) => Node | null): void {
+export function _hotReplace(id: string, NewComp?: AnyComponent): void {
+  // The accept callback passes the new module's proxy. Storing that as
+  // `current` would make the proxy call itself, so unwrap it.
+  const latest = NewComp && (proxied.get(NewComp) ?? NewComp);
+
   const entry = registry.get(id);
   if (!entry) {
     // First registration - nothing to replace
-    registry.set(id, { current: NewComp, instances: new Set() });
+    if (latest) registry.set(id, { current: latest, instances: new Set() });
     return;
   }
 
-  // Update the current function
-  entry.current = NewComp;
+  if (latest) entry.current = latest;
+  const Proxy = createProxy(id, entry.current);
 
   // Re-render all live instances
   const instancesToUpdate = [...entry.instances];
   entry.instances.clear();
 
   for (const instance of instancesToUpdate) {
-    const { node, props } = instance;
+    const { node, props, scope, owner } = instance;
+    if (scope?.disposed || owner?.disposed) continue;
+    if (node.nodeType === 11) {
+      // A fragment emptied itself on insertion, so there is no root to swap.
+      entry.instances.add(instance);
+      console.warn(
+        `[mikata:hmr] "${id}" returns a fragment and can't be updated in place. ` +
+        `Reload the page to see the change.`
+      );
+      continue;
+    }
+    // Null while something holds the node back, like a pending Suspense.
+    // Its replacement is then found through `markReplaced`.
     const parent = node.parentNode;
-    if (!parent) continue;
 
     const nextSibling = node.nextSibling;
 
-    // Dispose old component scope
-    disposeComponent(node);
-    parent.removeChild(node);
+    // A component that returns another component's node shares it, and the
+    // node then holds the outermost scope. Keep that one alive.
+    const shared = moveComponentScope(node, scope);
+    if (shared) scope?.dispose();
+    else disposeComponent(node);
+    parent?.removeChild(node);
+
+    // Put `newNode` in place of `node`, also for components sharing it.
+    const replaceWith = (newNode: Node) => {
+      parent?.insertBefore(newNode, nextSibling);
+      markReplaced(node, newNode);
+      if (!shared) return;
+      shared(newNode);
+      retarget(node, newNode);
+    };
 
     // Create new instance - the proxy will track it automatically
     try {
-      const newNode = _createComponent(NewComp, props);
-      parent.insertBefore(newNode, nextSibling);
+      let created!: Node;
+      const root = runWithOwner(owner, () =>
+        renderBranch(() => (created = _createComponent(Proxy, props)))
+      );
+      // The new version may return a fragment, which gets a single root here.
+      if (root !== created) retarget(created, root);
+      replaceWith(root);
     } catch (err) {
       // On error, insert an error overlay instead of crashing
       if (__DEV__) {
@@ -139,17 +190,10 @@ export function _hotReplace(id: string, NewComp: (props: any) => Node | null): v
           'padding:16px;margin:8px;background:#fef2f2;border:2px solid #ef4444;' +
           'border-radius:8px;color:#991b1b;font-family:monospace;white-space:pre-wrap;font-size:13px';
         errorNode.textContent = `[HMR] Error re-rendering component:\n${(err as Error).message}\n\n${(err as Error).stack ?? ''}`;
-        parent.insertBefore(errorNode, nextSibling);
+        replaceWith(errorNode);
 
         // Track this error node so the next successful HMR can replace it
-        const errorInstance: HMRComponentInstance = {
-          node: errorNode,
-          scope: null as unknown as Scope,
-          props,
-          parent,
-          nextSibling,
-        };
-        entry.instances.add(errorInstance);
+        entry.instances.add({ node: errorNode, scope: null, owner, props });
       }
       console.error('[mikata:hmr] Error during hot replacement:', err);
     }

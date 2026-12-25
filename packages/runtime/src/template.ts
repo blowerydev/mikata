@@ -5,6 +5,9 @@
 
 import { isHydrating, adoptNext } from './adopt';
 
+/** Parsed roots by HTML, per document, so identical templates share one node. */
+const TEMPLATE_CACHE = new WeakMap<Document, Map<string, Node>>();
+
 /**
  * Parse a static HTML fragment once and return its root node so the compiler
  * can `cloneNode(true)` it per instantiation instead of issuing a chain of
@@ -14,14 +17,12 @@ import { isHydrating, adoptNext } from './adopt';
  * rules than a generic host — notably, `<tr>` and `<td>` don't need to live
  * under an actual `<table>`, so we can template rows directly.
  *
- * The compiler calls this once per unique JSX skeleton at module load:
+ * The compiler emits one call per native JSX root, at module load:
  *   const _tmpl$0 = _template('<tr><td class="col-md-1"></td></tr>');
  *
  * Per-instantiation:
- *   const el = _tmpl$0.cloneNode(true);  // ~3x cheaper than rebuilding
+ *   const el = _tmpl$0.cloneNode(true);
  */
-const TEMPLATE_CACHE = new WeakMap<Document, Map<string, Node>>();
-
 export function _template(html: string): Node {
   let cache = TEMPLATE_CACHE.get(document);
   if (!cache) {
@@ -35,10 +36,9 @@ export function _template(html: string): Node {
   t.innerHTML = html;
   const root = t.content.firstChild!;
   const fastClone = createSimpleTemplateClone(root);
-  // Swap the per-instance `cloneNode` so that during hydration it pops the
-  // next unclaimed node from the adoption cursor instead of creating a
-  // fresh deep clone. Non-hydrating callers go through the native path and
-  // pay nothing for the check.
+  // `cloneNode` is overridden below so that during hydration it returns the
+  // next unclaimed server node instead of a fresh clone.
+  //
   // `root` lives in the template's inert content document, so a plain
   // clone would have to be adopted into the page's document on every
   // insert. `importNode` creates the copy in the right document directly.
@@ -59,6 +59,11 @@ export function _template(html: string): Node {
   return root;
 }
 
+/**
+ * Fast path for an attribute-less HTML element that is empty or holds a
+ * single text node: build it with `createElement` instead of `importNode`.
+ * Returns null for any other template.
+ */
 function createSimpleTemplateClone(root: Node): ((deep: boolean) => Node) | null {
   if (
     root.nodeType !== 1 ||

@@ -4,7 +4,7 @@ export type ChipParts = 'root' | 'label' | 'iconWrap' | 'input';
 
 export interface ChipProps extends MikataBaseProps {
   value?: string;
-  /** Controlled checked state */
+  /** Checked state at setup; later changes are not tracked. Use `ChipGroup` for controlled selection. */
   checked?: boolean;
   /** Uncontrolled initial state */
   defaultChecked?: boolean;

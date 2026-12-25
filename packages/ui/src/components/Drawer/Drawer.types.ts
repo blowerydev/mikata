@@ -6,7 +6,7 @@ import type { MikataBaseProps, ClassNamesInput } from '../../types';
  * - `'start' | 'end'` - **logical**: flips with the ThemeProvider direction (`ltr` anchors `start` to the left, `rtl` anchors `start` to the right).
  * - `'top' | 'bottom'` - physical vertical edges; unaffected by direction.
  *
- * New code should prefer `'start' | 'end'`.
+ * Prefer `'start' | 'end'` so the drawer follows the writing direction.
  */
 export type DrawerPosition = 'left' | 'right' | 'start' | 'end' | 'top' | 'bottom';
 export type DrawerParts = 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'close';

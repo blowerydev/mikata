@@ -75,7 +75,7 @@ describe('fireEvent.focus', () => {
     fireEvent.focus(input);
     // Without the .focus() call, dispatching a FocusEvent leaves
     // document.activeElement unchanged - tests would silently miss
-    // focus-management bugs. The helper now mirrors browser semantics.
+    // focus-management bugs.
     expect(document.activeElement).toBe(input);
     input.remove();
   });

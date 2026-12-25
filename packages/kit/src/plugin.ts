@@ -2,13 +2,14 @@
  * Vite plugin for `@mikata/kit`.
  *
  * Responsibilities:
- *   1. Register a virtual module, `virtual:mikata-routes`, whose source
- *      is generated from `src/routes/**`.
- *   2. Invalidate that module whenever a route file is added, removed,
- *      or renamed so the dev server picks up new routes without restart.
- *   3. (Future) Install dev-mode SSR middleware — stubbed here for the
- *      follow-up slice; the hook is already wired so enabling it is
- *      a small change.
+ *   1. Serve two virtual modules generated from `src/routes/**`:
+ *      `virtual:mikata-routes` and `virtual:mikata-nav`.
+ *   2. Invalidate them whenever a route file is added, removed or edited,
+ *      so the dev server picks up changes without a restart.
+ *   3. Install the dev-mode SSR middleware (unless `ssr: false`).
+ *   4. Inject the `css`, `colorSchemeInit` and `preHydrate` tags into
+ *      `index.html`.
+ *   5. Prerender the site after the SSR build when `prerender` is set.
  *
  * The plugin is framework-agnostic in the sense that the virtual module
  * emits plain dynamic imports — the app decides what to do with them
@@ -45,7 +46,8 @@ export interface MikataKitOptions {
    */
   routesDir?: string;
   /**
-   * Extensions the scanner picks up. Default: `['.tsx', '.jsx', '.ts', '.js']`.
+   * Extensions the scanner picks up. Default:
+   * `['.tsx', '.jsx', '.ts', '.js', '.mdx']`.
    */
   extensions?: readonly string[];
   /**
@@ -60,10 +62,9 @@ export interface MikataKitOptions {
     outletMarker?: string;
     /**
      * Trust `x-forwarded-host` / `x-forwarded-proto` when building
-     * `request.url` in dev. Default: `false`. Only enable when a
-     * trusted reverse proxy fronts the dev server and is guaranteed to
-     * overwrite client-supplied forwarded headers. The same flag is
-     * available via `createRequestHandler({ trustProxy })` for prod.
+     * `request.url` in dev. Default: `false`. Enable only behind a proxy
+     * that overwrites client-supplied forwarded headers. The production
+     * equivalent is `createRequestHandler({ trustProxy })`.
      */
     trustProxy?: boolean;
   };
@@ -118,11 +119,10 @@ export interface MikataKitOptions {
    * system-dark would otherwise see between first paint and the moment
    * `applyThemeToDocument` (or equivalent) runs from the JS bundle.
    *
-   * Pass `true` for defaults (`localStorage.mikata-color-scheme`,
-   * falling back to `matchMedia('(prefers-color-scheme: dark)')`, then
-   * `'light'`, written to `data-mkt-color-scheme` on `<html>`), an
-   * options object to customize the keys, or omit / pass `false` to
-   * disable.
+   * Pass `true` for defaults (reads `localStorage.mikata-color-scheme`,
+   * otherwise follows `prefers-color-scheme`, and writes
+   * `data-mkt-color-scheme` on `<html>`), an options object to customize
+   * the keys, or omit / pass `false` to disable.
    *
    * The script must run before any stylesheet, so it's injected at the
    * head-prepend slot - ahead of every CSS link in the template.
@@ -139,8 +139,8 @@ export interface MikataKitOptions {
    * The serialization model is brittle: functions MUST be
    * self-contained (no closures, no module imports, no TS helpers,
    * no `await`). Keep them small - this is parser-blocking content on
-   * the critical path. See the `PreHydrationScript` type doc in
-   * `@mikata/kit/html-setup` for the full rules.
+   * the critical path. See the `PreHydrationScript` type for the full
+   * rules.
    *
    * Runs in declaration order, after `colorSchemeInit` (so the theme
    * attribute is already on `<html>` by the time custom scripts read
@@ -158,10 +158,8 @@ const RESOLVED_VIRTUAL_NAV_ID = '\0' + VIRTUAL_NAV_ID;
 
 const DEFAULT_EXTENSIONS = ['.tsx', '.jsx', '.ts', '.js', '.mdx'] as const;
 
-// Every `@mikata/*` package, kept manually so the exclude list is
-// explicit and doesn't quietly expand to packages the user added
-// under an unrelated scope. Used to seed Vite's `optimizeDeps.exclude`
-// below — see the `config()` hook for the full rationale.
+// `@mikata/*` packages kept out of Vite's dep pre-bundling; see the
+// `config()` hook for why.
 const MIKATA_PACKAGES = [
   '@mikata/compiler',
   '@mikata/form',
@@ -235,20 +233,9 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
     name: 'mikata-kit',
 
     config() {
-      // Exclude every `@mikata/*` package from Vite's dep pre-bundler.
-      // Pre-bundling snapshots the package's `dist/` at dev-server
-      // start; rebuilding a workspace Mikata package mid-session
-      // leaves the snapshot stale (we've hit this in the docs app as
-      // an empty `head.js` with no `useMeta` export, among other
-      // symptoms). Sending these through Vite's normal module graph
-      // means the file watcher invalidates on change, so
-      // `pnpm -C packages/kit build` propagates without a dev-server
-      // restart.
-      //
-      // For users installing from npm this is a cheap no-op — the
-      // packages aren't being rebuilt, so the pre-bundling saved
-      // nothing anyway. For workspace / contributor setups it
-      // eliminates the "why isn't my change showing up" rabbit hole.
+      // Keep `@mikata/*` out of Vite's dep pre-bundler. Pre-bundling
+      // snapshots `dist/` at dev-server start, so rebuilding a linked
+      // workspace package would serve stale code until a restart.
       const optimizeDeps = { exclude: MIKATA_PACKAGES };
       // With `appType: 'custom'`, Vite skips its built-in index.html and
       // SPA-fallback middlewares, letting ours take over. We only apply
@@ -266,8 +253,9 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
 
     configureServer(s) {
       server = s;
-      // Watch the routes directory. Any add/remove invalidates the
-      // virtual module so importers see the new map on the next request.
+      // Any add, remove or edit under the routes directory invalidates
+      // both virtual modules: an edit can change a `nav` export or turn a
+      // page into an API route.
       const watcher = s.watcher;
       const onChange = (changedPath: string) => {
         if (!changedPath.startsWith(routesDirAbs)) return;
@@ -278,7 +266,7 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
         // alongside the routes module so importers see consistent state.
         const navMod = s.moduleGraph.getModuleById(RESOLVED_VIRTUAL_NAV_ID);
         if (navMod) s.moduleGraph.invalidateModule(navMod);
-        // Nudge the client — the list of routes changed.
+        // Reload the client so it imports the regenerated modules.
         s.ws.send({ type: 'full-reload' });
       };
       watcher.on('add', onChange);
@@ -329,17 +317,15 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
       return null;
     },
 
-    // Inject framework `<head>` infrastructure into index.html:
-    //   - inline color-scheme init script (if `colorSchemeInit` set), so
-    //     the theme attribute lands on `<html>` before CSS paints
-    //   - render-blocking CSS links (`css` option), so users can declare
-    //     stylesheets without the dev-mode FOUC that comes with
-    //     `import './styles.css'` from entry-client.tsx
+    // Inject framework `<head>` infrastructure into index.html, in order:
+    //   - inline color-scheme init script (`colorSchemeInit`), so the
+    //     theme attribute lands on `<html>` before CSS paints
+    //   - inline pre-hydration scripts (`preHydrate`)
+    //   - render-blocking CSS links (`css`), which avoid the dev-mode FOUC
+    //     of `import './styles.css'` in entry-client.tsx
     //
-    // Both slots go at `head-prepend` - the script must precede any CSS
-    // link (see HTML parser ordering rules) and grouping the link tags
-    // alongside it means the injected block stays contiguous at the top
-    // of `<head>`, where render-blocking resources belong.
+    // All go at `head-prepend`, so the scripts precede every CSS link and
+    // the injected block stays contiguous at the top of `<head>`.
     //
     // `order: 'pre'` is load-bearing: the default hook phase runs AFTER
     // Vite's internal HTML asset pipeline, which means an injected
@@ -416,11 +402,7 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
         throw err;
       }
 
-      // The SSR output dir is this build's `build.outDir`. We need the
-      // same filename Vite just wrote; by convention that's the entry
-      // stem with a `.js` extension. Pull it out of `rollupOptions.input`
-      // to stay robust against renames (e.g. users who rename
-      // entry-server.tsx to server.tsx).
+      // The SSR output dir is this build's `build.outDir`.
       const ssrEntryFilename = resolveSsrEntryFilename(
         resolvedConfig,
         ssrEntryRel,
@@ -536,9 +518,10 @@ function normalizePreHydrate(
 }
 
 /**
- * Figure out the filename Vite wrote for the SSR entry. Prefers the
- * rollup input map (handles renames and multi-entry builds), falling
- * back to the `<entry-stem>.js` convention.
+ * Filename Vite wrote for the SSR entry: the key of a single-entry
+ * `rollupOptions.input` map, otherwise the basename of `ssr.entry` plus
+ * `.js`. The file passed to `vite build --ssr` is not consulted, so an
+ * entry with a non-default name must also be set as `ssr.entry`.
  */
 function resolveSsrEntryFilename(
   config: ResolvedConfig,

@@ -17,9 +17,13 @@
  */
 
 import { createScope, onCleanup, type Scope } from '@mikata/reactivity';
+import { adoptNext, peekNext, withoutHydration } from './adopt';
+import { isSSR } from './env';
+import { _latestNode } from './replaced-nodes';
 
 /**
- * Render content into a target DOM node outside the component tree.
+ * Render content into a target DOM node outside the component tree. The
+ * server renders only the placeholder; the content appears on hydration.
  *
  * @param render Function returning the content to render
  * @param target DOM element or CSS selector string
@@ -29,7 +33,12 @@ export function portal(
   render: () => Node,
   target: HTMLElement | string
 ): Node {
-  const placeholder = document.createComment('portal');
+  const next = peekNext();
+  const placeholder =
+    next?.nodeType === 8 && (next as Comment).data === 'portal'
+      ? adoptNext()!
+      : document.createComment('portal');
+  if (isSSR()) return placeholder;
 
   const container = typeof target === 'string'
     ? document.querySelector(target)
@@ -46,12 +55,13 @@ export function portal(
 
   let portalNode: Node | null = null;
   const scope = createScope(() => {
-    portalNode = render();
+    portalNode = withoutHydration(render);
     container.appendChild(portalNode);
 
     onCleanup(() => {
-      if (portalNode && portalNode.parentNode) {
-        portalNode.parentNode.removeChild(portalNode);
+      const node = portalNode && _latestNode(portalNode);
+      if (node && node.parentNode) {
+        node.parentNode.removeChild(node);
       }
     });
   });

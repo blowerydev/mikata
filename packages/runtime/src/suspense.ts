@@ -22,6 +22,7 @@ import {
 import { renderBranch } from './control-flow';
 import { resolveChildren } from './error-boundary';
 import { withoutHydration } from './adopt';
+import { _latestNode } from './replaced-nodes';
 
 /**
  * Wire protocol between `Suspense` (runtime) and `createQuery` (store):
@@ -59,8 +60,7 @@ export interface SuspenseProps {
  * their data is not ready yet, a fresh fallback replaces them until it is.
  */
 export function Suspense(props: SuspenseProps): Node {
-  // Each registered query contributes its isLoading signal. loadingCount
-  // is recomputed whenever any of them fires.
+  // The isLoading signal of every query registered with this boundary.
   const [loadings, setLoadings] = signal<ReadSignal<boolean>[]>([]);
   const [ready, setReady] = signal(false);
 
@@ -82,8 +82,8 @@ export function Suspense(props: SuspenseProps): Node {
   });
 
   // Flip to ready the first time every registered query has cleared.
-  // Sticky: we don't track `ready` inside this effect, so once set to true
-  // the effect keeps watching but the early-return guards against regressions.
+  // Sticky: nothing sets `ready` back to false, so later refetches don't
+  // bring the fallback back.
   effect(() => {
     const list = loadings();
     if (list.length === 0 && !untrack(ready)) {
@@ -118,8 +118,10 @@ export function Suspense(props: SuspenseProps): Node {
   let currentNode: Node = fallbackNode;
   renderEffect(() => {
     if (!ready() || currentNode === childNode) return;
+    currentNode = _latestNode(currentNode);
     const parent = currentNode.parentNode;
     if (!parent) return;
+    childNode = _latestNode(childNode);
     parent.replaceChild(childNode, currentNode);
     currentNode = childNode;
     fallbackScope?.dispose();

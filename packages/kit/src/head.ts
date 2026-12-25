@@ -94,7 +94,7 @@ function dedupKey(tag: Tag): string | null {
     if (tag.attrs['http-equiv']) return `meta:http-equiv:${tag.attrs['http-equiv']}`;
     return null;
   }
-  // <link>: only canonical dedupes in v1.
+  // <link>: only canonical dedupes.
   if (tag.attrs.rel === 'canonical') return 'link:canonical';
   return null;
 }

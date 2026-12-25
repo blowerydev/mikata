@@ -438,32 +438,41 @@ describe('createRequestHandler — static files', () => {
     expect(res.body).toBe('');
   });
 
-  it('applies immutable cache headers for content-hashed filenames', async () => {
+  it.each([
+    'assets/app-abc12345.js',
+    // Vite's hashes are base64url: any letter, digits, `-` and `_`.
+    'assets/index-DiwrgTda.js',
+    'assets/index-Bx_3-yQz.css',
+  ])('applies immutable cache headers for the content-hashed file %s', async (file) => {
     const clientDir = await mkClientDir({
       'index.html': '<!--ssr-outlet-->',
-      'assets/app-abc12345.js': 'x',
+      [file]: 'x',
     });
     const handler = createRequestHandler({
       clientDir,
       serverEntry: { render: () => ({ html: '' }) },
     });
     const res = makeRes();
-    await handler(makeReq('/assets/app-abc12345.js'), res as never);
+    await handler(makeReq(`/${file}`), res as never);
     await waitFinish(res);
     expect(res._headers['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 
-  it('does not apply immutable cache headers for unhashed filenames', async () => {
+  it.each([
+    'favicon.ico',
+    'assets/logo-original.png',
+    'images/team-Portrait.png',
+  ])('does not apply immutable cache headers for the unhashed file %s', async (file) => {
     const clientDir = await mkClientDir({
       'index.html': '<!--ssr-outlet-->',
-      'favicon.ico': 'x',
+      [file]: 'x',
     });
     const handler = createRequestHandler({
       clientDir,
       serverEntry: { render: () => ({ html: '' }) },
     });
     const res = makeRes();
-    await handler(makeReq('/favicon.ico'), res as never);
+    await handler(makeReq(`/${file}`), res as never);
     await waitFinish(res);
     expect(res._headers['cache-control']).toBeUndefined();
   });

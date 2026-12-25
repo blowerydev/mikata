@@ -1,7 +1,7 @@
 import prompts from 'prompts';
 import pc from 'picocolors';
 import type { Feature, PackageManager, ResolvedConfig } from './types.js';
-import { isValidProjectName, PROJECT_NAME_HINT } from './validate.js';
+import { DEFAULT_PROJECT_NAME, isValidProjectName, PROJECT_NAME_HINT } from './validate.js';
 
 interface PromptInput {
   name?: string;
@@ -32,7 +32,7 @@ export async function runPrompts(input: PromptInput): Promise<ResolvedConfig> {
         type: input.name ? null : 'text',
         name: 'name',
         message: 'Project name',
-        initial: 'mikata-app',
+        initial: DEFAULT_PROJECT_NAME,
         validate: (v: string) => (isValidProjectName(v) ? true : PROJECT_NAME_HINT),
       },
       {
