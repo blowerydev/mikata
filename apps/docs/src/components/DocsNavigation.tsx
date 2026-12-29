@@ -1,24 +1,120 @@
 import { computed, createSelector, effect, signal } from '@mikata/reactivity';
 import { each, onCleanup, onMount, show } from '@mikata/runtime';
 import { Link, useRouter } from '@mikata/router';
-import { createIcon, Menu, Search, ChevronDown } from '@mikata/icons';
+import { createIcon, Menu, Search, ChevronDown, Edit } from '@mikata/icons';
 import { Drawer, Kbd, Modal } from '@mikata/ui';
-import { apis, outlines, version } from 'virtual:docs-index';
+import { apis, outlines, uiComponents, version } from 'virtual:docs-index';
 import { grouped, Sidebar } from './Sidebar';
+import {
+  filterSearchEntries,
+  GROUP_LABELS,
+  highlightSegments,
+  type DisplaySearchEntry,
+  type SearchEntry,
+  type SearchScope,
+} from './search-utils';
 
-const pages = grouped.flatMap(group => group.pages);
+export type { SearchEntry, SearchEntryType, SearchScope } from './search-utils';
+export { filterSearchEntries, highlightSegments } from './search-utils';
+
+const SCOPE_OPTIONS: readonly { value: SearchScope; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'guide', label: 'Guides' },
+  { value: 'ui', label: 'UI' },
+  { value: 'api', label: 'APIs' },
+  { value: 'heading', label: 'Headings' },
+];
+
+const RECENT_STORAGE_KEY = 'mikata-docs-recent-search';
+const MAX_RECENT = 4;
+
+const pages = grouped.flatMap((group) => group.pages);
 const normalize = (path: string) => path.replace(/\/+$/, '') || '/';
 function headings(path: string) {
   return outlines[path] ?? (path.startsWith('/packages/') ? outlines['/packages/[package]'] : []) ?? [];
 }
 
-const entries = [
-  ...pages.map(page => ({ label: page.title, detail: page.section, path: page.path })),
-  ...apis.map(api => ({ label: api.name, detail: api.package, path: api.path })),
-  ...pages.flatMap(page => headings(page.path)
-    .filter(h => h.title !== 'Where next' && !page.path.startsWith('/packages/'))
-    .map(h => ({ label: h.title, detail: page.title, path: page.path + '#' + h.id }))),
+const HIDDEN_OUTLINE_HEADINGS = new Set(['Where next', 'Where to next', 'Related']);
+
+const entries: SearchEntry[] = [
+  ...pages.map((page): SearchEntry => ({
+    type: 'guide',
+    label: page.title,
+    detail: page.section,
+    path: page.path,
+  })),
+  ...uiComponents.map((comp): SearchEntry => ({
+    type: 'ui',
+    label: comp.name,
+    detail: `@mikata/ui · ${comp.group}`,
+    path: comp.path,
+  })),
+  ...apis.map((api): SearchEntry => ({
+    type: 'api',
+    label: api.name,
+    detail: api.package,
+    path: api.path,
+  })),
+  ...pages.flatMap((page) =>
+    headings(page.path)
+      .filter((h) => !HIDDEN_OUTLINE_HEADINGS.has(h.title) && !page.path.startsWith('/packages/'))
+      .map((h): SearchEntry => ({
+        type: 'heading',
+        label: h.title,
+        detail: page.title,
+        path: page.path + '#' + h.id,
+      })),
+  ),
 ];
+
+const QUICK_JUMP_PATHS = [
+  '/start/introduction',
+  '/core/reactivity',
+  '/routing/kit',
+  '/ui/overview',
+  '/ui/components',
+  '/api',
+  '/faq',
+];
+
+const quickJumps: SearchEntry[] = QUICK_JUMP_PATHS
+  .map((path) => entries.find((item) => item.type === 'guide' && item.path === path))
+  .filter((item): item is SearchEntry => item !== undefined);
+
+function readRecent(): SearchEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage?.getItem(RECENT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is SearchEntry =>
+          item &&
+          typeof item.label === 'string' &&
+          typeof item.detail === 'string' &&
+          typeof item.path === 'string' &&
+          typeof item.type === 'string',
+      )
+      .slice(0, MAX_RECENT);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecent(item: SearchEntry): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const next = [item, ...readRecent().filter((existing) => existing.path !== item.path)].slice(
+      0,
+      MAX_RECENT,
+    );
+    window.localStorage?.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage failures.
+  }
+}
 
 function moveFocus() {
   const main = document.getElementById('main-content');
@@ -30,23 +126,13 @@ function moveFocus() {
   }
 }
 
-function HighlightedLabel(props: { text: string; query: string }) {
-  const parts = computed(() => {
-    const q = props.query.trim();
-    if (!q) return { before: props.text, match: '', after: '' };
-    const idx = props.text.toLowerCase().indexOf(q.toLowerCase());
-    if (idx === -1) return { before: props.text, match: '', after: '' };
-    return {
-      before: props.text.slice(0, idx),
-      match: props.text.slice(idx, idx + q.length),
-      after: props.text.slice(idx + q.length),
-    };
-  });
+function HighlightedText(props: { text: string; query: string }) {
+  const segments = computed(() => highlightSegments(props.text, props.query));
   return (
     <span>
-      {() => parts().before}
-      {show(() => parts().match.length > 0, () => <mark>{() => parts().match}</mark>)}
-      {() => parts().after}
+      {each(segments, (seg) =>
+        seg.match ? <mark>{seg.text}</mark> : <span>{seg.text}</span>,
+      )}
     </span>
   );
 }
@@ -54,53 +140,126 @@ function HighlightedLabel(props: { text: string; query: string }) {
 function SearchPanel(props: { close: () => void }) {
   const router = useRouter();
   const [query, setQuery] = signal('');
+  const [scope, setScope] = signal<SearchScope>('all');
   const [active, setActive] = signal(0);
-  const results = computed(() => {
-    const term = query().trim().toLowerCase();
-    if (!term) return entries.slice(0, 8);
-    const words = term.split(/\s+/);
-    return entries.filter(item => {
-      const text = (item.label + ' ' + item.detail).toLowerCase();
-      return words.every(word => text.includes(word));
-    }).sort((a, b) => Number(b.label.toLowerCase().startsWith(term)) -
-      Number(a.label.toLowerCase().startsWith(term))).slice(0, 30);
+  const [recent, setRecent] = signal<SearchEntry[]>([]);
+
+  onMount(() => {
+    setRecent(readRecent());
   });
-  async function select(path: string) {
+
+  const results = computed<DisplaySearchEntry[]>(() => {
+    const term = query().trim();
+    if (!term) {
+      const currentScope = scope();
+      if (currentScope !== 'all') {
+        const scoped = entries.filter((item) => item.type === currentScope).slice(0, 10);
+        return scoped.map((item, idx) =>
+          idx === 0 ? { ...item, groupHeader: GROUP_LABELS[currentScope] } : { ...item },
+        );
+      }
+      const list: DisplaySearchEntry[] = [];
+      const recentList = recent();
+      recentList.forEach((item, idx) => {
+        list.push(idx === 0 ? { ...item, groupHeader: 'Recent' } : { ...item });
+      });
+      const recentPaths = new Set(recentList.map((r) => r.path));
+      const suggested = quickJumps.filter((item) => !recentPaths.has(item.path));
+      suggested.forEach((item, idx) => {
+        list.push(idx === 0 ? { ...item, groupHeader: 'Quick jumps' } : { ...item });
+      });
+      return list;
+    }
+    return filterSearchEntries(entries, term, scope());
+  });
+
+  async function select(item: SearchEntry) {
+    saveRecent(item);
     props.close();
-    await router.navigate(path);
+    await router.navigate(item.path);
     await router.whenReady();
     moveFocus();
   }
+
   function keydown(e: KeyboardEvent) {
     if (e.isComposing || !results().length) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      void select(results()[active()]!.path);
+      const target = results()[active()];
+      if (target) void select(target);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const length = results().length;
-      setActive((active() + (e.key === 'ArrowDown' ? 1 : -1) + length) % length);
-      document.getElementById('result-' + active())?.scrollIntoView({ block: 'nearest' });
+      const next = (active() + (e.key === 'ArrowDown' ? 1 : -1) + length) % length;
+      setActive(next);
+      document.getElementById('result-' + next)?.scrollIntoView({ block: 'nearest' });
     }
   }
+
   return (
     <Modal title="Search documentation" onClose={props.close} size="md" class="docs-search">
       <div>
-        <input type="search" autoFocus role="combobox" aria-label="Search documentation"
-          aria-expanded="true" aria-controls="docs-results" aria-autocomplete="list"
+        <input
+          type="search"
+          autoFocus
+          role="combobox"
+          aria-label="Search documentation"
+          aria-expanded="true"
+          aria-controls="docs-results"
+          aria-autocomplete="list"
           aria-activedescendant={results().length ? 'result-' + active() : ''}
-          placeholder="Search guides, headings and APIs"
+          placeholder="Search guides, UI components, headings, and APIs"
           onKeyDown={keydown}
           onInput={(e: Event) => {
             setQuery((e.currentTarget as HTMLInputElement).value);
             setActive(0);
-            document.getElementById('docs-results')!.scrollTop = 0;
-          }} />
+            const box = document.getElementById('docs-results');
+            if (box) box.scrollTop = 0;
+          }}
+        />
+        <div class="docs-search-scopes" role="group" aria-label="Filter search results by category">
+          {SCOPE_OPTIONS.map((opt) => (
+            <button
+              type="button"
+              class="docs-search-scope"
+              aria-pressed={scope() === opt.value}
+              data-active={scope() === opt.value ? 'true' : 'false'}
+              onClick={() => {
+                setScope(opt.value);
+                setActive(0);
+                const box = document.getElementById('docs-results');
+                if (box) box.scrollTop = 0;
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         <div id="docs-results" role="listbox" aria-label="Results">
           {each(results, (item, index) => (
-            <div role="option" id={'result-' + index()} aria-selected={index() === active()}
-              onClick={() => void select(item.path)}>
-              <HighlightedLabel text={item.label} query={query()} /><small>{item.detail}</small>
+            <div class="docs-result-entry">
+              {show(
+                () => !!item.groupHeader,
+                () => (
+                  <div class="docs-search-group" role="presentation">
+                    {item.groupHeader}
+                  </div>
+                ),
+              )}
+              <div
+                role="option"
+                id={'result-' + index()}
+                aria-selected={index() === active()}
+                onMouseEnter={() => setActive(index())}
+                onClick={() => void select(item)}
+              >
+                <span class="docs-result-label">
+                  <HighlightedText text={item.label} query={query()} />
+                </span>
+                <small class="docs-result-detail">
+                  <HighlightedText text={item.detail} query={query()} />
+                </small>
+              </div>
             </div>
           ))}
         </div>
@@ -112,7 +271,7 @@ function SearchPanel(props: { close: () => void }) {
                 <Kbd size="xs">↑</Kbd><Kbd size="xs">↓</Kbd> to choose · <Kbd size="xs">↵</Kbd> to open · <Kbd size="xs">Esc</Kbd> to close
               </span>
             ),
-            () => <span>No results. Try a shorter term.</span>,
+            () => <span>No results. Try a shorter term or switch to All.</span>,
           )}
         </div>
       </div>
@@ -120,10 +279,34 @@ function SearchPanel(props: { close: () => void }) {
   );
 }
 
+const REALM_LINKS = [
+  { label: 'Guides', to: '/start/introduction', match: (p: string) => p.startsWith('/start/') || p.startsWith('/core/') || p.startsWith('/state/') || p.startsWith('/tooling/') || p === '/faq' || p === '/routing/router' },
+  { label: 'Kit', to: '/routing/kit', match: (p: string) => p.startsWith('/app/') || p === '/routing/kit' },
+  { label: 'UI', to: '/ui/overview', match: (p: string) => p.startsWith('/ui/') },
+  { label: 'API', to: '/api', match: (p: string) => p === '/api' || p.startsWith('/packages/') },
+] as const;
+
+const OPEN_SEARCH_EVENT = 'mikata:open-search';
+
+export function openDocsSearch(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OPEN_SEARCH_EVENT));
+  }
+}
+
+function githubEditUrl(path: string): string {
+  const base = 'https://github.com/blowerydev/mikata/edit/main/apps/docs/';
+  if (path.startsWith('/packages/')) return base + 'package-docs.ts';
+  if (path === '/') return base + 'src/routes/index.tsx';
+  return base + 'src/routes' + path + '.tsx';
+}
+
 export function DocsTools() {
   const router = useRouter();
   const [panel, setPanel] = signal<'menu' | 'search' | null>(null);
+  const [shortcutLabel, setShortcutLabel] = signal('Ctrl K');
   const close = () => setPanel(null);
+  const openSearch = () => setPanel('search');
   const keydown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || document.querySelector('[aria-modal="true"]')) return;
     const shortcut = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
@@ -134,12 +317,17 @@ export function DocsTools() {
     }
   };
   onMount(() => {
+    if (typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)) {
+      setShortcutLabel('⌘K');
+    }
     document.addEventListener('keydown', keydown);
+    window.addEventListener(OPEN_SEARCH_EVENT, openSearch);
     const desktop = window.matchMedia('(min-width: 901px)');
     const resize = () => { if (desktop.matches && panel() === 'menu') close(); };
     desktop.addEventListener('change', resize);
     onCleanup(() => {
       document.removeEventListener('keydown', keydown);
+      window.removeEventListener(OPEN_SEARCH_EVENT, openSearch);
       desktop.removeEventListener('change', resize);
     });
   });
@@ -149,6 +337,7 @@ export function DocsTools() {
     await router.whenReady();
     moveFocus();
   }
+  const currentPath = () => normalize(router.path());
   return (
     <div class="docs-tools">
       <button class="docs-menu" type="button" aria-label="Open navigation" aria-haspopup="dialog"
@@ -174,13 +363,24 @@ export function DocsTools() {
           <a href="https://github.com/blowerydev/mikata/tree/main/apps/docs" target="_blank" rel="noopener noreferrer">Main branch</a>
         </nav>
       </details>
+      <nav class="docs-realms" aria-label="Documentation sections">
+        {REALM_LINKS.map((realm) => (
+          <Link
+            to={realm.to}
+            class="docs-realm-link"
+            data-active={realm.match(currentPath()) ? 'true' : 'false'}
+          >
+            {realm.label}
+          </Link>
+        ))}
+      </nav>
       <button type="button" class="docs-find" aria-label="Search documentation" aria-keyshortcuts="Control+k Meta+k /"
         aria-haspopup="dialog" onClick={() => setPanel('search')}>
-        {createIcon(Search, { size: 17 })}<span>Search docs</span><kbd>/</kbd>
+        {createIcon(Search, { size: 17 })}<span>Search docs</span><kbd>{shortcutLabel()}</kbd>
       </button>
       {show(() => panel() === 'menu', () => (
         <Drawer position="left" size="min(88vw, 320px)" onClose={close} title="Documentation" class="docs-drawer">
-          <Sidebar onSelect={selected} />
+          <Sidebar onSelect={selected} showFooter />
         </Drawer>
       ))}
       {show(() => panel() === 'search', () => <SearchPanel close={close} />)}
@@ -188,9 +388,57 @@ export function DocsTools() {
   );
 }
 
+export function PageHeaderMeta() {
+  const router = useRouter();
+  const currentPath = () => normalize(router.path());
+  const currentSection = computed(() => {
+    const path = currentPath();
+    if (path === '/') return '';
+    return pages.find((page) => page.path === path)?.section ?? '';
+  });
+  const items = computed(() => {
+    const path = currentPath();
+    if (path === '/') return [];
+    return headings(path).filter((h) => !HIDDEN_OUTLINE_HEADINGS.has(h.title));
+  });
+
+  return (
+    <div class="docs-page-meta">
+      {show(() => !!currentSection(), () => (
+        <div class="docs-eyebrow" aria-label="Section">{currentSection()}</div>
+      ))}
+      {show(() => items().length > 0, () => (
+        <details class="docs-mobile-outline">
+          <summary>
+            <span>On this page</span>
+            {createIcon(ChevronDown, { size: 14 })}
+          </summary>
+          <nav aria-label="On this page (mobile)">
+            {each(items, (item) => (
+              <a
+                href={'#' + item.id}
+                onClick={(event: MouseEvent) => {
+                  const details = (event.currentTarget as HTMLElement).closest('details');
+                  if (details) details.open = false;
+                }}
+              >
+                {item.title}
+              </a>
+            ))}
+          </nav>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 export function Outline() {
   const router = useRouter();
-  const items = computed(() => headings(normalize(router.path())));
+  const items = computed(() => {
+    const path = normalize(router.path());
+    if (path === '/') return [];
+    return headings(path).filter((h) => !HIDDEN_OUTLINE_HEADINGS.has(h.title));
+  });
   const [activeId, setActiveId] = signal('');
   const isActive = createSelector(activeId);
 
@@ -213,17 +461,42 @@ export function Outline() {
         { rootMargin: '-64px 0px -70% 0px', threshold: 0 },
       );
       for (const el of els) observer.observe(el);
-      onCleanup(() => observer.disconnect());
+
+      const onScroll = () => {
+        const atBottom =
+          window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24;
+        if (atBottom) setActiveId(els[els.length - 1]!.id);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+
+      onCleanup(() => {
+        observer.disconnect();
+        window.removeEventListener('scroll', onScroll);
+      });
     });
   });
+
+  const editHref = () => githubEditUrl(normalize(router.path()));
 
   return (
     <nav class="docs-outline" aria-label="On this page">
       {show(() => items().length > 0, () => <strong>On this page</strong>)}
       {each(items, item => (
-        <a href={'#' + item.id} aria-current={isActive(item.id) ? 'location' : undefined}>
+        <a
+          href={'#' + item.id}
+          aria-current={isActive(item.id) ? 'location' : undefined}
+          onClick={() => setActiveId(item.id)}
+        >
           {item.title}
         </a>
+      ))}
+      {show(() => items().length > 0, () => (
+        <div class="docs-outline-footer">
+          <a href={editHref()} target="_blank" rel="noopener noreferrer" class="docs-outline-edit">
+            {createIcon(Edit, { size: 13 })}
+            <span>Edit on GitHub</span>
+          </a>
+        </div>
       ))}
     </nav>
   );
@@ -233,16 +506,24 @@ export function PageLinks() {
   const router = useRouter();
   const adjacent = computed(() => {
     const path = normalize(router.path());
+    if (path === '/') return [];
     const index = pages.findIndex(page => page.path === path);
-    if (index < 0 && path !== '/') return [];
+    if (index < 0) return [];
     return [pages[index - 1], pages[index + 1]].flatMap((page, i) =>
       page ? [{ ...page, next: i === 1 }] : []);
   });
   return (
     <nav class="docs-adjacent" aria-label="Adjacent pages">
       {each(adjacent, page => (
-        <Link to={page.path} aria-label={(page.next ? 'Next page, ' : 'Previous page, ') + page.title} class={page.next ? 'next' : 'previous'}>
-          {page.title}
+        <Link
+          to={page.path}
+          aria-label={(page.next ? 'Next page, ' : 'Previous page, ') + page.title}
+          class={page.next ? 'docs-adjacent-card next' : 'docs-adjacent-card previous'}
+        >
+          <span class="docs-adjacent-meta">
+            {page.next ? `${page.section} · Next →` : `← Previous · ${page.section}`}
+          </span>
+          <span class="docs-adjacent-title">{page.title}</span>
         </Link>
       ))}
     </nav>

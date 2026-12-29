@@ -1,6 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { Callout } from '../../components/Callout';
 
 export const nav = { title: 'Client router', section: 'Core Concepts', order: 8 };
 
@@ -252,13 +253,15 @@ export default function ClientRouter() {
         navigation starts.
       </p>
       <CodeBlock html={guards} />
-      <p>
-        Guards also run for the browser's back and forward buttons, and a
-        blocked move is undone. They <strong>do not run for the URL the app
-        starts on</strong>, and they run in the browser, so check access on the
-        server too. <code>afterNavigate</code> is likewise skipped for the first
-        route and for search param updates.
-      </p>
+      <Callout variant="warning" title="Guards run on client navigations only">
+        <p>
+          Guards also run for the browser's back and forward buttons, and a
+          blocked move is undone. They <strong>do not run for the URL the app
+          starts on</strong>, and they run in the browser, so check access on
+          the server too. <code>afterNavigate</code> is likewise skipped for
+          the first route and for search param updates.
+        </p>
+      </Callout>
 
       <h2>Loading and errors</h2>
       <p>

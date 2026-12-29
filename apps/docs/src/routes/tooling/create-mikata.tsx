@@ -1,16 +1,9 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { PackageManagerTabs } from '../../components/PackageManagerTabs';
 
 export const nav = { title: 'CLI / create-mikata', section: 'Tooling', order: 1 };
-
-const quickStart = await highlight(
-  `pnpm create mikata my-app --template spa --pm pnpm
-cd my-app
-pnpm install
-pnpm dev`,
-  'shell',
-);
 
 const fullStack = await highlight(
   `pnpm create mikata dashboard \\
@@ -44,7 +37,9 @@ export default function CreateMikataTooling() {
         generated app prints the correct install and dev commands for the
         package manager you choose.
       </p>
-      <CodeBlock html={quickStart} />
+      <PackageManagerTabs
+        pnpm={`pnpm create mikata my-app --template spa\ncd my-app\npnpm install\npnpm dev`}
+      />
 
       <h2>Presets</h2>
       <table>
@@ -154,8 +149,8 @@ export default function CreateMikataTooling() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/start/create-project">Create a project</Link> walks through
-          the interactive flow.
+          <Link to="/start/install">Installation</Link> covers quick setup and
+          adding Mikata to an existing Vite project.
         </li>
         <li>
           <Link to="/start/project-structure">Project structure</Link> explains

@@ -60,6 +60,9 @@ export function Playground<const Cs extends readonly PlaygroundControl[]>(
     setters.get(name)!(v);
   };
 
+  const isDirty = (): boolean =>
+    props.controls.some((control) => getters[control.name]!() !== control.default);
+
   const resetAll = (): void => {
     for (const control of props.controls) {
       setters.get(control.name)!(control.default);
@@ -85,7 +88,7 @@ export function Playground<const Cs extends readonly PlaygroundControl[]>(
             <ControlInput control={control} get={getters[control.name]!} set={set} />
           ))
         }
-        <button type="button" class="playground-reset" onClick={resetAll}>
+        <button type="button" class="playground-reset" disabled={!isDirty()} onClick={resetAll}>
           Reset defaults
         </button>
       </div>
@@ -120,7 +123,7 @@ function ControlInput(props: {
               class="playground-swatch"
               title={color}
               aria-label={color}
-              aria-pressed={() => props.get() === color}
+              aria-pressed={props.get() === color}
               style={{ background: `var(--mkt-color-${color}-filled, var(--mkt-color-${color}-6))` }}
               onClick={() => props.set(c.name, color)}
             />

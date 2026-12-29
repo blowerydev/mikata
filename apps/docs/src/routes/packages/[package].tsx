@@ -1,13 +1,22 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link, useParams } from '@mikata/router';
+import { createIcon, ExternalLink } from '@mikata/icons';
 import { CodeBlock } from '../../components/CodeBlock';
+import { PackageManagerTabs } from '../../components/PackageManagerTabs';
 
 import { guides as PACKAGE_DOCS } from 'virtual:package-guides';
+import { version } from 'virtual:docs-index';
 import type { PackageDoc } from '../../../package-docs';
 
-const PACKAGE_BY_SLUG: Record<string, PackageDoc> = Object.fromEntries(
+type ResolvedPackageDoc = PackageDoc & { installRaw: string };
+
+const PACKAGE_BY_SLUG: Record<string, ResolvedPackageDoc> = Object.fromEntries(
   PACKAGE_DOCS.map((pkg) => [pkg.slug, pkg]),
 );
+
+function apiSlug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
 
 // Array form: one nav entry per generated URL. The kit nav scanner
 // inlines this list into the virtual:mikata-nav module - it must be a
@@ -47,11 +56,25 @@ export default function PackagePage() {
 
   return (
     <article>
-      <h1>{doc().title}</h1>
+      <div class="pkg-header">
+        <h1>{doc().title}</h1>
+        <div class="pkg-badges">
+          <span class="pkg-version">v{version}</span>
+          <a
+            href={githubHref(doc().source)}
+            target="_blank"
+            rel="noreferrer"
+            class="pkg-source-link"
+          >
+            <span>Source</span>
+            {createIcon(ExternalLink, { size: 13 })}
+          </a>
+        </div>
+      </div>
       <p>{doc().description}</p>
 
       <h2>Install</h2>
-      <CodeBlock html={doc().install} />
+      <PackageManagerTabs pnpm={doc().installRaw} />
 
       <h2>Use it when</h2>
       <ul>
@@ -60,25 +83,15 @@ export default function PackagePage() {
         ))}
       </ul>
 
-      <h2>Imports</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Import surface</th>
-            <th>Use</th>
-          </tr>
-        </thead>
-        <tbody>
-          {doc().imports.map((item) => (
-            <tr>
-              <td>
-                <code>{item}</code>
-              </td>
-              <td>{importUse(item)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <h2>Exports</h2>
+      <p class="pkg-exports-note">
+        Public entry-point exports and surfaces for <code>{doc().title}</code>.
+      </p>
+      <div class="pkg-exports-list">
+        {doc().imports.map((item) => (
+          <code class="pkg-export-chip">{item}</code>
+        ))}
+      </div>
 
       <h2>Core APIs</h2>
       <table>
@@ -90,15 +103,22 @@ export default function PackagePage() {
           </tr>
         </thead>
         <tbody>
-          {doc().apis.map((api) => (
-            <tr>
-              <td>
-                <code>{api.name}</code>
-              </td>
-              <td>{api.kind}</td>
-              <td>{api.description}</td>
-            </tr>
-          ))}
+          {doc().apis.map((api) => {
+            const id = `api-${apiSlug(api.name)}`;
+            return (
+              <tr id={id} class="api-row">
+                <td>
+                  <a href={`#${id}`} class="api-row-anchor">
+                    <code>{api.name}</code>
+                  </a>
+                </td>
+                <td>
+                  <span class="api-kind-badge">{api.kind}</span>
+                </td>
+                <td>{api.description}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 
@@ -136,11 +156,4 @@ export default function PackagePage() {
 function githubHref(path: string): string {
   const mode = /\.[a-z]+$/i.test(path) ? 'blob' : 'tree';
   return `https://github.com/blowerydev/mikata/${mode}/main/${path}`;
-}
-
-function importUse(item: string): string {
-  if (item.startsWith('CLI command')) return 'Run from a terminal; this is not imported in app code.';
-  if (item.startsWith('--')) return 'Command-line flags accepted by the package.';
-  if (item.includes('type') || /^[A-Z].* type$/.test(item)) return 'Type-only support for app and library code.';
-  return 'Import these names from the package entry point unless the page notes a subpath.';
 }

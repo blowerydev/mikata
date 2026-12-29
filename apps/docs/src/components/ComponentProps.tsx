@@ -1,5 +1,27 @@
-import { each, onMount, show } from '@mikata/runtime';
+import { each, onCleanup, onMount, show } from '@mikata/runtime';
 import { componentGroups } from 'virtual:ui-components';
+
+export function filterGroupComponents(group: string, filter?: string) {
+  const all = componentGroups.find((item) => item.title === group)?.components ?? [];
+  const term = filter?.trim().toLowerCase() ?? '';
+  if (!term) return all;
+  return all.filter(
+    (c) =>
+      c.name.toLowerCase().includes(term) ||
+      c.props.some((p) => p.name.toLowerCase().includes(term)),
+  );
+}
+
+export function totalComponentCount(): number {
+  return componentGroups.reduce((sum, group) => sum + group.components.length, 0);
+}
+
+export function matchingComponentCount(filter?: string): number {
+  return componentGroups.reduce(
+    (sum, group) => sum + filterGroupComponents(group.title, filter).length,
+    0,
+  );
+}
 
 /** Props of every component in one group, collapsed until opened. */
 export function ComponentProps(props: {
@@ -7,22 +29,18 @@ export function ComponentProps(props: {
   filter?: string;
   openAll?: boolean | null;
 }) {
-  const components = () => {
-    const all = componentGroups.find(group => group.title === props.group)?.components ?? [];
-    const term = props.filter?.trim().toLowerCase() ?? '';
-    if (!term) return all;
-    return all.filter(
-      (c) =>
-        c.name.toLowerCase().includes(term) ||
-        c.props.some((p) => p.name.toLowerCase().includes(term)),
-    );
-  };
+  const components = () => filterGroupComponents(props.group, props.filter);
 
   onMount(() => {
-    const hash = typeof window !== 'undefined' ? window.location.hash.slice(1) : '';
-    if (!hash) return;
-    const target = document.getElementById(hash);
-    if (target instanceof HTMLDetailsElement) target.open = true;
+    const openFromHash = () => {
+      const hash = typeof window !== 'undefined' ? window.location.hash.slice(1) : '';
+      if (!hash) return;
+      const target = document.getElementById(hash);
+      if (target instanceof HTMLDetailsElement) target.open = true;
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    onCleanup(() => window.removeEventListener('hashchange', openFromHash));
   });
 
   return (

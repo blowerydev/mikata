@@ -1,6 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { ThemeExample } from '../../components/Examples';
 
 export const nav = { title: 'Theming', section: 'UI', order: 2 };
 
@@ -62,6 +63,14 @@ export default function Theming() {
         variables to a subtree, while <code>applyThemeToDocument()</code> writes
         the same variables to <code>html</code> for whole-page apps.
       </p>
+
+      <h2>Live theme playground</h2>
+      <p>
+        Switch <code>primaryColor</code>, <code>defaultRadius</code>, and{' '}
+        <code>direction</code> to preview scoped token updates on real{' '}
+        <code>@mikata/ui</code> components.
+      </p>
+      <ThemeExample />
 
       <h2>Theme provider</h2>
       <p>
@@ -134,8 +143,8 @@ export default function Theming() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/ui/button">Button</Link> shows color, variant, size, and
-          component defaults in a focused page.
+          <Link to="/ui/actions">Actions</Link> shows color, variant, size, and
+          component defaults on action controls.
         </li>
         <li>
           <Link to="/state/i18n">i18n</Link> covers translating user-facing UI

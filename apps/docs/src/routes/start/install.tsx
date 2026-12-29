@@ -1,19 +1,9 @@
 import { useMeta } from '@mikata/kit/head';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { PackageManagerTabs } from '../../components/PackageManagerTabs';
 import { Link } from '@mikata/router';
 
 export const nav = { title: 'Installation', section: 'Start', order: 3 };
-
-const createCmd = await highlight(
-  `pnpm create mikata my-app`,
-  'bash',
-);
-const runCmd = await highlight(
-  `cd my-app
-pnpm install
-pnpm dev`,
-  'bash',
-);
 const manualDeps = await highlight(
   `{
   "dependencies": {
@@ -71,13 +61,16 @@ export default function Install() {
       <h2>Scaffold a new project</h2>
       <p>
         The fastest way to get started is <code>create-mikata</code>, an
-        interactive scaffolder that picks features (router, UI, store, i18n,
-        testing, &hellip;) and wires them together.
+        interactive scaffolder that picks features (router, Kit, UI, store,
+        form, i18n, testing, &hellip;) and wires them together. Pick a preset (
+        <code>minimal</code>, <code>spa</code>, <code>ssr</code>, or{' '}
+        <code>full</code>) interactively, or pass flags directly—see{' '}
+        <Link to="/tooling/create-mikata">CLI / create-mikata</Link> for every
+        preset and flag.
       </p>
-      <CodeBlock html={createCmd} />
-      <p>With npm, use <code>npm create mikata@latest my-app</code> instead.</p>
+      <PackageManagerTabs pnpm="pnpm create mikata my-app" />
       <p>Install the dependencies and start the development server.</p>
-      <CodeBlock html={runCmd} />
+      <PackageManagerTabs pnpm={`cd my-app\npnpm install\npnpm dev`} />
 
       <h2>Add Mikata to an existing Vite project</h2>
       <p>
@@ -131,12 +124,12 @@ export default function Install() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/start/create-project">Create a project</Link> covers
-          presets and feature flags.
-        </li>
-        <li>
           <Link to="/start/first-app">Your first app</Link> builds the first
           component in this setup.
+        </li>
+        <li>
+          <Link to="/tooling/create-mikata">CLI / create-mikata</Link> covers
+          every preset, feature flag, and non-interactive option.
         </li>
       </ul>
     </article>

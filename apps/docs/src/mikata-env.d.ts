@@ -27,11 +27,12 @@ declare module 'virtual:mikata-nav' {
 declare module 'virtual:docs-index' {
   export const outlines: Record<string, { title: string; id: string }[]>;
   export const apis: { name: string; description: string; kind: string; package: string; path: string }[];
+  export const uiComponents: { name: string; group: string; path: string }[];
   export const version: string;
 }
 
 declare module 'virtual:package-guides' {
-  export const guides: readonly import('../package-docs').PackageDoc[];
+  export const guides: readonly (import('../package-docs').PackageDoc & { installRaw: string })[];
 }
 
 declare module 'virtual:ui-components' {

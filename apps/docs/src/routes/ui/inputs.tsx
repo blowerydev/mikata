@@ -2,6 +2,7 @@ import { SelectExample, DateExample, FormExample } from '../../components/Exampl
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { ComponentChips } from '../../components/ComponentChips';
 
 export const nav = { title: 'Inputs', section: 'UI', order: 4 };
 
@@ -69,51 +70,22 @@ export default function Inputs() {
         <section class="component-group">
           <h3>Text and numbers</h3>
           <p>Single-line, multi-line, password, numeric, and PIN entry.</p>
-          <div class="component-list">
-            <code>TextInput</code>
-            <code>Textarea</code>
-            <code>PasswordInput</code>
-            <code>NumberInput</code>
-            <code>PinInput</code>
-          </div>
+          <ComponentChips names={['TextInput', 'Textarea', 'PasswordInput', 'NumberInput', 'PinInput']} />
         </section>
         <section class="component-group">
           <h3>Choices</h3>
           <p>Boolean, single-select, multi-select, tag, chip, and rating input.</p>
-          <div class="component-list">
-            <code>Checkbox</code>
-            <code>CheckboxGroup</code>
-            <code>Radio</code>
-            <code>RadioGroup</code>
-            <code>Switch</code>
-            <code>Select</code>
-            <code>MultiSelect</code>
-            <code>TagsInput</code>
-            <code>Rating</code>
-            <code>Chip</code>
-          </div>
+          <ComponentChips names={['Checkbox', 'CheckboxGroup', 'Radio', 'RadioGroup', 'Switch', 'Select', 'MultiSelect', 'TagsInput', 'Rating', 'Chip']} />
         </section>
         <section class="component-group">
           <h3>Ranges and files</h3>
           <p>Numeric ranges and file selection helpers.</p>
-          <div class="component-list">
-            <code>Slider</code>
-            <code>RangeSlider</code>
-            <code>FileInput</code>
-            <code>FileButton</code>
-            <code>Dropzone</code>
-          </div>
+          <ComponentChips names={['Slider', 'RangeSlider', 'FileInput', 'FileButton', 'Dropzone']} />
         </section>
         <section class="component-group">
           <h3>Dates</h3>
           <p>Calendar widgets, date picker inputs, and time input.</p>
-          <div class="component-list">
-            <code>Calendar</code>
-            <code>DatePicker</code>
-            <code>DateInput</code>
-            <code>DatePickerInput</code>
-            <code>TimeInput</code>
-          </div>
+          <ComponentChips names={['Calendar', 'DatePicker', 'DateInput', 'DatePickerInput', 'TimeInput']} />
         </section>
       </div>
 

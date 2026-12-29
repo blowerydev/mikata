@@ -2,6 +2,7 @@ import { NotificationExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { ComponentChips } from '../../components/ComponentChips';
 
 export const nav = { title: 'Feedback', section: 'UI', order: 7 };
 
@@ -53,30 +54,17 @@ export default function Feedback() {
         <section class="component-group">
           <h3>Status</h3>
           <p>Persistent messages and compact status markers.</p>
-          <div class="component-list">
-            <code>Alert</code>
-            <code>Badge</code>
-            <code>Indicator</code>
-          </div>
+          <ComponentChips names={['Alert', 'Badge', 'Indicator']} />
         </section>
         <section class="component-group">
           <h3>Loading</h3>
           <p>Busy states, progress, and placeholders.</p>
-          <div class="component-list">
-            <code>Loader</code>
-            <code>LoadingOverlay</code>
-            <code>Progress</code>
-            <code>RingProgress</code>
-            <code>Skeleton</code>
-          </div>
+          <ComponentChips names={['Loader', 'LoadingOverlay', 'Progress', 'RingProgress', 'Skeleton']} />
         </section>
         <section class="component-group">
           <h3>Notifications</h3>
           <p>Short-lived or dismissible feedback near the edge of a workflow.</p>
-          <div class="component-list">
-            <code>Notification</code>
-            <code>toast</code>
-          </div>
+          <ComponentChips names={['Notification', 'toast']} links={{ toast: '/packages/ui#core-apis' }} />
         </section>
       </div>
 
@@ -132,8 +120,8 @@ export default function Feedback() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/ui/button">Button</Link> covers action states that often
-          trigger feedback.
+          <Link to="/ui/actions">Actions</Link> covers button and action states
+          that often trigger feedback.
         </li>
         <li>
           <Link to="/ui/overlays">Overlays</Link> covers loading overlays and

@@ -2,6 +2,7 @@ import { DialogExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { ComponentChips } from '../../components/ComponentChips';
 
 export const nav = { title: 'Overlays', section: 'UI', order: 5 };
 
@@ -60,33 +61,23 @@ export default function Overlays() {
         <section class="component-group">
           <h3>Dialogs</h3>
           <p>Large interactions that need focus and dismissal behavior.</p>
-          <div class="component-list">
-            <code>Modal</code>
-            <code>ConfirmModal</code>
-            <code>confirmDialog</code>
-            <code>Spotlight</code>
-            <code>createSpotlight</code>
-            <code>Drawer</code>
-          </div>
+          <ComponentChips
+            names={['Modal', 'ConfirmModal', 'confirmDialog', 'Spotlight', 'createSpotlight', 'Drawer']}
+            links={{
+              confirmDialog: '/ui/components#ConfirmModal',
+              createSpotlight: '/ui/components#Spotlight',
+            }}
+          />
         </section>
         <section class="component-group">
           <h3>Anchored content</h3>
           <p>Small contextual layers tied to a trigger element.</p>
-          <div class="component-list">
-            <code>Popover</code>
-            <code>Tooltip</code>
-            <code>HoverCard</code>
-            <code>Menu</code>
-          </div>
+          <ComponentChips names={['Popover', 'Tooltip', 'HoverCard', 'Menu']} />
         </section>
         <section class="component-group">
           <h3>Page layers</h3>
           <p>Visual overlays and fixed-position content.</p>
-          <div class="component-list">
-            <code>Overlay</code>
-            <code>LoadingOverlay</code>
-            <code>Affix</code>
-          </div>
+          <ComponentChips names={['Overlay', 'LoadingOverlay', 'Affix']} />
         </section>
       </div>
 

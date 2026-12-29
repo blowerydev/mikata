@@ -1,5 +1,6 @@
 import { useMeta } from '@mikata/kit/head';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { Callout } from '../../components/Callout';
 import { Link } from '@mikata/router';
 
 export const nav = { title: 'Reactivity', section: 'Core Concepts', order: 1 };
@@ -208,6 +209,13 @@ export default function Reactivity() {
       <CodeBlock html={reactiveExample} />
 
       <h2>Utilities and caveats</h2>
+      <Callout variant="tip" title="Keep computed() pure">
+        <p>
+          Never write to signals or reactive objects inside a <code>computed()</code>.
+          Use <code>effect()</code> for side effects and <code>untrack()</code>{' '}
+          when you need to read a value without subscribing to it.
+        </p>
+      </Callout>
       <ul>
         <li>
           Use <code>untrack()</code> when an effect or computed needs to read a
@@ -216,10 +224,6 @@ export default function Reactivity() {
         <li>
           Use <code>on(source, fn)</code> for an effect body that should react
           to one explicit source.
-        </li>
-        <li>
-          Keep <code>computed()</code> pure. Writing to signals or reactive
-          objects inside a computed is a bug.
         </li>
         <li>
           Use <code>flushSync()</code> in tests when you need scheduled reactive

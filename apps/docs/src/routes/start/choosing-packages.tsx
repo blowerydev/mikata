@@ -1,8 +1,9 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { Callout } from '../../components/Callout';
 
-export const nav = { title: 'Choosing packages', section: 'Start', order: 7 };
+export const nav = { title: 'Choosing packages', section: 'Start', order: 6 };
 
 const umbrella = await highlight(
   `import {
@@ -34,13 +35,15 @@ export default function ChoosingPackages() {
   return (
     <article>
       <h1>Choosing packages</h1>
-      <p>
-        Most apps can start with <code>mikata</code>. It re-exports the common
-        runtime, reactivity, router, store, form, i18n, and icon helpers so you
-        can build without memorizing package boundaries. Use focused packages
-        when you are building a library, trimming dependencies, or documenting a
-        specific layer.
-      </p>
+      <Callout variant="tip" title="Start with mikata, split later if needed">
+        <p>
+          Most apps can start with <code>mikata</code>. It re-exports the common
+          runtime, reactivity, router, store, form, i18n, and icon helpers so you
+          can build without memorizing package boundaries. Reach for focused{' '}
+          <code>@mikata/*</code> packages when building a library or enforcing
+          strict dependency boundaries.
+        </p>
+      </Callout>
 
       <h2>Use the umbrella package for apps</h2>
       <p>
@@ -198,8 +201,8 @@ export default function ChoosingPackages() {
       <h2>Where next</h2>
       <ul>
         <li>
-          <Link to="/start/create-project">Create a project</Link> shows the
-          exact scaffold commands.
+          <Link to="/tooling/create-mikata">CLI / create-mikata</Link> shows the
+          exact scaffold commands and flags.
         </li>
         <li>
           <Link to="/packages/mikata">Package reference</Link> lists what the

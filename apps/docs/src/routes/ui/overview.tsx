@@ -68,7 +68,7 @@ const groups = [
   },
   {
     title: 'Actions',
-    href: '/ui/button',
+    href: '/ui/actions',
     description: 'Trigger actions at different emphasis levels.',
     components: ['Button', 'ActionIcon', 'CloseButton', 'ButtonGroup'],
   },
@@ -120,10 +120,10 @@ export default function UIOverview() {
       <h2>Component groups</h2>
       <p>
         The UI docs are grouped by workflow rather than alphabetically. Category
-        pages list the relevant components, shared props, accessibility notes,
-        and examples. Detail pages such as <Link to="/ui/button">Button</Link>{' '}
-        are linked from those groups when a component needs a deeper playground
-        and props table.
+        pages such as <Link to="/ui/actions">Actions</Link> and{' '}
+        <Link to="/ui/inputs">Inputs</Link> list the relevant components, shared
+        props, live playgrounds, and examples, with every component chip linking
+        to its generated props entry in <Link to="/ui/components">Component props</Link>.
       </p>
 
       <div class="component-map">
@@ -135,7 +135,10 @@ export default function UIOverview() {
             <p>{group.description}</p>
             <div class="component-list">
               {group.components.map((component) => (
-                <Link to={group.href === '/ui/theming' ? '/ui/theming' : `/ui/components#${component}`}>
+                <Link
+                  to={group.href === '/ui/theming' ? '/ui/theming' : `/ui/components#${component}`}
+                  class="component-chip-link"
+                >
                   <code>{component}</code>
                 </Link>
               ))}

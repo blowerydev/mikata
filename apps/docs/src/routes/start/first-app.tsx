@@ -1,8 +1,9 @@
 import { useMeta } from '@mikata/kit/head';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { PackageManagerTabs } from '../../components/PackageManagerTabs';
 import { Link } from '@mikata/router';
 
-export const nav = { title: 'Your first app', section: 'Start', order: 5 };
+export const nav = { title: 'Your first app', section: 'Start', order: 4 };
 
 const todoList = await highlight(
   `import { signal, computed, render, show, each } from 'mikata';
@@ -52,13 +53,6 @@ function TodoList() {
 render(() => <TodoList />, document.getElementById('app')!);`,
   'tsx',
 );
-const runCommands = await highlight(
-  `pnpm create mikata todo-demo --template minimal
-cd todo-demo
-pnpm install
-pnpm dev`,
-  'bash',
-);
 
 export default function FirstApp() {
   useMeta({
@@ -82,7 +76,9 @@ export default function FirstApp() {
         <code>src/main.tsx</code> with the example below. It mounts itself, so
         you can delete <code>src/App.tsx</code>.
       </p>
-      <CodeBlock html={runCommands} />
+      <PackageManagerTabs
+        pnpm={`pnpm create mikata todo-demo --template minimal\ncd todo-demo\npnpm install\npnpm dev`}
+      />
 
       <h2>Todo list</h2>
       <CodeBlock html={todoList} />

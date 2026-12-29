@@ -1,6 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { ComponentChips } from '../../components/ComponentChips';
 
 export const nav = { title: 'Layout', section: 'UI', order: 3 };
 
@@ -57,34 +58,17 @@ export default function Layout() {
         <section class="component-group">
           <h3>Spacing and alignment</h3>
           <p>Small primitives for rows, stacks, gaps, and centering.</p>
-          <div class="component-list">
-            <code>Stack</code>
-            <code>Group</code>
-            <code>Flex</code>
-            <code>Center</code>
-            <code>Space</code>
-          </div>
+          <ComponentChips names={['Stack', 'Group', 'Flex', 'Center', 'Space']} />
         </section>
         <section class="component-group">
           <h3>Page structure</h3>
           <p>Constrain content and build dashboard shells.</p>
-          <div class="component-list">
-            <code>Container</code>
-            <code>AppShell</code>
-            <code>Grid</code>
-            <code>GridCol</code>
-            <code>SimpleGrid</code>
-          </div>
+          <ComponentChips names={['Container', 'AppShell', 'Grid', 'GridCol', 'SimpleGrid']} />
         </section>
         <section class="component-group">
           <h3>Surfaces</h3>
           <p>Frame content without inventing one-off wrappers.</p>
-          <div class="component-list">
-            <code>Paper</code>
-            <code>Divider</code>
-            <code>ScrollArea</code>
-            <code>AspectRatio</code>
-          </div>
+          <ComponentChips names={['Paper', 'Divider', 'ScrollArea', 'AspectRatio']} />
         </section>
       </div>
 

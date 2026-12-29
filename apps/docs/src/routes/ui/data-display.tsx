@@ -2,6 +2,7 @@ import { TableExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { ComponentChips } from '../../components/ComponentChips';
 
 export const nav = { title: 'Data display', section: 'UI', order: 8 };
 
@@ -69,35 +70,17 @@ export default function DataDisplay() {
         <section class="component-group">
           <h3>Records</h3>
           <p>Dense row-based data and very long lists.</p>
-          <div class="component-list">
-            <code>Table</code>
-            <code>VirtualList</code>
-            <code>Tree</code>
-          </div>
+          <ComponentChips names={['Table', 'VirtualList', 'Tree']} />
         </section>
         <section class="component-group">
           <h3>Content blocks</h3>
           <p>Framed content, expandable sections, and timelines.</p>
-          <div class="component-list">
-            <code>Card</code>
-            <code>CardSection</code>
-            <code>EmptyState</code>
-            <code>Accordion</code>
-            <code>Timeline</code>
-            <code>Spoiler</code>
-          </div>
+          <ComponentChips names={['Card', 'CardSection', 'EmptyState', 'Accordion', 'Timeline', 'Spoiler']} />
         </section>
         <section class="component-group">
           <h3>Media and text helpers</h3>
           <p>Images, avatars, highlighted text, code, and keyboard labels.</p>
-          <div class="component-list">
-            <code>Avatar</code>
-            <code>Image</code>
-            <code>BackgroundImage</code>
-            <code>Highlight</code>
-            <code>Kbd</code>
-            <code>Code</code>
-          </div>
+          <ComponentChips names={['Avatar', 'Image', 'BackgroundImage', 'Highlight', 'Kbd', 'Code']} />
         </section>
       </div>
 

@@ -1,28 +1,9 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { Callout } from '../../components/Callout';
 
 export const nav = { title: 'JSX & compiler', section: 'Core Concepts', order: 3 };
-
-const viteSetup = await highlight(
-  `import { defineConfig } from 'vite';
-import mikata from '@mikata/compiler';
-
-export default defineConfig({
-  plugins: [mikata()],
-});`,
-  'ts',
-);
-
-const tsSetup = await highlight(
-  `{
-  "compilerOptions": {
-    "jsx": "preserve",
-    "jsxImportSource": "mikata"
-  }
-}`,
-  'json',
-);
 
 const outputModel = await highlight(
   `<button class="counter" onClick={() => setCount(count() + 1)}>
@@ -53,13 +34,12 @@ export default function Compiler() {
         attribute, or event listener that needs work.
       </p>
 
-      <h2>Vite setup</h2>
-      <p>
-        Add the compiler plugin and let it handle TSX/JSX before Vite's normal
-        esbuild JSX pass.
-      </p>
-      <CodeBlock html={viteSetup} />
-      <CodeBlock html={tsSetup} />
+      <Callout variant="note" title="Looking for Vite or TypeScript configuration?">
+        <p>
+          Plugin setup, <code>tsconfig.json</code> options, HMR boundaries, and
+          troubleshooting live in <Link to="/tooling/compiler">Vite compiler</Link>.
+        </p>
+      </Callout>
 
       <h2>Output model</h2>
       <p>
@@ -82,14 +62,6 @@ export default function Compiler() {
         <li>Spread props are supported and stay reactive through getters.</li>
       </ul>
 
-      <h2>HMR</h2>
-      <p>
-        In dev server mode the plugin registers top-level component functions
-        whose names start with an uppercase letter. When a module updates, the
-        runtime can hot-replace those component factories without reloading the
-        page. HMR is disabled for production builds.
-      </p>
-
       <h2>Limitations</h2>
       <ul>
         <li>Namespaced JSX names are not supported.</li>
@@ -105,8 +77,8 @@ export default function Compiler() {
           semantics.
         </li>
         <li>
-          <Link to="/tooling/compiler">Vite compiler</Link> tracks plugin
-          options and debugging.
+          <Link to="/tooling/compiler">Vite compiler</Link> covers Vite plugin
+          options, TypeScript settings, and HMR.
         </li>
       </ul>
     </article>

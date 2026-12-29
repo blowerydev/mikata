@@ -1,6 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { Callout } from '../../components/Callout';
 
 export const nav = { title: 'UI utilities', section: 'UI', order: 11 };
 
@@ -143,14 +144,16 @@ export default function UIUtilities() {
       </table>
 
       <h2>Server rendering</h2>
-      <p>
-        <code>createMediaQuery</code>, <code>createReducedMotion</code>,{' '}
-        <code>createViewportSize</code>, <code>createNetworkStatus</code>,{' '}
-        <code>onPageLeave</code>, <code>onScrollLock</code> and{' '}
-        <code>onWindowEvent</code> read <code>window</code> or the page body as
-        soon as they are called, which fails on the server. In a server-rendered
-        app, call them in <code>onMount()</code>.
-      </p>
+      <Callout variant="warning" title="Call browser-only utilities inside onMount()">
+        <p>
+          <code>createMediaQuery</code>, <code>createReducedMotion</code>,{' '}
+          <code>createViewportSize</code>, <code>createNetworkStatus</code>,{' '}
+          <code>onPageLeave</code>, <code>onScrollLock</code> and{' '}
+          <code>onWindowEvent</code> read <code>window</code> or the page body as
+          soon as they are called, which fails on the server. In a server-rendered
+          app, call them in <code>onMount()</code>.
+        </p>
+      </Callout>
       <CodeBlock html={browserOnly} />
 
       <h2>Large lists</h2>

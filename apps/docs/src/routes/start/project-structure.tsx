@@ -2,7 +2,7 @@ import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
 
-export const nav = { title: 'Project structure', section: 'Start', order: 6 };
+export const nav = { title: 'Project structure', section: 'Start', order: 5 };
 
 const baseTree = await highlight(
   `my-app/

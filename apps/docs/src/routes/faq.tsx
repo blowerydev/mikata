@@ -1,7 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 
-export const nav = { title: 'FAQ', section: 'FAQ', order: 1 };
+export const nav = { title: 'FAQ', section: 'Start', order: 7 };
 
 export default function FAQ() {
   useMeta({
@@ -109,7 +109,7 @@ export default function FAQ() {
           project fit.
         </li>
         <li>
-          <Link to="/start/create-project">Create a project</Link> gets a
+          <Link to="/start/install">Installation</Link> gets a
           starter running.
         </li>
         <li>

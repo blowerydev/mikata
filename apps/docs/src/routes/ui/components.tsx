@@ -1,7 +1,13 @@
 import { signal } from '@mikata/reactivity';
+import { show } from '@mikata/runtime';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
-import { ComponentProps } from '../../components/ComponentProps';
+import {
+  ComponentProps,
+  filterGroupComponents,
+  matchingComponentCount,
+  totalComponentCount,
+} from '../../components/ComponentProps';
 
 export const nav = { title: 'Component props', section: 'UI', order: 10 };
 
@@ -13,6 +19,13 @@ export default function UIComponents() {
 
   const [filter, setFilter] = signal('');
   const [openAll, setOpenAll] = signal<boolean | null>(null);
+  const total = totalComponentCount();
+  const matched = () => matchingComponentCount(filter());
+  const hasGroup = (group: string) => filterGroupComponents(group, filter()).length > 0;
+  const clearFilter = () => {
+    setFilter('');
+    setOpenAll(null);
+  };
 
   return (
     <article>
@@ -37,6 +50,7 @@ export default function UIComponents() {
           class="api-filter"
           aria-label="Filter components and props"
           placeholder="Filter components or prop names (e.g. Table, loading, size)..."
+          value={filter()}
           onInput={(e: Event) => {
             setOpenAll(null);
             setFilter((e.currentTarget as HTMLInputElement).value);
@@ -48,38 +62,101 @@ export default function UIComponents() {
         </div>
       </div>
 
-      <h2>Layout</h2>
-      <ComponentProps group="Layout" filter={filter()} openAll={openAll()} />
+      <p role="status" class="props-status">
+        {() =>
+          filter().trim()
+            ? `Showing ${matched()} of ${total} components`
+            : `${total} components`}
+      </p>
 
-      <h2>Typography</h2>
-      <ComponentProps group="Typography" filter={filter()} openAll={openAll()} />
+      {show(
+        () => matched() === 0,
+        () => (
+          <div class="props-empty">
+            <p>
+              No components or props match <code>{filter().trim()}</code>.
+            </p>
+            <button type="button" onClick={clearFilter}>Clear filter</button>
+          </div>
+        ),
+      )}
 
-      <h2>Buttons</h2>
-      <ComponentProps group="Buttons" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Layout'), () => (
+        <section>
+          <h2>Layout</h2>
+          <ComponentProps group="Layout" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Form inputs</h2>
-      <ComponentProps group="Form Inputs" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Typography'), () => (
+        <section>
+          <h2>Typography</h2>
+          <ComponentProps group="Typography" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Dates</h2>
-      <ComponentProps group="Dates" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Buttons'), () => (
+        <section>
+          <h2>Buttons</h2>
+          <ComponentProps group="Buttons" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Data display</h2>
-      <ComponentProps group="Data Display" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Form Inputs'), () => (
+        <section>
+          <h2>Form inputs</h2>
+          <ComponentProps group="Form Inputs" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Large lists</h2>
-      <ComponentProps group="Virtualization" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Dates'), () => (
+        <section>
+          <h2>Dates</h2>
+          <ComponentProps group="Dates" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Navigation</h2>
-      <ComponentProps group="Navigation" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Data Display'), () => (
+        <section>
+          <h2>Data display</h2>
+          <ComponentProps group="Data Display" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Feedback</h2>
-      <ComponentProps group="Feedback" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Virtualization'), () => (
+        <section>
+          <h2>Large lists</h2>
+          <ComponentProps group="Virtualization" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Overlays</h2>
-      <ComponentProps group="Overlays" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Navigation'), () => (
+        <section>
+          <h2>Navigation</h2>
+          <ComponentProps group="Navigation" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
-      <h2>Behavior</h2>
-      <ComponentProps group="Behavior" filter={filter()} openAll={openAll()} />
+      {show(() => hasGroup('Feedback'), () => (
+        <section>
+          <h2>Feedback</h2>
+          <ComponentProps group="Feedback" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
+
+      {show(() => hasGroup('Overlays'), () => (
+        <section>
+          <h2>Overlays</h2>
+          <ComponentProps group="Overlays" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
+
+      {show(() => hasGroup('Behavior'), () => (
+        <section>
+          <h2>Behavior</h2>
+          <ComponentProps group="Behavior" filter={filter()} openAll={openAll()} />
+        </section>
+      ))}
 
       <h2>Where next</h2>
       <ul>

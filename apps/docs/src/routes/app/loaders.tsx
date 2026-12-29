@@ -1,6 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
+import { Callout } from '../../components/Callout';
 
 export const nav = { title: 'Loaders', section: 'App Framework', order: 4 };
 
@@ -63,14 +64,19 @@ export default function Loaders() {
       </p>
 
       <h2>Choosing where data runs</h2>
+      <Callout variant="note" title="Keep database credentials in .loader.ts">
+        <p>
+          A page’s own <code>load</code> runs on the server and in the browser.
+          For database access or private credentials, put <code>load</code> in a
+          sibling <code>.loader.ts</code> or <code>.loader.js</code> file and use
+          a type-only import in the page. Only return fields the visitor can see
+          and check authorization on each request.
+        </p>
+      </Callout>
       <p>
-        A page’s own <code>load</code> runs on the server and in the browser.
-        For database access or private credentials, put <code>load</code> in a
-        sibling <code>.loader.ts</code> or <code>.loader.js</code> file and use
-        a type-only import in the page. Pick one loader per page. Layouts can’t
-        have a <code>.loader</code> file; their <code>load</code> can fetch an
-        API route when it runs in the browser. Only return fields the visitor
-        can see and check authorization on each request.
+        Pick one loader per page. Layouts can’t have a <code>.loader</code>{' '}
+        file; their <code>load</code> can fetch an API route when it runs in
+        the browser.
       </p>
       <p>
         During navigation Kit sends a same-origin GET to the page URL with{' '}

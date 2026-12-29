@@ -568,7 +568,7 @@ export function Signup() {
       { label: 'Component props', href: '/ui/components' },
       { label: 'UI utilities', href: '/ui/utilities' },
       { label: 'Theming', href: '/ui/theming' },
-      { label: 'Button', href: '/ui/button' },
+      { label: 'Actions', href: '/ui/actions' },
     ],
   },
   {
@@ -604,7 +604,7 @@ export function GitHubLink() {
   );
 }`,
     related: [
-      { label: 'UI buttons', href: '/ui/button' },
+      { label: 'UI actions', href: '/ui/actions' },
       { label: 'UI overview', href: '/ui/overview' },
     ],
   },
@@ -714,7 +714,7 @@ pnpm install
 pnpm dev`,
     exampleLang: 'shell',
     related: [
-      { label: 'Create a project', href: '/start/create-project' },
+      { label: 'Installation', href: '/start/install' },
       { label: 'Project structure', href: '/start/project-structure' },
       { label: 'create-mikata tooling', href: '/tooling/create-mikata' },
     ],

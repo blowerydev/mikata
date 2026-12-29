@@ -17,7 +17,6 @@ export const sections = [
   'State & Data',
   'UI',
   'Tooling',
-  'FAQ',
   'Packages',
 ] as const;
 

@@ -1,7 +1,7 @@
 import { routeOutlet } from '@mikata/router';
 import { createIcon, Github } from '@mikata/icons';
 import { Sidebar } from '../components/Sidebar';
-import { DocsTools, Outline, PageLinks } from '../components/DocsNavigation';
+import { DocsTools, Outline, PageHeaderMeta, PageLinks } from '../components/DocsNavigation';
 import { ThemeToggle } from '../components/ThemeToggle';
 
 export default function Layout() {
@@ -25,7 +25,11 @@ export default function Layout() {
         </div>
       </header>
       <Sidebar />
-      <main id="main-content" class="docs-content" tabIndex={-1}>{routeOutlet()}<PageLinks /></main>
+      <main id="main-content" class="docs-content" tabIndex={-1}>
+        <PageHeaderMeta />
+        {routeOutlet()}
+        <PageLinks />
+      </main>
       <Outline />
     </div>
   );
