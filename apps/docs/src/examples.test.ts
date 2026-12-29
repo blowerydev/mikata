@@ -34,7 +34,9 @@ const snippets = [
   ...markdownSnippets('README.md'),
   ...markdownSnippets('packages/kit/README.md'),
   // Blocks that show mistakes on purpose are labelled.
+  ...markdownSnippets('apps/docs/llms-core.md').filter(({ code }) => !/\/\/ (WRONG|Error):?/.test(code)),
   ...markdownSnippets('llms.txt').filter(({ code }) => !/\/\/ (WRONG|Error):?/.test(code)),
+  ...markdownSnippets('skills/mikata/SKILL.md').filter(({ code }) => !/\/\/ (WRONG|Error):?/.test(code)),
 ];
 
 /** Map every published entry point to the type declarations it was built with. */

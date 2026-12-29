@@ -6,7 +6,9 @@
   "description": "Documentation website for Mikata, built with @mikata/kit (SSG → GitHub Pages).",
   "scripts": {
     "dev": "vite",
-    "build": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server",
+    "build": "vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server && tsx generate-llms.ts",
+    "generate:llms": "tsx generate-llms.ts",
+    "sync:llms": "tsx generate-llms.ts --sync",
     "start": "node server.js",
     "preview": "npx -y serve dist/static -l 5173",
     "test": "vitest run",

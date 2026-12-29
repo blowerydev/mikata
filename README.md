@@ -117,6 +117,16 @@ The docs site goes into package-level detail, SSR, routing, UI components, forms
 - Render on the server with `@mikata/server` and hydrate on the client
 - Use `@mikata/ui` for prebuilt components that still feel like plain JSX
 
+## AI & LLM docs
+
+Because Mikata uses setup-once components, `[getter, setter]` signals, and function-based control flow rather than React/Vue/Solid patterns, machine-readable docs are generated directly from the docs site on every build:
+
+- **Index & mental model:** [`llms.txt`](https://blowerydev.github.io/mikata/llms.txt) (also mirrored at [`llms.txt`](llms.txt))
+- **Topic bundles:** [`/llms/core.md`](https://blowerydev.github.io/mikata/llms/core.md), [`/llms/kit.md`](https://blowerydev.github.io/mikata/llms/kit.md), [`/llms/state.md`](https://blowerydev.github.io/mikata/llms/state.md), [`/llms/ui.md`](https://blowerydev.github.io/mikata/llms/ui.md), [`/llms/ui-props.md`](https://blowerydev.github.io/mikata/llms/ui-props.md), [`/llms/tooling.md`](https://blowerydev.github.io/mikata/llms/tooling.md), [`/llms/packages.md`](https://blowerydev.github.io/mikata/llms/packages.md)
+- **Single-file reference:** [`llms-full.txt`](https://blowerydev.github.io/mikata/llms-full.txt)
+- **Per-page Markdown:** append `.md` to any docs route (for example, [`/core/reactivity.md`](https://blowerydev.github.io/mikata/core/reactivity.md))
+- **Agent Skill:** [`skills/mikata/`](skills/mikata/SKILL.md) (progressive-disclosure skill for coding agents)
+
 ## Development
 
 The [project roadmap](docs/roadmap.md) tracks stability fixes, upcoming features and release checks.
@@ -139,7 +149,8 @@ Repo layout:
 - `examples/`: runnable example apps
 - `playground/`: dev-only app wired to workspace packages
 - `integration/`: cross-package integration tests
-- `apps/docs/`: source for the docs site
+- `apps/docs/`: source for the docs site and LLM docs generator (`pnpm docs:llms`)
+- `skills/mikata/`: progressive-disclosure Agent Skill generated from the docs
 - `bench/`: performance benchmarks
 - `docs/`: project roadmap
 - `scripts/`: repository tooling

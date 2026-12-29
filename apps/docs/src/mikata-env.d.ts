@@ -1,3 +1,12 @@
+/// <reference types="vite/client" />
+
+declare module 'jsdom' {
+  export class JSDOM {
+    constructor(html?: string);
+    readonly window: { readonly document: Document };
+  }
+}
+
 declare module 'virtual:mikata-routes' {
   import type { RouteDefinition } from '@mikata/router';
   import type { ApiRouteDefinition } from '@mikata/kit/api';

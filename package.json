@@ -33,6 +33,8 @@
     "test": "vitest",
     "test:run": "vitest run && pnpm --filter @mikata/docs test",
     "test:docs": "pnpm --filter @mikata/docs test",
+    "docs:build": "pnpm --filter @mikata/docs build",
+    "docs:llms": "pnpm --filter @mikata/docs build && pnpm --filter @mikata/docs sync:llms",
     "dev": "pnpm --filter playground dev",
     "dev:ssr": "tsx integration/src/ssr-smoke.ts",
     "dev:kit": "pnpm --filter @mikata/example-kit-ssr dev"

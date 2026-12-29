@@ -1,7 +1,7 @@
 import { computed, createSelector, effect, signal } from '@mikata/reactivity';
 import { each, onCleanup, onMount, show } from '@mikata/runtime';
 import { Link, useRouter } from '@mikata/router';
-import { createIcon, Menu, Search, ChevronDown, Edit } from '@mikata/icons';
+import { createIcon, Menu, Search, ChevronDown, Edit, ExternalLink } from '@mikata/icons';
 import { Drawer, Kbd, Modal } from '@mikata/ui';
 import { apis, outlines, uiComponents, version } from 'virtual:docs-index';
 import { grouped, Sidebar } from './Sidebar';
@@ -301,6 +301,16 @@ function githubEditUrl(path: string): string {
   return base + 'src/routes' + path + '.tsx';
 }
 
+function staticAssetUrl(relativePath: string): string {
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+  return `${base}/${relativePath.replace(/^\/+/, '')}`;
+}
+
+function markdownPageUrl(path: string): string {
+  if (path === '/') return staticAssetUrl('llms.txt');
+  return staticAssetUrl(`${path.replace(/^\/+/, '')}.md`);
+}
+
 export function DocsTools() {
   const router = useRouter();
   const [panel, setPanel] = signal<'menu' | 'search' | null>(null);
@@ -359,6 +369,7 @@ export function DocsTools() {
           if (details) details.open = false;
         }}>
           <Link to="/start/introduction">{'v' + version + ' · Current'}</Link>
+          <a href={staticAssetUrl('llms.txt')} target="_blank" rel="noopener noreferrer">llms.txt (AI docs)</a>
           <a href="https://github.com/blowerydev/mikata/releases" target="_blank" rel="noopener noreferrer">Release history</a>
           <a href="https://github.com/blowerydev/mikata/tree/main/apps/docs" target="_blank" rel="noopener noreferrer">Main branch</a>
         </nav>
@@ -477,6 +488,7 @@ export function Outline() {
   });
 
   const editHref = () => githubEditUrl(normalize(router.path()));
+  const mdHref = () => markdownPageUrl(normalize(router.path()));
 
   return (
     <nav class="docs-outline" aria-label="On this page">
@@ -495,6 +507,14 @@ export function Outline() {
           <a href={editHref()} target="_blank" rel="noopener noreferrer" class="docs-outline-edit">
             {createIcon(Edit, { size: 13 })}
             <span>Edit on GitHub</span>
+          </a>
+          <a href={mdHref()} target="_blank" rel="noopener noreferrer" class="docs-outline-edit">
+            {createIcon(ExternalLink, { size: 13 })}
+            <span>View as Markdown</span>
+          </a>
+          <a href={staticAssetUrl('llms.txt')} target="_blank" rel="noopener noreferrer" class="docs-outline-edit">
+            {createIcon(ExternalLink, { size: 13 })}
+            <span>llms.txt</span>
           </a>
         </div>
       ))}

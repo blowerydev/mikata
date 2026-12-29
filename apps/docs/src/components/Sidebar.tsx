@@ -229,6 +229,14 @@ export function Sidebar(props: { onSelect?: (path: string) => void; showFooter?:
               {createIcon(ExternalLink, { size: 14 })}
               <span>Releases</span>
             </a>
+            <a
+              href={`${(import.meta.env.BASE_URL || '/').replace(/\/+$/, '')}/llms.txt`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {createIcon(ExternalLink, { size: 14 })}
+              <span>llms.txt</span>
+            </a>
           </div>
         ),
       )}
