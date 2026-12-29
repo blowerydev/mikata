@@ -14,8 +14,8 @@
   justify-content: center;
   width: var(--_indicator-size, 10px);
   height: var(--_indicator-size, 10px);
-  background-color: var(--_indicator-color, var(--mkt-color-primary-6));
-  color: #fff;
+  background-color: var(--_indicator-color, var(--mkt-color-primary-filled));
+  color: var(--_indicator-on-fill, var(--mkt-color-primary-on-filled, #fff));
   font-size: calc(var(--_indicator-size, 10px) * 0.65);
   font-family: var(--mkt-font-family);
   font-weight: var(--mkt-font-weight-semibold);
@@ -43,28 +43,30 @@
 .mkt-indicator__indicator[data-radius="xl"] { border-radius: var(--mkt-radius-xl); }
 
 /* Colors */
-.mkt-indicator__indicator[data-color="primary"] { --_indicator-color: var(--mkt-color-primary-filled); }
-.mkt-indicator__indicator[data-color="gray"] { --_indicator-color: var(--mkt-color-gray-filled); }
-.mkt-indicator__indicator[data-color="red"] { --_indicator-color: var(--mkt-color-red-filled); }
-.mkt-indicator__indicator[data-color="green"] { --_indicator-color: var(--mkt-color-green-filled); }
-.mkt-indicator__indicator[data-color="blue"] { --_indicator-color: var(--mkt-color-blue-filled); }
-.mkt-indicator__indicator[data-color="yellow"] { --_indicator-color: var(--mkt-color-yellow-filled); }
-.mkt-indicator__indicator[data-color="cyan"] { --_indicator-color: var(--mkt-color-cyan-filled); }
-.mkt-indicator__indicator[data-color="teal"] { --_indicator-color: var(--mkt-color-teal-filled); }
-.mkt-indicator__indicator[data-color="violet"] { --_indicator-color: var(--mkt-color-violet-filled); }
-.mkt-indicator__indicator[data-color="pink"] { --_indicator-color: var(--mkt-color-pink-filled); }
-.mkt-indicator__indicator[data-color="orange"] { --_indicator-color: var(--mkt-color-orange-filled); }
+.mkt-indicator__indicator[data-color="primary"] { --_indicator-color: var(--mkt-color-primary-filled); --_indicator-on-fill: var(--mkt-color-primary-on-filled); }
+.mkt-indicator__indicator[data-color="gray"] { --_indicator-color: var(--mkt-color-gray-filled); --_indicator-on-fill: var(--mkt-color-gray-on-filled); }
+.mkt-indicator__indicator[data-color="red"] { --_indicator-color: var(--mkt-color-red-filled); --_indicator-on-fill: var(--mkt-color-red-on-filled); }
+.mkt-indicator__indicator[data-color="green"] { --_indicator-color: var(--mkt-color-green-filled); --_indicator-on-fill: var(--mkt-color-green-on-filled); }
+.mkt-indicator__indicator[data-color="blue"] { --_indicator-color: var(--mkt-color-blue-filled); --_indicator-on-fill: var(--mkt-color-blue-on-filled); }
+.mkt-indicator__indicator[data-color="yellow"] { --_indicator-color: var(--mkt-color-yellow-filled); --_indicator-on-fill: var(--mkt-color-yellow-on-filled); }
+.mkt-indicator__indicator[data-color="cyan"] { --_indicator-color: var(--mkt-color-cyan-filled); --_indicator-on-fill: var(--mkt-color-cyan-on-filled); }
+.mkt-indicator__indicator[data-color="teal"] { --_indicator-color: var(--mkt-color-teal-filled); --_indicator-on-fill: var(--mkt-color-teal-on-filled); }
+.mkt-indicator__indicator[data-color="violet"] { --_indicator-color: var(--mkt-color-violet-filled); --_indicator-on-fill: var(--mkt-color-violet-on-filled); }
+.mkt-indicator__indicator[data-color="pink"] { --_indicator-color: var(--mkt-color-pink-filled); --_indicator-on-fill: var(--mkt-color-pink-on-filled); }
+.mkt-indicator__indicator[data-color="orange"] { --_indicator-color: var(--mkt-color-orange-filled); --_indicator-on-fill: var(--mkt-color-orange-on-filled); }
 
-/* Positions */
-.mkt-indicator__indicator[data-position="top-start"] { top: var(--_indicator-offset); left: var(--_indicator-offset); transform: translate(-50%, -50%); }
-.mkt-indicator__indicator[data-position="top-center"] { top: var(--_indicator-offset); left: 50%; transform: translate(-50%, -50%); }
-.mkt-indicator__indicator[data-position="top-end"] { top: var(--_indicator-offset); right: var(--_indicator-offset); transform: translate(50%, -50%); }
-.mkt-indicator__indicator[data-position="middle-start"] { top: 50%; left: var(--_indicator-offset); transform: translate(-50%, -50%); }
-.mkt-indicator__indicator[data-position="middle-center"] { top: 50%; left: 50%; transform: translate(-50%, -50%); }
-.mkt-indicator__indicator[data-position="middle-end"] { top: 50%; right: var(--_indicator-offset); transform: translate(50%, -50%); }
-.mkt-indicator__indicator[data-position="bottom-start"] { bottom: var(--_indicator-offset); left: var(--_indicator-offset); transform: translate(-50%, 50%); }
-.mkt-indicator__indicator[data-position="bottom-center"] { bottom: var(--_indicator-offset); left: 50%; transform: translate(-50%, 50%); }
-.mkt-indicator__indicator[data-position="bottom-end"] { bottom: var(--_indicator-offset); right: var(--_indicator-offset); transform: translate(50%, 50%); }
+/* Positions (logical inline coordinates for RTL support) */
+.mkt-indicator__indicator { --_ind-rtl: 1; }
+[dir="rtl"] .mkt-indicator__indicator { --_ind-rtl: -1; }
+.mkt-indicator__indicator[data-position="top-start"] { top: var(--_indicator-offset); inset-inline-start: var(--_indicator-offset); transform: translate(calc(-50% * var(--_ind-rtl)), -50%); }
+.mkt-indicator__indicator[data-position="top-center"] { top: var(--_indicator-offset); inset-inline-start: 50%; transform: translate(calc(-50% * var(--_ind-rtl)), -50%); }
+.mkt-indicator__indicator[data-position="top-end"] { top: var(--_indicator-offset); inset-inline-end: var(--_indicator-offset); transform: translate(calc(50% * var(--_ind-rtl)), -50%); }
+.mkt-indicator__indicator[data-position="middle-start"] { top: 50%; inset-inline-start: var(--_indicator-offset); transform: translate(calc(-50% * var(--_ind-rtl)), -50%); }
+.mkt-indicator__indicator[data-position="middle-center"] { top: 50%; inset-inline-start: 50%; transform: translate(calc(-50% * var(--_ind-rtl)), -50%); }
+.mkt-indicator__indicator[data-position="middle-end"] { top: 50%; inset-inline-end: var(--_indicator-offset); transform: translate(calc(50% * var(--_ind-rtl)), -50%); }
+.mkt-indicator__indicator[data-position="bottom-start"] { bottom: var(--_indicator-offset); inset-inline-start: var(--_indicator-offset); transform: translate(calc(-50% * var(--_ind-rtl)), 50%); }
+.mkt-indicator__indicator[data-position="bottom-center"] { bottom: var(--_indicator-offset); inset-inline-start: 50%; transform: translate(calc(-50% * var(--_ind-rtl)), 50%); }
+.mkt-indicator__indicator[data-position="bottom-end"] { bottom: var(--_indicator-offset); inset-inline-end: var(--_indicator-offset); transform: translate(calc(50% * var(--_ind-rtl)), 50%); }
 
 /* Processing pulse */
 .mkt-indicator__indicator[data-processing] {

@@ -2,6 +2,7 @@
   font-family: var(--mkt-font-family);
   color: var(--mkt-color-text);
   display: inline-block;
+  min-width: 252px;
   user-select: none;
 }
 
@@ -68,7 +69,8 @@
 .mkt-calendar__grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  row-gap: 2px;
+  column-gap: 0;
 }
 
 .mkt-calendar__week {
@@ -138,7 +140,7 @@
 
 .mkt-calendar__day[data-selected] {
   background: var(--mkt-color-primary-filled);
-  color: #fff;
+  color: var(--mkt-color-primary-on-filled, #fff);
 }
 
 .mkt-calendar__day[data-in-range]:not([data-selected]) {
@@ -146,8 +148,8 @@
   border-radius: 0;
 }
 
-.mkt-calendar__day[data-range-start] { border-start-end-radius: 0; border-end-end-radius: 0; }
-.mkt-calendar__day[data-range-end] { border-start-start-radius: 0; border-end-start-radius: 0; }
+.mkt-calendar__day[data-range-start]:not([data-range-end]) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.mkt-calendar__day[data-range-end]:not([data-range-start]) { border-start-start-radius: 0; border-end-start-radius: 0; }
 
 .mkt-calendar__day:disabled {
   opacity: 0.35;

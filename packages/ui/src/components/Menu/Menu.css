@@ -12,9 +12,9 @@
   position: absolute;
   z-index: var(--mkt-z-dropdown, 100);
   min-width: 180px;
-  background-color: var(--mkt-color-bg);
-  border: 1px solid var(--mkt-color-gray-2);
-  border-radius: var(--mkt-radius-sm);
+  background-color: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
+  border: 1px solid var(--mkt-color-border);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
   box-shadow: var(--mkt-shadow-md);
   padding: 4px;
   font-family: var(--mkt-font-family);
@@ -24,13 +24,13 @@
   border-color: var(--mkt-color-border);
 }
 
-/* Position */
-.mkt-menu__dropdown[data-position="bottom-start"] { top: 100%; left: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-top: 4px; }
-.mkt-menu__dropdown[data-position="bottom-end"]   { top: 100%; right: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-top: 4px; }
-.mkt-menu__dropdown[data-position="bottom"]        { top: 100%; left: 50%; transform: translate(calc(-50% + var(--mkt-floating-shift-x, 0px)), var(--mkt-floating-shift-y, 0px)); margin-top: 4px; }
-.mkt-menu__dropdown[data-position="top-start"]    { bottom: 100%; left: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-bottom: 4px; }
-.mkt-menu__dropdown[data-position="top-end"]      { bottom: 100%; right: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-bottom: 4px; }
-.mkt-menu__dropdown[data-position="top"]           { bottom: 100%; left: 50%; transform: translate(calc(-50% + var(--mkt-floating-shift-x, 0px)), var(--mkt-floating-shift-y, 0px)); margin-bottom: 4px; }
+/* Position (logical inline edges for RTL support) */
+.mkt-menu__dropdown[data-position="bottom-start"] { top: 100%; inset-inline-start: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-top: 4px; }
+.mkt-menu__dropdown[data-position="bottom-end"]   { top: 100%; inset-inline-end: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-top: 4px; }
+.mkt-menu__dropdown[data-position="bottom"]       { top: 100%; left: 50%; transform: translate(calc(-50% + var(--mkt-floating-shift-x, 0px)), var(--mkt-floating-shift-y, 0px)); margin-top: 4px; }
+.mkt-menu__dropdown[data-position="top-start"]    { bottom: 100%; inset-inline-start: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-bottom: 4px; }
+.mkt-menu__dropdown[data-position="top-end"]      { bottom: 100%; inset-inline-end: 0; transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px)); margin-bottom: 4px; }
+.mkt-menu__dropdown[data-position="top"]          { bottom: 100%; left: 50%; transform: translate(calc(-50% + var(--mkt-floating-shift-x, 0px)), var(--mkt-floating-shift-y, 0px)); margin-bottom: 4px; }
 
 /* Size */
 .mkt-menu__dropdown[data-size="xs"] { font-size: var(--mkt-font-size-xs); min-width: 140px; }
@@ -75,16 +75,30 @@
   cursor: not-allowed;
 }
 
-/* Color variants for items */
-.mkt-menu__item[data-color="red"]    { color: var(--mkt-color-red-filled); }
-.mkt-menu__item[data-color="green"]  { color: var(--mkt-color-green-filled); }
-.mkt-menu__item[data-color="blue"]   { color: var(--mkt-color-blue-filled); }
-.mkt-menu__item[data-color="yellow"] { color: var(--mkt-color-yellow-filled); }
+/* Color variants for items (all 11 built-in palettes, contrast-safe foregrounds) */
+.mkt-menu__item[data-color="primary"] { color: var(--mkt-color-primary-foreground); }
+.mkt-menu__item[data-color="gray"]    { color: var(--mkt-color-gray-foreground); }
+.mkt-menu__item[data-color="red"]     { color: var(--mkt-color-red-foreground); }
+.mkt-menu__item[data-color="green"]   { color: var(--mkt-color-green-foreground); }
+.mkt-menu__item[data-color="blue"]    { color: var(--mkt-color-blue-foreground); }
+.mkt-menu__item[data-color="yellow"]  { color: var(--mkt-color-yellow-foreground); }
+.mkt-menu__item[data-color="cyan"]    { color: var(--mkt-color-cyan-foreground); }
+.mkt-menu__item[data-color="teal"]    { color: var(--mkt-color-teal-foreground); }
+.mkt-menu__item[data-color="violet"]  { color: var(--mkt-color-violet-foreground); }
+.mkt-menu__item[data-color="pink"]    { color: var(--mkt-color-pink-foreground); }
+.mkt-menu__item[data-color="orange"]  { color: var(--mkt-color-orange-foreground); }
 
-.mkt-menu__item[data-color="red"]:hover:not(:disabled)    { background-color: var(--mkt-color-red-light); }
-.mkt-menu__item[data-color="green"]:hover:not(:disabled)  { background-color: var(--mkt-color-green-light); }
-.mkt-menu__item[data-color="blue"]:hover:not(:disabled)   { background-color: var(--mkt-color-blue-light); }
-.mkt-menu__item[data-color="yellow"]:hover:not(:disabled) { background-color: var(--mkt-color-yellow-light); }
+.mkt-menu__item[data-color="primary"]:hover:not(:disabled) { background-color: var(--mkt-color-primary-light); }
+.mkt-menu__item[data-color="gray"]:hover:not(:disabled)    { background-color: var(--mkt-color-gray-light); }
+.mkt-menu__item[data-color="red"]:hover:not(:disabled)     { background-color: var(--mkt-color-red-light); }
+.mkt-menu__item[data-color="green"]:hover:not(:disabled)   { background-color: var(--mkt-color-green-light); }
+.mkt-menu__item[data-color="blue"]:hover:not(:disabled)    { background-color: var(--mkt-color-blue-light); }
+.mkt-menu__item[data-color="yellow"]:hover:not(:disabled)  { background-color: var(--mkt-color-yellow-light); }
+.mkt-menu__item[data-color="cyan"]:hover:not(:disabled)    { background-color: var(--mkt-color-cyan-light); }
+.mkt-menu__item[data-color="teal"]:hover:not(:disabled)    { background-color: var(--mkt-color-teal-light); }
+.mkt-menu__item[data-color="violet"]:hover:not(:disabled)  { background-color: var(--mkt-color-violet-light); }
+.mkt-menu__item[data-color="pink"]:hover:not(:disabled)    { background-color: var(--mkt-color-pink-light); }
+.mkt-menu__item[data-color="orange"]:hover:not(:disabled)  { background-color: var(--mkt-color-orange-light); }
 
 .mkt-menu__item-icon {
   display: inline-flex;
@@ -108,7 +122,7 @@
   padding: 6px 8px 2px;
   font-size: 0.6875rem;
   font-weight: var(--mkt-font-weight-semibold);
-  color: var(--mkt-color-gray-6);
+  color: var(--mkt-color-text-dimmed);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }

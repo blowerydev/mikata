@@ -255,8 +255,6 @@ export function createForm<Values extends object>(
     const withError = opts.withError ?? true;
     const withFocus = opts.withFocus ?? true;
 
-    const value = getPath(valuesSignal(), path);
-
     const onChange = (eventOrValue: unknown): void => {
       let nextValue: unknown;
       if (
@@ -265,7 +263,14 @@ export function createForm<Values extends object>(
         'target' in eventOrValue
       ) {
         const target = (eventOrValue as { target: HTMLInputElement }).target;
-        nextValue = type === 'checkbox' ? target.checked : target.value;
+        if (type === 'checkbox') {
+          nextValue = target.checked;
+        } else if (type === 'number') {
+          const raw = target.value.trim();
+          nextValue = raw === '' ? undefined : Number.isFinite(Number(raw)) ? Number(raw) : raw;
+        } else {
+          nextValue = target.value;
+        }
       } else {
         nextValue = eventOrValue;
       }
@@ -286,13 +291,27 @@ export function createForm<Values extends object>(
     };
 
     if (type === 'checkbox') {
-      props.checked = !!value;
+      // Enumerable getter so compiled JSX (`_mergeProps`) and Mikata UI
+      // `renderEffect`s reactively update on `reset()`, `setFieldValue()`, etc.
+      Object.defineProperty(props, 'checked', {
+        enumerable: true,
+        configurable: true,
+        get: () => !!getPath(valuesSignal(), path),
+      });
     } else {
-      props.value = value;
+      Object.defineProperty(props, 'value', {
+        enumerable: true,
+        configurable: true,
+        get: () => getPath(valuesSignal(), path),
+      });
       // Mikata UI inputs use `onInput` for live updates (following DOM
       // conventions); `onChange` fires on blur. Emit both so the spread works
       // whether the target treats onChange as input (React-style) or change.
-      props.onInput = onChange;
+      if (type === 'input') {
+        props.onInput = onChange;
+      } else {
+        props.onValueChange = (val: unknown) => setFieldValue(path, val);
+      }
     }
 
     if (withError) {

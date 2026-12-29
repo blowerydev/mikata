@@ -19,13 +19,22 @@ export function LoadingOverlay(userProps: LoadingOverlayProps = {}): HTMLElement
     renderEffect(() => {
       const visible = props.visible ?? true;
       root.setAttribute('aria-hidden', visible ? 'false' : 'true');
-      if (!visible) root.dataset.hidden = '';
-      else delete root.dataset.hidden;
+      if (visible) {
+        delete root.dataset.hidden;
+        root.setAttribute('aria-busy', 'true');
+      } else {
+        root.dataset.hidden = '';
+        root.removeAttribute('aria-busy');
+      }
     });
     renderEffect(() => {
       const z = props.zIndex;
       if (z != null) root.style.zIndex = String(z);
       else root.style.zIndex = '';
+    });
+    renderEffect(() => {
+      if (props.radius) root.style.borderRadius = `var(--mkt-radius-${props.radius})`;
+      else root.style.borderRadius = '';
     });
 
     adoptElement<HTMLDivElement>('div', (overlay) => {
@@ -33,9 +42,17 @@ export function LoadingOverlay(userProps: LoadingOverlayProps = {}): HTMLElement
         overlay.className = mergeClasses('mkt-loading-overlay__overlay', props.classNames?.overlay);
       });
       renderEffect(() => {
-        const b = props.overlayBlur;
-        if (b != null) overlay.style.backdropFilter = `blur(${b}px)`;
+        const b = props.blur ?? props.overlayBlur;
+        if (b != null && b > 0) overlay.style.backdropFilter = `blur(${b}px)`;
         else overlay.style.backdropFilter = '';
+      });
+      renderEffect(() => {
+        if (props.color != null) overlay.style.backgroundColor = props.color;
+        else overlay.style.backgroundColor = '';
+      });
+      renderEffect(() => {
+        if (props.opacity != null) overlay.style.opacity = String(props.opacity);
+        else overlay.style.opacity = '';
       });
     });
 
@@ -43,9 +60,14 @@ export function LoadingOverlay(userProps: LoadingOverlayProps = {}): HTMLElement
       renderEffect(() => {
         loaderWrap.className = mergeClasses('mkt-loading-overlay__loader', props.classNames?.loader);
       });
-      if (!loaderWrap.firstChild) {
-        loaderWrap.appendChild(Loader(loaderProps || { size: 'md' }));
-      }
+      renderEffect(() => {
+        const visible = props.visible ?? true;
+        if (visible && !loaderWrap.firstChild) {
+          loaderWrap.appendChild(Loader(loaderProps || { size: 'md' }));
+        } else if (!visible && loaderWrap.firstChild) {
+          loaderWrap.replaceChildren();
+        }
+      });
     });
 
     assignRef(props.ref, root);

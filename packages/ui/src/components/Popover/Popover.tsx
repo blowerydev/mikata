@@ -33,7 +33,14 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
       });
       renderEffect(() => { dropdown.dataset.position = props.position ?? 'bottom'; });
       dropdown.setAttribute('role', 'dialog');
-      renderEffect(() => { dropdown.hidden = props.opened === false; });
+      renderEffect(() => {
+        const isOpen = props.opened !== false;
+        dropdown.hidden = !isOpen;
+        if (isOpen) {
+          const dispose = clampFloatingElement(dropdown);
+          onCleanup(dispose);
+        }
+      });
 
       if (withArrow) {
         adoptElement<HTMLDivElement>('div', (arrow) => {
@@ -44,22 +51,19 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
       }
 
       if (children.parentNode !== dropdown) dropdown.appendChild(children);
-
-      const disposeClamp = clampFloatingElement(dropdown);
-      if (getCurrentScope()) {
-        onCleanup(disposeClamp);
-      }
     });
 
     if (closeOnClickOutside && onClose) {
       const wrapperRef = createRef<HTMLElement>();
       wrapperRef(wrapper);
-      onClickOutside(wrapperRef, onClose);
+      onClickOutside(wrapperRef, () => {
+        if (props.opened !== false) onClose();
+      });
     }
 
     if (closeOnEscape && onClose) {
       const handler = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') onClose();
+        if (e.key === 'Escape' && props.opened !== false) onClose();
       };
       document.addEventListener('keydown', handler);
       if (getCurrentScope()) {

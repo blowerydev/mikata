@@ -52,7 +52,12 @@
   flex-shrink: 0;
 }
 
-.mkt-tree__expander[data-open] {
+[dir="rtl"] .mkt-tree__expander {
+  transform: rotate(180deg);
+}
+
+.mkt-tree__expander[data-open],
+[dir="rtl"] .mkt-tree__expander[data-open] {
   transform: rotate(90deg);
 }
 

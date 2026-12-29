@@ -13,8 +13,9 @@
 
 /* ── Contained variant ── */
 .mkt-accordion[data-variant="contained"] {
-  border: 1px solid var(--mkt-color-gray-2);
-  border-radius: var(--mkt-radius-sm);
+  border: 1px solid var(--mkt-color-border);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
+  overflow: hidden;
 }
 
 .mkt-accordion[data-variant="contained"] .mkt-accordion__item + .mkt-accordion__item {
@@ -31,17 +32,15 @@
 
 /* ── Separated variant ── */
 .mkt-accordion[data-variant="separated"] .mkt-accordion__item {
-  border: 1px solid var(--mkt-color-gray-2);
-  border-radius: var(--mkt-radius-sm);
+  border: 1px solid var(--mkt-color-border);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
   margin-bottom: var(--mkt-space-2);
+  overflow: hidden;
 }
 
-.mkt-accordion[data-variant="separated"] .mkt-accordion__item[data-active] {
-  border-color: var(--mkt-color-primary-6);
-}
-
-[data-mkt-color-scheme="dark"] .mkt-accordion[data-variant="separated"] .mkt-accordion__item {
-  border-color: var(--mkt-color-border);
+.mkt-accordion[data-variant="separated"] .mkt-accordion__item[data-active],
+[data-mkt-color-scheme="dark"] .mkt-accordion[data-variant="separated"] .mkt-accordion__item[data-active] {
+  border-color: var(--mkt-color-primary-filled);
 }
 
 /* Control */

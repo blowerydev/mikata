@@ -34,6 +34,16 @@
 .mkt-loader[data-color="violet"]  { --_loader-color: var(--mkt-color-violet-filled); }
 .mkt-loader[data-color="pink"]    { --_loader-color: var(--mkt-color-pink-filled); }
 .mkt-loader[data-color="orange"]  { --_loader-color: var(--mkt-color-orange-filled); }
+.mkt-loader[data-color="currentColor"] {
+  border-color: color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkt-loader {
+    animation-duration: 2s;
+  }
+}
 
 /* Screen reader only text */
 .mkt-loader__sr-only {

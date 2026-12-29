@@ -80,7 +80,8 @@ export { useLocalStorage } from './utils/create-local-storage';
 export { Box } from './components/Box';
 export { Stack } from './components/Stack';
 export { Group } from './components/Group';
-export { Grid } from './components/Grid';
+export { Grid, GridCol } from './components/Grid';
+export type { GridProps, GridColProps } from './components/Grid';
 export { Flex } from './components/Flex';
 export { SimpleGrid } from './components/SimpleGrid';
 export { Container } from './components/Container';
@@ -133,7 +134,11 @@ export { PasswordInput } from './components/PasswordInput';
 export { NumberInput } from './components/NumberInput';
 export { PinInput } from './components/PinInput';
 export { Checkbox } from './components/Checkbox';
+export { CheckboxGroup } from './components/CheckboxGroup';
+export type { CheckboxGroupProps, CheckboxGroupParts, CheckboxGroupOption } from './components/CheckboxGroup';
 export { Radio } from './components/Radio';
+export { RadioGroup } from './components/RadioGroup';
+export type { RadioGroupProps, RadioGroupParts, RadioGroupOption } from './components/RadioGroup';
 export { Switch } from './components/Switch';
 export { Select } from './components/Select';
 export { Autocomplete } from './components/Autocomplete';
@@ -146,6 +151,8 @@ export { Chip, ChipGroup } from './components/Chip';
 export { Fieldset } from './components/Fieldset';
 export { FileInput } from './components/FileInput';
 export { FileButton } from './components/FileButton';
+export { Dropzone } from './components/Dropzone';
+export type { DropzoneProps, DropzoneParts, DropzoneErrorCode, FileRejection } from './components/Dropzone';
 
 // Dates
 export { Calendar } from './components/Calendar';
@@ -183,8 +190,12 @@ export type {
 } from './components/VirtualList';
 
 // Data Display
-export { Card } from './components/Card';
+export { Card, CardSection } from './components/Card';
+export type { CardProps, CardParts, CardSectionProps } from './components/Card';
+export { EmptyState } from './components/EmptyState';
+export type { EmptyStateProps, EmptyStateParts, EmptyStateVariant } from './components/EmptyState';
 export { Table } from './components/Table';
+export type { TableProps, TableParts, TableColumn, SortDirection } from './components/Table';
 export { Avatar, AvatarGroup } from './components/Avatar';
 export { Accordion } from './components/Accordion';
 export { Image } from './components/Image';
@@ -212,6 +223,10 @@ export { Tooltip } from './components/Tooltip';
 export { Popover } from './components/Popover';
 export { HoverCard } from './components/HoverCard';
 export { Modal } from './components/Modal';
+export { ConfirmModal, confirmDialog } from './components/ConfirmModal';
+export type { ConfirmModalProps, ConfirmModalParts, ConfirmModalIntent, ConfirmDialogOptions } from './components/ConfirmModal';
+export { Spotlight, createSpotlight } from './components/Spotlight';
+export type { SpotlightProps, SpotlightParts, SpotlightAction, SpotlightController } from './components/Spotlight';
 export { Drawer } from './components/Drawer';
 export { Affix } from './components/Affix';
 

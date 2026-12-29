@@ -7,7 +7,7 @@ export interface SwitchProps extends MikataBaseProps {
   defaultChecked?: boolean;
   label?: string | Node;
   description?: string;
-  error?: string;
+  error?: string | Node | boolean | (() => string | Node | boolean | undefined);
   size?: MikataSize;
   color?: MikataColor;
   disabled?: boolean;

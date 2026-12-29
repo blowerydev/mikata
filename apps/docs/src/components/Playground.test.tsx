@@ -179,4 +179,42 @@ describe('Playground', () => {
       leaks.restore();
     }
   });
+
+  it('resets modified controls back to defaults and updates live code snippet', () => {
+    const leaks = watchLeakWarnings();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const colorControls = [
+      { name: 'label', type: 'text', default: 'Go' },
+      { name: 'color', type: 'color', options: ['primary', 'red'], default: 'primary' },
+    ] as const satisfies readonly PlaygroundControl[];
+
+    const disposeRender = render(
+      () => (
+        <Playground
+          controls={colorControls}
+          code={(p) => `<Button color="${p.color}">${p.label}</Button>`}
+          render={(p) => <Button color={p.color}>{p.label}</Button>}
+        />
+      ),
+      host,
+    );
+
+    try {
+      const swatches = host.querySelectorAll<HTMLButtonElement>('.playground-swatch');
+      swatches[1]!.click();
+      flushSync();
+      expect(host.querySelector('.playground-code code')?.textContent).toBe('<Button color="red">Go</Button>');
+
+      const resetBtn = host.querySelector('.playground-reset') as HTMLButtonElement;
+      resetBtn.click();
+      flushSync();
+      expect(host.querySelector('.playground-code code')?.textContent).toBe('<Button color="primary">Go</Button>');
+      leaks.assertClean();
+    } finally {
+      disposeRender();
+      host.remove();
+      leaks.restore();
+    }
+  });
 });

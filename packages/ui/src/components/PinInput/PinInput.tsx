@@ -4,7 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
 import { assignRef } from '../../utils/merge-refs';
-import { bindAriaInvalid } from '../_internal/field-aria';
+import { bindAriaInvalid, hasError } from '../_internal/field-aria';
 import type { PinInputProps } from './PinInput.types';
 import './PinInput.css';
 
@@ -43,7 +43,7 @@ export function PinInput(userProps: PinInputProps = {}): HTMLElement {
     });
     renderEffect(() => { root.dataset.size = props.size ?? 'md'; });
     renderEffect(() => {
-      if (props.error) root.dataset.error = '';
+      if (hasError(props.error)) root.dataset.error = '';
       else delete root.dataset.error;
     });
 

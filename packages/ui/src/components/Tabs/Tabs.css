@@ -38,7 +38,7 @@
   padding: var(--mkt-space-2) var(--mkt-space-4);
   border: none;
   background: transparent;
-  color: var(--mkt-color-gray-6);
+  color: var(--mkt-color-text-dimmed);
   cursor: pointer;
   font-family: var(--mkt-font-family);
   font-weight: var(--mkt-font-weight-medium);
@@ -84,17 +84,17 @@
 }
 
 /* Color for active default tab */
-.mkt-tabs[data-variant="default"][data-color="primary"] .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-primary-filled); color: var(--mkt-color-primary-filled); }
-.mkt-tabs[data-variant="default"][data-color="gray"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-gray-filled);    color: var(--mkt-color-gray-filled); }
-.mkt-tabs[data-variant="default"][data-color="red"]     .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-red-filled);     color: var(--mkt-color-red-filled); }
-.mkt-tabs[data-variant="default"][data-color="green"]   .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-green-filled);   color: var(--mkt-color-green-filled); }
-.mkt-tabs[data-variant="default"][data-color="blue"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-blue-filled);    color: var(--mkt-color-blue-filled); }
-.mkt-tabs[data-variant="default"][data-color="violet"]  .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-violet-filled);  color: var(--mkt-color-violet-filled); }
-.mkt-tabs[data-variant="default"][data-color="cyan"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-cyan-filled);    color: var(--mkt-color-cyan-filled); }
-.mkt-tabs[data-variant="default"][data-color="teal"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-teal-filled);    color: var(--mkt-color-teal-filled); }
-.mkt-tabs[data-variant="default"][data-color="yellow"]  .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-yellow-filled);  color: var(--mkt-color-yellow-filled); }
-.mkt-tabs[data-variant="default"][data-color="pink"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-pink-filled);    color: var(--mkt-color-pink-filled); }
-.mkt-tabs[data-variant="default"][data-color="orange"]  .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-orange-filled);  color: var(--mkt-color-orange-filled); }
+.mkt-tabs[data-variant="default"][data-color="primary"] .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-primary-filled); color: var(--mkt-color-primary-foreground); }
+.mkt-tabs[data-variant="default"][data-color="gray"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-gray-filled);    color: var(--mkt-color-gray-foreground); }
+.mkt-tabs[data-variant="default"][data-color="red"]     .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-red-filled);     color: var(--mkt-color-red-foreground); }
+.mkt-tabs[data-variant="default"][data-color="green"]   .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-green-filled);   color: var(--mkt-color-green-foreground); }
+.mkt-tabs[data-variant="default"][data-color="blue"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-blue-filled);    color: var(--mkt-color-blue-foreground); }
+.mkt-tabs[data-variant="default"][data-color="violet"]  .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-violet-filled);  color: var(--mkt-color-violet-foreground); }
+.mkt-tabs[data-variant="default"][data-color="cyan"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-cyan-filled);    color: var(--mkt-color-cyan-foreground); }
+.mkt-tabs[data-variant="default"][data-color="teal"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-teal-filled);    color: var(--mkt-color-teal-foreground); }
+.mkt-tabs[data-variant="default"][data-color="yellow"]  .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-yellow-filled);  color: var(--mkt-color-yellow-foreground); }
+.mkt-tabs[data-variant="default"][data-color="pink"]    .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-pink-filled);    color: var(--mkt-color-pink-foreground); }
+.mkt-tabs[data-variant="default"][data-color="orange"]  .mkt-tabs__tab[data-active] { border-color: var(--mkt-color-orange-filled);  color: var(--mkt-color-orange-foreground); }
 
 /* ── Outline variant ── */
 .mkt-tabs[data-variant="outline"] .mkt-tabs__tab {
@@ -125,20 +125,20 @@
 }
 
 .mkt-tabs[data-variant="pills"] .mkt-tabs__tab {
-  border-radius: var(--mkt-radius-sm);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
 }
 
-.mkt-tabs[data-variant="pills"][data-color="primary"] .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-primary-filled); color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="gray"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-gray-filled);    color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="red"]     .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-red-filled);     color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="green"]   .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-green-filled);   color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="blue"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-blue-filled);    color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="violet"]  .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-violet-filled);  color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="cyan"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-cyan-filled);    color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="teal"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-teal-filled);    color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="yellow"]  .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-yellow-filled);  color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="pink"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-pink-filled);    color: #fff; }
-.mkt-tabs[data-variant="pills"][data-color="orange"]  .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-orange-filled);  color: #fff; }
+.mkt-tabs[data-variant="pills"][data-color="primary"] .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-primary-filled); color: var(--mkt-color-primary-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="gray"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-gray-filled);    color: var(--mkt-color-gray-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="red"]     .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-red-filled);     color: var(--mkt-color-red-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="green"]   .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-green-filled);   color: var(--mkt-color-green-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="blue"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-blue-filled);    color: var(--mkt-color-blue-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="violet"]  .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-violet-filled);  color: var(--mkt-color-violet-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="cyan"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-cyan-filled);    color: var(--mkt-color-cyan-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="teal"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-teal-filled);    color: var(--mkt-color-teal-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="yellow"]  .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-yellow-filled);  color: var(--mkt-color-yellow-on-filled, #000); }
+.mkt-tabs[data-variant="pills"][data-color="pink"]    .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-pink-filled);    color: var(--mkt-color-pink-on-filled, #fff); }
+.mkt-tabs[data-variant="pills"][data-color="orange"]  .mkt-tabs__tab[data-active] { background-color: var(--mkt-color-orange-filled);  color: var(--mkt-color-orange-on-filled, #fff); }
 
 /* Tab icon */
 .mkt-tabs__tab-icon {

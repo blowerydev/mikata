@@ -23,7 +23,7 @@ function syncBackground() {
   }
   if (!active) return;
   for (const el of document.body.children) {
-    if (el === active.root || el.hasAttribute('inert')) continue;
+    if (el === active.root || el.hasAttribute('inert') || el.classList.contains('mkt-toast-container')) continue;
     el.setAttribute('inert', '');
     masked.add(el);
   }

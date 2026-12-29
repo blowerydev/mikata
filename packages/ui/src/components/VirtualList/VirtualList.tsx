@@ -10,6 +10,7 @@ import {
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
+import { useDirection } from '../../theme';
 import { createVirtualizer } from './virtualizer';
 import { assignRef } from '../../utils/merge-refs';
 import type { VirtualListProps } from './VirtualList.types';
@@ -29,6 +30,7 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
   const overscan = props.overscan ?? 3;
   const orientation = props.orientation ?? 'vertical';
   const horizontal = orientation === 'horizontal';
+  const direction = useDirection();
 
   return adoptElement<HTMLElement>('div', (root) => {
     renderEffect(() => {
@@ -51,6 +53,7 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
       renderEffect(() => {
         inner.className = mergeClasses('mkt-virtual-list__inner', props.classNames?.inner);
       });
+      inner.setAttribute('role', 'list');
 
       const virtualizer = createVirtualizer({
         count: data.length,
@@ -75,6 +78,9 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
 
       const createRow = (index: number): { el: HTMLElement; scope: Scope } => {
         const el = document.createElement('div');
+        el.setAttribute('role', 'listitem');
+        el.setAttribute('aria-setsize', String(data.length));
+        el.setAttribute('aria-posinset', String(index + 1));
         const scope = createScope(() => {
           renderEffect(() => {
             el.className = mergeClasses('mkt-virtual-list__item', props.classNames?.item);
@@ -112,7 +118,8 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
           }
           const el = row.el;
           if (horizontal) {
-            el.style.transform = `translateX(${item.start}px)`;
+            const sign = direction() === 'rtl' ? -1 : 1;
+            el.style.transform = `translateX(${sign * item.start}px)`;
             el.style.width = `${item.size}px`;
           } else {
             el.style.transform = `translateY(${item.start}px)`;

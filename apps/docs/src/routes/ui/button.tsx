@@ -46,7 +46,12 @@ const controls = [
     options: ['filled', 'outline', 'light', 'subtle', 'transparent'],
     default: 'filled',
   },
-  { name: 'color', type: 'select', options: ['primary', 'gray', 'red', 'green', 'blue'], default: 'primary' },
+  {
+    name: 'color',
+    type: 'color',
+    options: ['primary', 'gray', 'red', 'green', 'yellow', 'blue', 'cyan', 'teal', 'violet', 'pink', 'orange'],
+    default: 'primary',
+  },
   { name: 'label', type: 'text', default: 'Save changes' },
   { name: 'fullWidth', type: 'boolean', default: false, label: 'full width' },
   { name: 'disabled', type: 'boolean', default: false },
@@ -96,6 +101,16 @@ export default function ButtonPage() {
       </p>
       <Playground
         controls={controls}
+        code={(props) => {
+          const attrs: string[] = [];
+          if (props.variant !== 'filled') attrs.push(`variant="${props.variant}"`);
+          if (props.size !== 'md') attrs.push(`size="${props.size}"`);
+          if (props.color !== 'primary') attrs.push(`color="${props.color}"`);
+          if (props.fullWidth) attrs.push('fullWidth');
+          if (props.disabled) attrs.push('disabled');
+          if (props.loading) attrs.push('loading');
+          return `<Button${attrs.length ? ' ' + attrs.join(' ') : ''}>${props.label}</Button>`;
+        }}
         render={(props) => (
           <Button
             variant={props.variant}

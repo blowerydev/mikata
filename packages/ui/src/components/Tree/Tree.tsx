@@ -96,19 +96,24 @@ export function Tree(userProps: TreeProps): HTMLElement {
       item.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          e.stopPropagation();
           if (hasChildren) toggle();
           props.onSelect?.(node.value, node);
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
+          e.stopPropagation();
           focusSibling(item, 1);
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
+          e.stopPropagation();
           focusSibling(item, -1);
         } else if (e.key === 'Home') {
           e.preventDefault();
+          e.stopPropagation();
           focusItem(visibleItems()[0]);
         } else if (e.key === 'End') {
           e.preventDefault();
+          e.stopPropagation();
           const items = visibleItems();
           focusItem(items[items.length - 1]);
         } else {
@@ -117,10 +122,12 @@ export function Tree(userProps: TreeProps): HTMLElement {
           const collapseKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
           if (e.key === expandKey && hasChildren && !expanded.has(node.value)) {
             e.preventDefault();
+            e.stopPropagation();
             toggle();
             syncTabStop();
           } else if (e.key === collapseKey && hasChildren && expanded.has(node.value)) {
             e.preventDefault();
+            e.stopPropagation();
             toggle();
             syncTabStop();
           }

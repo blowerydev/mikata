@@ -6,7 +6,7 @@
 .mkt-hover-card__dropdown {
   position: absolute;
   z-index: var(--mkt-z-popover);
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
   color: var(--mkt-color-text);
   border: 1px solid var(--mkt-color-border);
   border-radius: var(--mkt-radius-md);
@@ -17,7 +17,7 @@
 }
 
 @keyframes mkt-hover-card-in {
-  from { opacity: 0; transform: translateY(-4px) translateX(-50%); }
+  from { opacity: 0; }
   to { opacity: 1; }
 }
 
@@ -53,7 +53,7 @@
   position: absolute;
   width: 8px;
   height: 8px;
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
   border: 1px solid var(--mkt-color-border);
   transform: rotate(45deg);
 }

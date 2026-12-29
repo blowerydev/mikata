@@ -4,30 +4,32 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 16px;
-  border-radius: var(--mkt-radius-md);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-md));
   font-family: var(--mkt-font-family);
-  --_alert-color: var(--mkt-color-primary-6);
-  --_alert-bg: var(--mkt-color-primary-0);
-  --_alert-border: var(--mkt-color-primary-6);
+  --_alert-color: var(--mkt-color-primary-filled);
+  --_alert-on-fill: var(--mkt-color-primary-on-filled, #fff);
+  --_alert-fg: var(--mkt-color-primary-foreground);
+  --_alert-bg: var(--mkt-color-primary-light);
+  --_alert-border: var(--mkt-color-primary-filled);
 }
 
 /* Color mapping */
-.mkt-alert[data-color="primary"] { --_alert-color: var(--mkt-color-primary-filled); --_alert-bg: var(--mkt-color-primary-light); --_alert-border: var(--mkt-color-primary-filled); }
-.mkt-alert[data-color="gray"]    { --_alert-color: var(--mkt-color-gray-filled);    --_alert-bg: var(--mkt-color-gray-light);    --_alert-border: var(--mkt-color-gray-filled); }
-.mkt-alert[data-color="red"]     { --_alert-color: var(--mkt-color-red-filled);     --_alert-bg: var(--mkt-color-red-light);     --_alert-border: var(--mkt-color-red-filled); }
-.mkt-alert[data-color="green"]   { --_alert-color: var(--mkt-color-green-filled);   --_alert-bg: var(--mkt-color-green-light);   --_alert-border: var(--mkt-color-green-filled); }
-.mkt-alert[data-color="yellow"]  { --_alert-color: var(--mkt-color-yellow-filled);  --_alert-bg: var(--mkt-color-yellow-light);  --_alert-border: var(--mkt-color-yellow-filled); }
-.mkt-alert[data-color="blue"]    { --_alert-color: var(--mkt-color-blue-filled);    --_alert-bg: var(--mkt-color-blue-light);    --_alert-border: var(--mkt-color-blue-filled); }
-.mkt-alert[data-color="cyan"]    { --_alert-color: var(--mkt-color-cyan-filled);    --_alert-bg: var(--mkt-color-cyan-light);    --_alert-border: var(--mkt-color-cyan-filled); }
-.mkt-alert[data-color="teal"]    { --_alert-color: var(--mkt-color-teal-filled);    --_alert-bg: var(--mkt-color-teal-light);    --_alert-border: var(--mkt-color-teal-filled); }
-.mkt-alert[data-color="violet"]  { --_alert-color: var(--mkt-color-violet-filled);  --_alert-bg: var(--mkt-color-violet-light);  --_alert-border: var(--mkt-color-violet-filled); }
-.mkt-alert[data-color="pink"]    { --_alert-color: var(--mkt-color-pink-filled);    --_alert-bg: var(--mkt-color-pink-light);    --_alert-border: var(--mkt-color-pink-filled); }
-.mkt-alert[data-color="orange"]  { --_alert-color: var(--mkt-color-orange-filled);  --_alert-bg: var(--mkt-color-orange-light);  --_alert-border: var(--mkt-color-orange-filled); }
+.mkt-alert[data-color="primary"] { --_alert-color: var(--mkt-color-primary-filled); --_alert-on-fill: var(--mkt-color-primary-on-filled); --_alert-fg: var(--mkt-color-primary-foreground); --_alert-bg: var(--mkt-color-primary-light); --_alert-border: var(--mkt-color-primary-filled); }
+.mkt-alert[data-color="gray"]    { --_alert-color: var(--mkt-color-gray-filled);    --_alert-on-fill: var(--mkt-color-gray-on-filled);    --_alert-fg: var(--mkt-color-gray-foreground);    --_alert-bg: var(--mkt-color-gray-light);    --_alert-border: var(--mkt-color-gray-filled); }
+.mkt-alert[data-color="red"]     { --_alert-color: var(--mkt-color-red-filled);     --_alert-on-fill: var(--mkt-color-red-on-filled);     --_alert-fg: var(--mkt-color-red-foreground);     --_alert-bg: var(--mkt-color-red-light);     --_alert-border: var(--mkt-color-red-filled); }
+.mkt-alert[data-color="green"]   { --_alert-color: var(--mkt-color-green-filled);   --_alert-on-fill: var(--mkt-color-green-on-filled);   --_alert-fg: var(--mkt-color-green-foreground);   --_alert-bg: var(--mkt-color-green-light);   --_alert-border: var(--mkt-color-green-filled); }
+.mkt-alert[data-color="yellow"]  { --_alert-color: var(--mkt-color-yellow-filled);  --_alert-on-fill: var(--mkt-color-yellow-on-filled);  --_alert-fg: var(--mkt-color-yellow-foreground);  --_alert-bg: var(--mkt-color-yellow-light);  --_alert-border: var(--mkt-color-yellow-filled); }
+.mkt-alert[data-color="blue"]    { --_alert-color: var(--mkt-color-blue-filled);    --_alert-on-fill: var(--mkt-color-blue-on-filled);    --_alert-fg: var(--mkt-color-blue-foreground);    --_alert-bg: var(--mkt-color-blue-light);    --_alert-border: var(--mkt-color-blue-filled); }
+.mkt-alert[data-color="cyan"]    { --_alert-color: var(--mkt-color-cyan-filled);    --_alert-on-fill: var(--mkt-color-cyan-on-filled);    --_alert-fg: var(--mkt-color-cyan-foreground);    --_alert-bg: var(--mkt-color-cyan-light);    --_alert-border: var(--mkt-color-cyan-filled); }
+.mkt-alert[data-color="teal"]    { --_alert-color: var(--mkt-color-teal-filled);    --_alert-on-fill: var(--mkt-color-teal-on-filled);    --_alert-fg: var(--mkt-color-teal-foreground);    --_alert-bg: var(--mkt-color-teal-light);    --_alert-border: var(--mkt-color-teal-filled); }
+.mkt-alert[data-color="violet"]  { --_alert-color: var(--mkt-color-violet-filled);  --_alert-on-fill: var(--mkt-color-violet-on-filled);  --_alert-fg: var(--mkt-color-violet-foreground);  --_alert-bg: var(--mkt-color-violet-light);  --_alert-border: var(--mkt-color-violet-filled); }
+.mkt-alert[data-color="pink"]    { --_alert-color: var(--mkt-color-pink-filled);    --_alert-on-fill: var(--mkt-color-pink-on-filled);    --_alert-fg: var(--mkt-color-pink-foreground);    --_alert-bg: var(--mkt-color-pink-light);    --_alert-border: var(--mkt-color-pink-filled); }
+.mkt-alert[data-color="orange"]  { --_alert-color: var(--mkt-color-orange-filled);  --_alert-on-fill: var(--mkt-color-orange-on-filled);  --_alert-fg: var(--mkt-color-orange-foreground);  --_alert-bg: var(--mkt-color-orange-light);  --_alert-border: var(--mkt-color-orange-filled); }
 
 /* Variants */
 .mkt-alert[data-variant="filled"] {
   background-color: var(--_alert-color);
-  color: #fff;
+  color: var(--_alert-on-fill, #fff);
   border: 1px solid transparent;
 }
 
@@ -93,6 +95,11 @@
   height: 14px;
 }
 
+.mkt-alert__close-button:focus-visible {
+  outline: 2px solid var(--mkt-color-focus-ring);
+  outline-offset: 2px;
+}
+
 .mkt-alert__close-button:hover {
   opacity: 1;
   background-color: rgba(0, 0, 0, 0.05);
@@ -100,6 +107,11 @@
 
 /* Dark mode overrides - swap light shade-0 backgrounds to semi-transparent */
 
-[data-mkt-color-scheme="dark"] .mkt-alert__close-button:hover {
+[data-mkt-color-scheme="dark"] .mkt-alert__close-button:focus-visible {
+  outline: 2px solid var(--mkt-color-focus-ring);
+  outline-offset: 2px;
+}
+
+.mkt-alert__close-button:hover {
   background-color: rgba(255, 255, 255, 0.1);
 }

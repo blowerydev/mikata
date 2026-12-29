@@ -242,6 +242,43 @@ describe('createForm - getInputProps', () => {
     form.clearFieldError('name');
     expect(props.error!()).toBeUndefined();
   });
+
+  it('exposes reactive value and checked getters that track setFieldValue, setValues, reset, and initialize', () => {
+    const form = createForm({ initialValues: { name: 'alice', agreed: false } });
+    const nameProps = form.getInputProps('name');
+    const agreedProps = form.getInputProps('agreed', { type: 'checkbox' });
+
+    expect(nameProps.value).toBe('alice');
+    expect(agreedProps.checked).toBe(false);
+
+    form.setFieldValue('name', 'bob');
+    form.setFieldValue('agreed', true);
+    expect(nameProps.value).toBe('bob');
+    expect(agreedProps.checked).toBe(true);
+
+    form.reset();
+    expect(nameProps.value).toBe('alice');
+    expect(agreedProps.checked).toBe(false);
+
+    form.initialize({ name: 'carol', agreed: true });
+    expect(nameProps.value).toBe('carol');
+    expect(agreedProps.checked).toBe(true);
+  });
+
+  it("supports type='number' and type='value' with onValueChange", () => {
+    const form = createForm({ initialValues: { count: 1 as number | undefined, range: [10, 50] } });
+    const numProps = form.getInputProps('count', { type: 'number' });
+    numProps.onChange({ target: { value: '42.5' } });
+    expect(form.getValue('count')).toBe(42.5);
+    numProps.onChange({ target: { value: '' } });
+    expect(form.getValue('count')).toBeUndefined();
+    numProps.onValueChange!(7);
+    expect(form.getValue('count')).toBe(7);
+
+    const valProps = form.getInputProps('range', { type: 'value' });
+    valProps.onValueChange!([20, 80]);
+    expect(form.getValue('range')).toEqual([20, 80]);
+  });
 });
 
 describe('createForm - list helpers', () => {

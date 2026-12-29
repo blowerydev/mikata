@@ -7,7 +7,7 @@
 .mkt-select__input {
   width: 100%;
   border: 1px solid var(--mkt-color-border);
-  border-radius: var(--mkt-radius-sm);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
   font-family: var(--mkt-font-family);
   color: var(--mkt-color-text);
   background: var(--mkt-color-bg);
@@ -33,6 +33,11 @@
 
 .mkt-select__input[aria-invalid="true"] {
   border-color: var(--mkt-color-error);
+}
+
+.mkt-select__input[aria-invalid="true"]:focus {
+  border-color: var(--mkt-color-error);
+  box-shadow: 0 0 0 1px var(--mkt-color-error);
 }
 
 .mkt-select__input:disabled {

@@ -46,7 +46,7 @@
   content: '';
   display: block;
   border-radius: 50%;
-  background: #fff;
+  background: var(--_radio-on-fill, #fff);
   opacity: 0;
   transition: opacity var(--mkt-transition-duration) var(--mkt-transition-timing);
 }
@@ -98,14 +98,14 @@
 }
 
 /* Color mapping */
-.mkt-radio[data-color="primary"] { --_radio-color: var(--mkt-color-primary-filled); }
-.mkt-radio[data-color="gray"] { --_radio-color: var(--mkt-color-gray-filled); }
-.mkt-radio[data-color="red"] { --_radio-color: var(--mkt-color-red-filled); }
-.mkt-radio[data-color="green"] { --_radio-color: var(--mkt-color-green-filled); }
-.mkt-radio[data-color="yellow"] { --_radio-color: var(--mkt-color-yellow-filled); }
-.mkt-radio[data-color="blue"] { --_radio-color: var(--mkt-color-blue-filled); }
-.mkt-radio[data-color="cyan"] { --_radio-color: var(--mkt-color-cyan-filled); }
-.mkt-radio[data-color="teal"] { --_radio-color: var(--mkt-color-teal-filled); }
-.mkt-radio[data-color="violet"] { --_radio-color: var(--mkt-color-violet-filled); }
-.mkt-radio[data-color="pink"] { --_radio-color: var(--mkt-color-pink-filled); }
-.mkt-radio[data-color="orange"] { --_radio-color: var(--mkt-color-orange-filled); }
+.mkt-radio[data-color="primary"] { --_radio-color: var(--mkt-color-primary-filled); --_radio-on-fill: var(--mkt-color-primary-on-filled); }
+.mkt-radio[data-color="gray"] { --_radio-color: var(--mkt-color-gray-filled); --_radio-on-fill: var(--mkt-color-gray-on-filled); }
+.mkt-radio[data-color="red"] { --_radio-color: var(--mkt-color-red-filled); --_radio-on-fill: var(--mkt-color-red-on-filled); }
+.mkt-radio[data-color="green"] { --_radio-color: var(--mkt-color-green-filled); --_radio-on-fill: var(--mkt-color-green-on-filled); }
+.mkt-radio[data-color="yellow"] { --_radio-color: var(--mkt-color-yellow-filled); --_radio-on-fill: var(--mkt-color-yellow-on-filled); }
+.mkt-radio[data-color="blue"] { --_radio-color: var(--mkt-color-blue-filled); --_radio-on-fill: var(--mkt-color-blue-on-filled); }
+.mkt-radio[data-color="cyan"] { --_radio-color: var(--mkt-color-cyan-filled); --_radio-on-fill: var(--mkt-color-cyan-on-filled); }
+.mkt-radio[data-color="teal"] { --_radio-color: var(--mkt-color-teal-filled); --_radio-on-fill: var(--mkt-color-teal-on-filled); }
+.mkt-radio[data-color="violet"] { --_radio-color: var(--mkt-color-violet-filled); --_radio-on-fill: var(--mkt-color-violet-on-filled); }
+.mkt-radio[data-color="pink"] { --_radio-color: var(--mkt-color-pink-filled); --_radio-on-fill: var(--mkt-color-pink-on-filled); }
+.mkt-radio[data-color="orange"] { --_radio-color: var(--mkt-color-orange-filled); --_radio-on-fill: var(--mkt-color-orange-on-filled); }

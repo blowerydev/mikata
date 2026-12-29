@@ -20,34 +20,34 @@
 .mkt-badge[data-size="xl"] { font-size: 0.875rem;  padding: 0 16px; height: 28px; }
 
 /* Color */
-.mkt-badge[data-color="primary"] { --_badge-color: var(--mkt-color-primary-filled); --_badge-bg: var(--mkt-color-primary-light); }
-.mkt-badge[data-color="gray"]    { --_badge-color: var(--mkt-color-gray-filled);    --_badge-bg: var(--mkt-color-gray-light); }
-.mkt-badge[data-color="red"]     { --_badge-color: var(--mkt-color-red-filled);     --_badge-bg: var(--mkt-color-red-light); }
-.mkt-badge[data-color="green"]   { --_badge-color: var(--mkt-color-green-filled);   --_badge-bg: var(--mkt-color-green-light); }
-.mkt-badge[data-color="yellow"]  { --_badge-color: var(--mkt-color-yellow-filled);  --_badge-bg: var(--mkt-color-yellow-light); }
-.mkt-badge[data-color="blue"]    { --_badge-color: var(--mkt-color-blue-filled);    --_badge-bg: var(--mkt-color-blue-light); }
-.mkt-badge[data-color="cyan"]    { --_badge-color: var(--mkt-color-cyan-filled);    --_badge-bg: var(--mkt-color-cyan-light); }
-.mkt-badge[data-color="teal"]    { --_badge-color: var(--mkt-color-teal-filled);    --_badge-bg: var(--mkt-color-teal-light); }
-.mkt-badge[data-color="violet"]  { --_badge-color: var(--mkt-color-violet-filled);  --_badge-bg: var(--mkt-color-violet-light); }
-.mkt-badge[data-color="pink"]    { --_badge-color: var(--mkt-color-pink-filled);    --_badge-bg: var(--mkt-color-pink-light); }
-.mkt-badge[data-color="orange"]  { --_badge-color: var(--mkt-color-orange-filled);  --_badge-bg: var(--mkt-color-orange-light); }
+.mkt-badge[data-color="primary"] { --_badge-color: var(--mkt-color-primary-filled); --_badge-on-fill: var(--mkt-color-primary-on-filled); --_badge-fg: var(--mkt-color-primary-foreground); --_badge-bg: var(--mkt-color-primary-light); }
+.mkt-badge[data-color="gray"]    { --_badge-color: var(--mkt-color-gray-filled);    --_badge-on-fill: var(--mkt-color-gray-on-filled);    --_badge-fg: var(--mkt-color-gray-foreground);    --_badge-bg: var(--mkt-color-gray-light); }
+.mkt-badge[data-color="red"]     { --_badge-color: var(--mkt-color-red-filled);     --_badge-on-fill: var(--mkt-color-red-on-filled);     --_badge-fg: var(--mkt-color-red-foreground);     --_badge-bg: var(--mkt-color-red-light); }
+.mkt-badge[data-color="green"]   { --_badge-color: var(--mkt-color-green-filled);   --_badge-on-fill: var(--mkt-color-green-on-filled);   --_badge-fg: var(--mkt-color-green-foreground);   --_badge-bg: var(--mkt-color-green-light); }
+.mkt-badge[data-color="yellow"]  { --_badge-color: var(--mkt-color-yellow-filled);  --_badge-on-fill: var(--mkt-color-yellow-on-filled);  --_badge-fg: var(--mkt-color-yellow-foreground);  --_badge-bg: var(--mkt-color-yellow-light); }
+.mkt-badge[data-color="blue"]    { --_badge-color: var(--mkt-color-blue-filled);    --_badge-on-fill: var(--mkt-color-blue-on-filled);    --_badge-fg: var(--mkt-color-blue-foreground);    --_badge-bg: var(--mkt-color-blue-light); }
+.mkt-badge[data-color="cyan"]    { --_badge-color: var(--mkt-color-cyan-filled);    --_badge-on-fill: var(--mkt-color-cyan-on-filled);    --_badge-fg: var(--mkt-color-cyan-foreground);    --_badge-bg: var(--mkt-color-cyan-light); }
+.mkt-badge[data-color="teal"]    { --_badge-color: var(--mkt-color-teal-filled);    --_badge-on-fill: var(--mkt-color-teal-on-filled);    --_badge-fg: var(--mkt-color-teal-foreground);    --_badge-bg: var(--mkt-color-teal-light); }
+.mkt-badge[data-color="violet"]  { --_badge-color: var(--mkt-color-violet-filled);  --_badge-on-fill: var(--mkt-color-violet-on-filled);  --_badge-fg: var(--mkt-color-violet-foreground);  --_badge-bg: var(--mkt-color-violet-light); }
+.mkt-badge[data-color="pink"]    { --_badge-color: var(--mkt-color-pink-filled);    --_badge-on-fill: var(--mkt-color-pink-on-filled);    --_badge-fg: var(--mkt-color-pink-foreground);    --_badge-bg: var(--mkt-color-pink-light); }
+.mkt-badge[data-color="orange"]  { --_badge-color: var(--mkt-color-orange-filled);  --_badge-on-fill: var(--mkt-color-orange-on-filled);  --_badge-fg: var(--mkt-color-orange-foreground);  --_badge-bg: var(--mkt-color-orange-light); }
 
 /* Variants */
 .mkt-badge[data-variant="filled"] {
   background-color: var(--_badge-color);
-  color: #fff;
+  color: var(--_badge-on-fill, #fff);
   border: 1px solid transparent;
 }
 
 .mkt-badge[data-variant="light"] {
   background-color: var(--_badge-bg);
-  color: var(--_badge-color);
+  color: var(--_badge-fg, var(--_badge-color));
   border: 1px solid transparent;
 }
 
 .mkt-badge[data-variant="outline"] {
   background-color: transparent;
-  color: var(--_badge-color);
+  color: var(--_badge-fg, var(--_badge-color));
   border: 1px solid var(--_badge-color);
 }
 

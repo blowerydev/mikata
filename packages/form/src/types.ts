@@ -75,8 +75,14 @@ export interface FormOptions<Values> {
 }
 
 export interface GetInputPropsOptions {
-  /** 'input' (default) for text/value inputs, 'checkbox' for boolean toggles. */
-  type?: 'input' | 'checkbox';
+  /**
+   * Input binding mode:
+   * - `'input'` (default): text/select inputs using `value` + `onInput`/`onChange`.
+   * - `'checkbox'`: boolean toggles using `checked` + `onChange`.
+   * - `'number'`: numeric inputs (`NumberInput`, `Slider`) coercing numeric strings and wiring `onValueChange`.
+   * - `'value'`: custom value controls (`Slider`, `RangeSlider`, `Rating`, pickers) wiring `onValueChange` + `onChange`.
+   */
+  type?: 'input' | 'checkbox' | 'number' | 'value';
   /** Include the field's error in the returned props. Default: true. */
   withError?: boolean;
   /** Register a ref so onSubmit can focus the first invalid field. Default: true. */
@@ -84,11 +90,13 @@ export interface GetInputPropsOptions {
 }
 
 export interface InputProps {
-  /** The field's value. `any`, so the props can be spread onto a typed input. */
+  /** The field's value (reactive getter). `any`, so the props can be spread onto a typed input. */
   value?: any;
+  /** The field's boolean checked state (reactive getter) when `type: 'checkbox'`. */
   checked?: boolean;
   onChange: (eventOrValue: unknown) => void;
   onInput?: (eventOrValue: unknown) => void;
+  onValueChange?: (value: any) => void;
   onBlur: (event: FocusEvent) => void;
   /**
    * Reactive error getter. Reads the current error for the bound path from the

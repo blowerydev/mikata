@@ -11,6 +11,7 @@ import { formatISODate, parseISODate, formatDisplayDate, isBefore, isAfter } fro
 import { assignRef } from '../../utils/merge-refs';
 import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { DateInputProps } from './DateInput.types';
+import '../TextInput/TextInput.css';
 import './DateInput.css';
 
 export function DateInput(userProps: DateInputProps = {}): HTMLDivElement {

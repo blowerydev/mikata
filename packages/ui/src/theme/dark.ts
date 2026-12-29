@@ -9,6 +9,8 @@ export const darkTheme: Record<string, string> = {
   'color-text-inverse': '#1a1b1e',
   'color-bg': '#1a1b1e',
   'color-bg-subtle': '#25262b',
+  'color-bg-hover': '#2c2e33',
+  'color-bg-elevated': '#25262b',
   'color-border': '#373a40',
   'color-border-strong': '#495057',
   'color-focus-ring': '#339af0',

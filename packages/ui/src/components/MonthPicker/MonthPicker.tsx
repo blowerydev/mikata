@@ -84,6 +84,7 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
 
       const label = document.createElement('button');
       label.type = 'button';
+      label.setAttribute('aria-live', 'polite');
       renderEffect(() => {
         label.className = mergeClasses('mkt-calendar__header-label', props.classNames?.headerLabel);
       });
@@ -98,12 +99,9 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
       const handleNextClick = () => updateYear(year() + 1);
       nextBtn.addEventListener('click', handleNextClick);
 
-      effect(() => {
-        const rtl = direction() === 'rtl';
-        header.innerHTML = '';
-        if (rtl) { header.appendChild(nextBtn); header.appendChild(label); header.appendChild(prevBtn); }
-        else { header.appendChild(prevBtn); header.appendChild(label); header.appendChild(nextBtn); }
-      });
+      header.appendChild(prevBtn);
+      header.appendChild(label);
+      header.appendChild(nextBtn);
 
       effect(() => {
         const minDate = props.minDate;
@@ -127,6 +125,18 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
       });
       grid.setAttribute('role', 'grid');
 
+      let rovingMonthKey: string | null = null;
+      const syncRovingTabIndex = (preferredKey?: string | null) => {
+        if (preferredKey !== undefined) rovingMonthKey = preferredKey;
+        const buttons = Array.from(grid.querySelectorAll<HTMLButtonElement>('.mkt-month-picker__month'));
+        const enabled = buttons.filter((b) => !b.disabled);
+        const active =
+          (rovingMonthKey ? enabled.find((b) => b.dataset.month === rovingMonthKey) : undefined) ??
+          enabled.find((b) => b.dataset.selected !== undefined) ??
+          enabled[0];
+        for (const b of buttons) b.tabIndex = active && b === active ? 0 : -1;
+      };
+
       effect(() => {
         grid.innerHTML = '';
         const labels = getMonthLabels(locale, 'short');
@@ -144,6 +154,7 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.setAttribute('role', 'gridcell');
+          btn.tabIndex = -1;
           btn.className = mergeClasses('mkt-month-picker__month', classNamesNow?.month);
           btn.textContent = labels[m];
           btn.dataset.month = `${y}-${m}`;
@@ -156,6 +167,7 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
           if (monthDisabled(y, m)) btn.disabled = true;
           rowEl.appendChild(btn);
         }
+        syncRovingTabIndex();
       });
 
       const getMonthFromTarget = (target: EventTarget | null): [number, number] | null => {
@@ -196,9 +208,15 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
         else if (e.key === 'End') m = 11;
         else return;
         e.preventDefault();
+        const nextKey = `${y}-${m}`;
+        syncRovingTabIndex(nextKey);
         if (y !== year()) updateYear(y);
         requestAnimationFrame(() => {
-          (grid.querySelector(`[data-month="${y}-${m}"]`) as HTMLElement | null)?.focus();
+          const targetEl = grid.querySelector(`[data-month="${nextKey}"]`) as HTMLElement | null;
+          if (targetEl) {
+            syncRovingTabIndex(nextKey);
+            targetEl.focus();
+          }
         });
       };
 

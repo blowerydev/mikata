@@ -72,6 +72,7 @@ export default function Layout() {
             <code>Container</code>
             <code>AppShell</code>
             <code>Grid</code>
+            <code>GridCol</code>
             <code>SimpleGrid</code>
           </div>
         </section>

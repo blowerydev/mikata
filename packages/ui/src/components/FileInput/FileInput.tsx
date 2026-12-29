@@ -92,6 +92,8 @@ export function FileInput(userProps: FileInputProps = {}): HTMLDivElement {
       fileInput.setAttribute('type', 'file');
       fileInput.className = 'mkt-file-input__native';
       fileInput.id = `${id}-native`;
+      fileInput.tabIndex = -1;
+      fileInput.setAttribute('aria-hidden', 'true');
       if (multiple) fileInput.setAttribute('multiple', '');
       renderEffect(() => {
         const a = props.accept;

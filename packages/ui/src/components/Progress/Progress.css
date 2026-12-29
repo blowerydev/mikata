@@ -21,25 +21,25 @@
 .mkt-progress__bar {
   height: 100%;
   border-radius: 9999px;
-  background-color: var(--_progress-color, var(--mkt-color-primary-6));
-  transition: width 200ms ease;
+  background-color: var(--_progress-color, var(--mkt-color-primary-filled));
+  transition: width var(--mkt-transition-duration) var(--mkt-transition-timing);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 /* Color */
-.mkt-progress[data-color="primary"] { --_progress-color: var(--mkt-color-primary-filled); }
-.mkt-progress[data-color="gray"]    { --_progress-color: var(--mkt-color-gray-filled); }
-.mkt-progress[data-color="red"]     { --_progress-color: var(--mkt-color-red-filled); }
-.mkt-progress[data-color="green"]   { --_progress-color: var(--mkt-color-green-filled); }
-.mkt-progress[data-color="yellow"]  { --_progress-color: var(--mkt-color-yellow-filled); }
-.mkt-progress[data-color="blue"]    { --_progress-color: var(--mkt-color-blue-filled); }
-.mkt-progress[data-color="cyan"]    { --_progress-color: var(--mkt-color-cyan-filled); }
-.mkt-progress[data-color="teal"]    { --_progress-color: var(--mkt-color-teal-filled); }
-.mkt-progress[data-color="violet"]  { --_progress-color: var(--mkt-color-violet-filled); }
-.mkt-progress[data-color="pink"]    { --_progress-color: var(--mkt-color-pink-filled); }
-.mkt-progress[data-color="orange"]  { --_progress-color: var(--mkt-color-orange-filled); }
+.mkt-progress[data-color="primary"] { --_progress-color: var(--mkt-color-primary-filled); --_progress-on-fill: var(--mkt-color-primary-on-filled); }
+.mkt-progress[data-color="gray"]    { --_progress-color: var(--mkt-color-gray-filled);    --_progress-on-fill: var(--mkt-color-gray-on-filled); }
+.mkt-progress[data-color="red"]     { --_progress-color: var(--mkt-color-red-filled);     --_progress-on-fill: var(--mkt-color-red-on-filled); }
+.mkt-progress[data-color="green"]   { --_progress-color: var(--mkt-color-green-filled);   --_progress-on-fill: var(--mkt-color-green-on-filled); }
+.mkt-progress[data-color="yellow"]  { --_progress-color: var(--mkt-color-yellow-filled);  --_progress-on-fill: var(--mkt-color-yellow-on-filled); }
+.mkt-progress[data-color="blue"]    { --_progress-color: var(--mkt-color-blue-filled);    --_progress-on-fill: var(--mkt-color-blue-on-filled); }
+.mkt-progress[data-color="cyan"]    { --_progress-color: var(--mkt-color-cyan-filled);    --_progress-on-fill: var(--mkt-color-cyan-on-filled); }
+.mkt-progress[data-color="teal"]    { --_progress-color: var(--mkt-color-teal-filled);    --_progress-on-fill: var(--mkt-color-teal-on-filled); }
+.mkt-progress[data-color="violet"]  { --_progress-color: var(--mkt-color-violet-filled);  --_progress-on-fill: var(--mkt-color-violet-on-filled); }
+.mkt-progress[data-color="pink"]    { --_progress-color: var(--mkt-color-pink-filled);    --_progress-on-fill: var(--mkt-color-pink-on-filled); }
+.mkt-progress[data-color="orange"]  { --_progress-color: var(--mkt-color-orange-filled);  --_progress-on-fill: var(--mkt-color-orange-on-filled); }
 
 /* Striped */
 .mkt-progress__bar[data-striped] {
@@ -66,11 +66,17 @@
   to { background-position: 0 0; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .mkt-progress__bar[data-animated] {
+    animation: none;
+  }
+}
+
 /* Label */
 .mkt-progress__label {
   font-size: 0.625rem;
   font-weight: var(--mkt-font-weight-semibold);
-  color: #fff;
+  color: var(--_progress-on-fill, #fff);
   line-height: 1;
   white-space: nowrap;
 }

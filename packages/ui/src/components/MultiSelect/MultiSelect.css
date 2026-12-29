@@ -55,6 +55,10 @@
   color: var(--mkt-color-text-dimmed);
 }
 
+.mkt-multi-select__pills {
+  display: contents;
+}
+
 .mkt-multi-select__pill {
   display: inline-flex;
   align-items: center;
@@ -67,7 +71,11 @@
   line-height: 1.4;
 }
 
-[data-mkt-color-scheme="dark"] .mkt-multi-select__pill {
+[data-mkt-color-scheme="dark"] .mkt-multi-select__pills {
+  display: contents;
+}
+
+.mkt-multi-select__pill {
   background: color-mix(in srgb, var(--mkt-color-primary-6) 25%, transparent);
 }
 
@@ -118,7 +126,7 @@
   transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px));
   padding: var(--mkt-space-1);
   list-style: none;
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
   color: var(--mkt-color-text);
   border: 1px solid var(--mkt-color-border);
   border-radius: var(--mkt-radius-sm);
@@ -162,7 +170,8 @@
   background: var(--mkt-color-bg-hover);
 }
 
-.mkt-multi-select__empty {
+.mkt-multi-select__empty,
+.mkt-multi-select__loading {
   padding: var(--mkt-space-3);
   text-align: center;
   color: var(--mkt-color-text-dimmed);

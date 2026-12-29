@@ -14,7 +14,8 @@
 .mkt-drawer__content {
   position: fixed;
   z-index: calc(var(--mkt-z-modal) + 1);
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
+  border: 1px solid var(--mkt-color-border);
   box-shadow: var(--mkt-shadow-xl);
   display: flex;
   flex-direction: column;
@@ -112,4 +113,15 @@
   padding: var(--mkt-space-5);
   overflow-y: auto;
   flex: 1;
+}
+
+.mkt-drawer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mkt-space-2);
+  padding: var(--mkt-space-3) var(--mkt-space-5);
+  border-top: 1px solid var(--mkt-color-border);
+  background: var(--mkt-color-bg-subtle);
+  flex-shrink: 0;
 }

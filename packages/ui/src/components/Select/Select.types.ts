@@ -41,5 +41,6 @@ export interface SelectProps extends MikataBaseProps {
   /** Called when the async loader rejects. Use to log or trigger retry. */
   onError?: (err: unknown) => void;
   onChange?: (e: Event & { currentTarget: HTMLSelectElement }) => void;
+  onBlur?: (e: FocusEvent & { currentTarget: HTMLSelectElement }) => void;
   classNames?: ClassNamesInput<SelectParts>;
 }

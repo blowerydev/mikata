@@ -1,0 +1,51 @@
+.mkt-confirm-modal__layout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mkt-space-3);
+}
+
+.mkt-confirm-modal__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mkt-radius-full);
+  background: var(--mkt-color-primary-light);
+  color: var(--mkt-color-primary-foreground);
+}
+
+.mkt-confirm-modal__layout[data-intent="danger"] .mkt-confirm-modal__icon {
+  background: var(--mkt-color-red-light);
+  color: var(--mkt-color-red-foreground);
+}
+
+.mkt-confirm-modal__layout[data-intent="warning"] .mkt-confirm-modal__icon {
+  background: var(--mkt-color-yellow-light);
+  color: var(--mkt-color-yellow-foreground);
+}
+
+.mkt-confirm-modal__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mkt-space-2);
+}
+
+.mkt-confirm-modal__description {
+  margin: 0;
+  font-size: var(--mkt-font-size-sm);
+  line-height: var(--mkt-line-height-md);
+  color: var(--mkt-color-text-dimmed);
+}
+
+.mkt-confirm-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mkt-space-2);
+  width: 100%;
+}

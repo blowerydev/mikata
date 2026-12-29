@@ -20,7 +20,7 @@ export interface PinInputProps extends MikataBaseProps {
   /** Disable input */
   disabled?: boolean;
   /** Show inputs as invalid */
-  error?: boolean;
+  error?: boolean | string | (() => boolean | string | undefined);
   /** Fires on every change */
   onChange?: (value: string) => void;
   /** Fires when all cells are filled */

@@ -10,8 +10,6 @@ import './ActionIcon.css';
 export function ActionIcon(userProps: ActionIconProps = {}): HTMLButtonElement {
   const props = useProps<ActionIconProps>('ActionIcon', userProps);
 
-  const loading = props.loading;
-
   return adoptElement<HTMLButtonElement>('button', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-action-icon', props.class);
@@ -29,13 +27,16 @@ export function ActionIcon(userProps: ActionIconProps = {}): HTMLButtonElement {
     });
 
     renderEffect(() => {
-      el.disabled = !!props.disabled || !!props.loading;
+      const loading = !!props.loading;
+      el.disabled = !!props.disabled || loading;
+      if (loading) {
+        el.dataset.loading = '';
+        el.setAttribute('aria-busy', 'true');
+      } else {
+        delete el.dataset.loading;
+        el.removeAttribute('aria-busy');
+      }
     });
-
-    if (loading) {
-      el.dataset.loading = '';
-      el.setAttribute('aria-busy', 'true');
-    }
 
     const onClick = props.onClick;
     if (onClick) el.addEventListener('click', onClick);
@@ -45,21 +46,22 @@ export function ActionIcon(userProps: ActionIconProps = {}): HTMLButtonElement {
     const children = props.children;
     if (children && children.parentNode !== el) el.appendChild(children);
 
-    // Loader overlay appears only when `loading` is true — read once
-    // at setup since the structure depends on it. On hydration the
-    // SSR tree already has the overlay present when loading=true.
-    if (loading) {
-      adoptElement<HTMLSpanElement>('span', (loaderWrap) => {
-        loaderWrap.className = 'mkt-action-icon__loader';
-        const variant = props.variant ?? 'subtle';
-        const size = props.size ?? 'md';
-        const color = props.color ?? 'primary';
-        if (!loaderWrap.firstChild) {
+    // Loader slot: always in the tree so SSR/hydration structure stays
+    // stable and toggling `loading` reactively works cleanly.
+    adoptElement<HTMLSpanElement>('span', (loaderWrap) => {
+      loaderWrap.className = 'mkt-action-icon__loader';
+      renderEffect(() => {
+        loaderWrap.replaceChildren();
+        if (props.loading) {
           loaderWrap.appendChild(
-            Loader({ size, color: variant === 'filled' ? undefined : color }),
+            Loader({
+              size: props.size ?? 'md',
+              color: 'currentColor',
+            }),
           );
         }
       });
-    }
+      renderEffect(() => { loaderWrap.hidden = !props.loading; });
+    });
   });
 }

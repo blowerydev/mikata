@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, MikataSize, ClassNamesInput } from '../../types';
 
 export type AppShellParts =
   | 'root'
@@ -13,10 +13,14 @@ export interface AppShellSection {
   children: Node;
   /** Width/height in pixels or CSS length (default: 60 for header/footer, 260 for navbar/aside) */
   size?: number | string;
-  /** Whether this section is collapsed; `collapseRemoves` controls the effect */
-  collapsed?: boolean;
+  /** Whether this section is collapsed (accepts a reactive getter); `collapseRemoves` controls the effect */
+  collapsed?: boolean | (() => boolean);
+  /** Optional slim rail width/height when collapsed (e.g. 56) instead of hiding completely */
+  collapsedSize?: number | string;
   /** If true (default), collapsing removes the section and its space. If false, the section is hidden but its space is kept. */
   collapseRemoves?: boolean;
+  /** Accessible landmark label */
+  'aria-label'?: string;
 }
 
 export interface AppShellProps extends MikataBaseProps {
@@ -30,7 +34,9 @@ export interface AppShellProps extends MikataBaseProps {
   aside?: AppShellSection;
   /** Main content */
   children: Node;
-  /** Optional padding for the main area */
-  padding?: number | string;
+  /** Optional padding for the main area (accepts MikataSize tokens xs–xl or CSS lengths) */
+  padding?: MikataSize | number | string;
+  /** Responsive mobile breakpoint in px below which navbar overlays content (default: 768) */
+  breakpoint?: number;
   classNames?: ClassNamesInput<AppShellParts>;
 }

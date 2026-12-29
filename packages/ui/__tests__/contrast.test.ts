@@ -27,4 +27,8 @@ it.each(['light', 'dark'] as const)('keeps %s button and muted labels readable',
   for (const bg of ['color-bg', 'color-bg-subtle']) {
     expect(contrast(tokens[bg], tokens['color-text-dimmed'])).toBeGreaterThanOrEqual(4.5);
   }
+  if (scheme === 'light') {
+    expect(tokens['color-primary-on-filled']).toBe('#fff');
+    expect(contrast(tokens['color-bg'], tokens['color-error'])).toBeGreaterThanOrEqual(4.5);
+  }
 });

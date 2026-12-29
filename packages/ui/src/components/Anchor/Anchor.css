@@ -1,10 +1,16 @@
 .mkt-anchor {
   font-family: var(--mkt-font-family);
-  color: var(--_anchor-color, var(--mkt-color-primary-6));
+  color: var(--_anchor-color, var(--mkt-color-primary-foreground));
   cursor: pointer;
   background: none;
   border: none;
   padding: 0;
+}
+
+.mkt-anchor:focus-visible {
+  outline: 2px solid var(--mkt-color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--mkt-radius-xs);
 }
 
 /* Size */
@@ -21,14 +27,14 @@
 .mkt-anchor[data-underline="never"]  { text-decoration: none; }
 
 /* Color */
-.mkt-anchor[data-color="primary"] { --_anchor-color: var(--mkt-color-primary-filled); }
-.mkt-anchor[data-color="gray"]    { --_anchor-color: var(--mkt-color-gray-filled); }
-.mkt-anchor[data-color="red"]     { --_anchor-color: var(--mkt-color-red-filled); }
-.mkt-anchor[data-color="green"]   { --_anchor-color: var(--mkt-color-green-filled); }
-.mkt-anchor[data-color="yellow"]  { --_anchor-color: var(--mkt-color-yellow-filled); }
-.mkt-anchor[data-color="blue"]    { --_anchor-color: var(--mkt-color-blue-filled); }
-.mkt-anchor[data-color="cyan"]    { --_anchor-color: var(--mkt-color-cyan-filled); }
-.mkt-anchor[data-color="teal"]    { --_anchor-color: var(--mkt-color-teal-filled); }
-.mkt-anchor[data-color="violet"]  { --_anchor-color: var(--mkt-color-violet-filled); }
-.mkt-anchor[data-color="pink"]    { --_anchor-color: var(--mkt-color-pink-filled); }
-.mkt-anchor[data-color="orange"]  { --_anchor-color: var(--mkt-color-orange-filled); }
+.mkt-anchor[data-color="primary"] { --_anchor-color: var(--mkt-color-primary-foreground); }
+.mkt-anchor[data-color="gray"]    { --_anchor-color: var(--mkt-color-gray-foreground); }
+.mkt-anchor[data-color="red"]     { --_anchor-color: var(--mkt-color-red-foreground); }
+.mkt-anchor[data-color="green"]   { --_anchor-color: var(--mkt-color-green-foreground); }
+.mkt-anchor[data-color="yellow"]  { --_anchor-color: var(--mkt-color-yellow-foreground); }
+.mkt-anchor[data-color="blue"]    { --_anchor-color: var(--mkt-color-blue-foreground); }
+.mkt-anchor[data-color="cyan"]    { --_anchor-color: var(--mkt-color-cyan-foreground); }
+.mkt-anchor[data-color="teal"]    { --_anchor-color: var(--mkt-color-teal-foreground); }
+.mkt-anchor[data-color="violet"]  { --_anchor-color: var(--mkt-color-violet-foreground); }
+.mkt-anchor[data-color="pink"]    { --_anchor-color: var(--mkt-color-pink-foreground); }
+.mkt-anchor[data-color="orange"]  { --_anchor-color: var(--mkt-color-orange-foreground); }

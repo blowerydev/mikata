@@ -10,11 +10,14 @@ import { assignRef } from '../../utils/merge-refs';
 import type { MikataBaseProps } from '../../types';
 
 export type OverlayDialogParts =
-  | 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'close';
+  | 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'footer' | 'close';
 
 /** Props shared by Modal and Drawer. */
 export interface OverlayDialogProps extends MikataBaseProps {
   title?: string | Node;
+  footer?: Node;
+  role?: 'dialog' | 'alertdialog';
+  ariaDescribedBy?: string;
   closeOnClickOutside?: boolean;
   closeOnEscape?: boolean;
   onClose: () => void;
@@ -69,8 +72,14 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
     overlay.className = mergeClasses(`${block}__overlay`, props.classNames?.overlay);
   });
   if (closeOnClickOutside) {
-    overlay.addEventListener('click', event => {
-      if (event.target === overlay && isTop()) onClose();
+    let pointerDownInside = false;
+    overlay.addEventListener('mousedown', (event) => {
+      pointerDownInside = event.target !== overlay;
+    });
+    overlay.addEventListener('click', (event) => {
+      const startedInside = pointerDownInside;
+      pointerDownInside = false;
+      if (event.target === overlay && !startedInside && isTop()) onClose();
     });
   }
 
@@ -78,9 +87,10 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
   renderEffect(() => {
     content.className = mergeClasses(`${block}__content`, props.classNames?.content);
   });
-  content.setAttribute('role', 'dialog');
+  content.setAttribute('role', props.role ?? 'dialog');
   content.setAttribute('aria-modal', 'true');
   if (title) content.setAttribute('aria-labelledby', `${id}-title`);
+  if (props.ariaDescribedBy) content.setAttribute('aria-describedby', props.ariaDescribedBy);
   options.setupContent(content);
 
 
@@ -126,6 +136,15 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
   });
   body.appendChild(children);
   content.appendChild(body);
+
+  if (props.footer) {
+    const footer = document.createElement('div');
+    renderEffect(() => {
+      footer.className = mergeClasses(`${block}__footer`, props.classNames?.footer);
+    });
+    footer.appendChild(props.footer);
+    content.appendChild(footer);
+  }
 
   const root = document.createElement('div');
   renderEffect(() => {

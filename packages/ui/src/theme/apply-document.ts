@@ -1,4 +1,4 @@
-import { effect } from '@mikata/reactivity';
+import { effect, signal, getCurrentScope, onCleanup } from '@mikata/reactivity';
 import { flattenTheme } from './flatten';
 import type { MikataTheme, ColorScheme } from './types';
 
@@ -55,17 +55,25 @@ export function applyThemeToDocument(options: ApplyThemeToDocumentOptions = {}):
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
 
-  const prefersDarkDefault =
+  const mql =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false;
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+  const [systemPrefersDark, setSystemPrefersDark] = signal<boolean>(mql?.matches ?? false);
+  if (options.systemPrefersDark === undefined && mql && typeof mql.addEventListener === 'function') {
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mql.addEventListener('change', onChange);
+    if (getCurrentScope()) {
+      onCleanup(() => mql.removeEventListener('change', onChange));
+    }
+  }
 
   effect(() => {
     const scheme = resolve(options.scheme ?? 'light');
     const theme = resolve(options.theme ?? ({} as MikataTheme));
     const prefersDark =
       options.systemPrefersDark === undefined
-        ? prefersDarkDefault
+        ? systemPrefersDark()
         : resolve(options.systemPrefersDark);
 
     const resolved = resolveScheme(scheme, prefersDark);
@@ -73,6 +81,8 @@ export function applyThemeToDocument(options: ApplyThemeToDocumentOptions = {}):
     for (const [key, value] of Object.entries(tokens)) {
       root.style.setProperty(`--mkt-${key}`, value);
     }
+    root.setAttribute('data-mkt-theme', 'document');
     root.setAttribute('data-mkt-color-scheme', resolved);
+    root.style.colorScheme = resolved;
   });
 }

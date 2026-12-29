@@ -62,6 +62,10 @@ export default function Overlays() {
           <p>Large interactions that need focus and dismissal behavior.</p>
           <div class="component-list">
             <code>Modal</code>
+            <code>ConfirmModal</code>
+            <code>confirmDialog</code>
+            <code>Spotlight</code>
+            <code>createSpotlight</code>
             <code>Drawer</code>
           </div>
         </section>

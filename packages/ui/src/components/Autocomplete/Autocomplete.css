@@ -48,7 +48,7 @@
   transform: translate(var(--mkt-floating-shift-x, 0px), var(--mkt-floating-shift-y, 0px));
   padding: var(--mkt-space-1);
   list-style: none;
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
   color: var(--mkt-color-text);
   border: 1px solid var(--mkt-color-border);
   border-radius: var(--mkt-radius-sm);
@@ -68,4 +68,11 @@
 .mkt-autocomplete__option:hover,
 .mkt-autocomplete__option[data-active] {
   background: var(--mkt-color-bg-hover);
+}
+
+.mkt-autocomplete__loading {
+  padding: var(--mkt-space-3);
+  text-align: center;
+  color: var(--mkt-color-text-dimmed);
+  font-size: var(--mkt-font-size-sm);
 }

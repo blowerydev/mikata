@@ -12,11 +12,19 @@
   color: #fff;
   font-size: var(--mkt-font-size-xs);
   font-family: var(--mkt-font-family);
-  max-width: calc(100vw - 16px);
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
   overflow-wrap: break-word;
   white-space: normal;
   pointer-events: none;
-  animation: mkt-tooltip-fade 150ms var(--mkt-transition-timing);
+  box-shadow: var(--mkt-shadow-sm);
+  animation: mkt-tooltip-fade var(--mkt-transition-duration) var(--mkt-transition-timing);
+}
+
+[data-mkt-color-scheme="dark"] .mkt-tooltip {
+  background: var(--mkt-color-gray-1);
+  color: var(--mkt-color-gray-9);
+  box-shadow: var(--mkt-shadow-md);
 }
 
 @keyframes mkt-tooltip-fade {

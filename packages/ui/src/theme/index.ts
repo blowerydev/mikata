@@ -1,4 +1,4 @@
-import { signal, computed, renderEffect } from '@mikata/reactivity';
+import { signal, computed, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
 import { adoptElement, createContext, provide, inject } from '@mikata/runtime';
 import type { MikataTheme, ColorScheme, Direction, ThemeProviderProps, ThemeContextValue } from './types';
 import { flattenTheme } from './flatten';
@@ -58,13 +58,23 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
     props.colorScheme ?? (parent?.colorScheme() ?? 'light'),
   );
 
+  const mql =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+  const [systemPrefersDark, setSystemPrefersDark] = signal<boolean>(mql?.matches ?? false);
+  if (mql && typeof mql.addEventListener === 'function') {
+    const onSchemeChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mql.addEventListener('change', onSchemeChange);
+    if (getCurrentScope()) {
+      onCleanup(() => mql.removeEventListener('change', onSchemeChange));
+    }
+  }
+
   const resolvedColorScheme = computed((): 'light' | 'dark' => {
     const scheme = colorScheme();
     if (scheme !== 'auto') return scheme;
-    if (typeof window !== 'undefined') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    return 'light';
+    return systemPrefersDark() ? 'dark' : 'light';
   });
 
   const activeTheme = computed<MikataTheme>(() => {
@@ -119,6 +129,7 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
         el.style.setProperty(`--mkt-${token}`, value);
       }
       el.setAttribute('data-mkt-color-scheme', scheme);
+      el.style.colorScheme = scheme;
 
       const customPalettes = Object.keys(theme.colors ?? {});
       styleEl.textContent = emitColoredRules(customPalettes);

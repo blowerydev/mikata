@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: var(--mkt-radius-sm);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
   cursor: pointer;
   user-select: none;
   padding: 0;
@@ -24,16 +24,17 @@
 /* Variants */
 .mkt-action-icon[data-variant="filled"] {
   background-color: var(--_ai-color);
-  color: #fff;
+  color: var(--_ai-on-fill, #fff);
 }
 .mkt-action-icon[data-variant="filled"]:hover:not(:disabled) {
   background-color: var(--_ai-color-hover);
+  color: var(--_ai-on-hover, var(--_ai-on-fill, #fff));
 }
 
 .mkt-action-icon[data-variant="outline"] {
   background: transparent;
   border-color: var(--_ai-color);
-  color: var(--_ai-color);
+  color: var(--_ai-fg, var(--_ai-color));
 }
 .mkt-action-icon[data-variant="outline"]:hover:not(:disabled) {
   background-color: var(--_ai-color-light);
@@ -41,7 +42,7 @@
 
 .mkt-action-icon[data-variant="light"] {
   background-color: var(--_ai-color-light);
-  color: var(--_ai-color);
+  color: var(--_ai-fg, var(--_ai-color));
 }
 .mkt-action-icon[data-variant="light"]:hover:not(:disabled) {
   background-color: var(--_ai-color-light-hover);
@@ -49,7 +50,7 @@
 
 .mkt-action-icon[data-variant="subtle"] {
   background: transparent;
-  color: var(--_ai-color);
+  color: var(--_ai-fg, var(--_ai-color));
 }
 .mkt-action-icon[data-variant="subtle"]:hover:not(:disabled) {
   background-color: var(--_ai-color-light);
@@ -57,22 +58,22 @@
 
 .mkt-action-icon[data-variant="transparent"] {
   background: transparent;
-  color: var(--_ai-color);
+  color: var(--_ai-fg, var(--_ai-color));
   border: none;
 }
 
 /* Color mappings */
-.mkt-action-icon[data-color="primary"] { --_ai-color: var(--mkt-color-primary-filled); --_ai-color-hover: var(--mkt-color-primary-filled-hover); --_ai-color-light: var(--mkt-color-primary-light); --_ai-color-light-hover: var(--mkt-color-primary-light-hover); }
-.mkt-action-icon[data-color="gray"] { --_ai-color: var(--mkt-color-gray-filled); --_ai-color-hover: var(--mkt-color-gray-filled-hover); --_ai-color-light: var(--mkt-color-gray-light); --_ai-color-light-hover: var(--mkt-color-gray-light-hover); }
-.mkt-action-icon[data-color="red"] { --_ai-color: var(--mkt-color-red-filled); --_ai-color-hover: var(--mkt-color-red-filled-hover); --_ai-color-light: var(--mkt-color-red-light); --_ai-color-light-hover: var(--mkt-color-red-light-hover); }
-.mkt-action-icon[data-color="green"] { --_ai-color: var(--mkt-color-green-filled); --_ai-color-hover: var(--mkt-color-green-filled-hover); --_ai-color-light: var(--mkt-color-green-light); --_ai-color-light-hover: var(--mkt-color-green-light-hover); }
-.mkt-action-icon[data-color="yellow"] { --_ai-color: var(--mkt-color-yellow-filled); --_ai-color-hover: var(--mkt-color-yellow-filled-hover); --_ai-color-light: var(--mkt-color-yellow-light); --_ai-color-light-hover: var(--mkt-color-yellow-light-hover); }
-.mkt-action-icon[data-color="blue"] { --_ai-color: var(--mkt-color-blue-filled); --_ai-color-hover: var(--mkt-color-blue-filled-hover); --_ai-color-light: var(--mkt-color-blue-light); --_ai-color-light-hover: var(--mkt-color-blue-light-hover); }
-.mkt-action-icon[data-color="cyan"] { --_ai-color: var(--mkt-color-cyan-filled); --_ai-color-hover: var(--mkt-color-cyan-filled-hover); --_ai-color-light: var(--mkt-color-cyan-light); --_ai-color-light-hover: var(--mkt-color-cyan-light-hover); }
-.mkt-action-icon[data-color="teal"] { --_ai-color: var(--mkt-color-teal-filled); --_ai-color-hover: var(--mkt-color-teal-filled-hover); --_ai-color-light: var(--mkt-color-teal-light); --_ai-color-light-hover: var(--mkt-color-teal-light-hover); }
-.mkt-action-icon[data-color="violet"] { --_ai-color: var(--mkt-color-violet-filled); --_ai-color-hover: var(--mkt-color-violet-filled-hover); --_ai-color-light: var(--mkt-color-violet-light); --_ai-color-light-hover: var(--mkt-color-violet-light-hover); }
-.mkt-action-icon[data-color="pink"] { --_ai-color: var(--mkt-color-pink-filled); --_ai-color-hover: var(--mkt-color-pink-filled-hover); --_ai-color-light: var(--mkt-color-pink-light); --_ai-color-light-hover: var(--mkt-color-pink-light-hover); }
-.mkt-action-icon[data-color="orange"] { --_ai-color: var(--mkt-color-orange-filled); --_ai-color-hover: var(--mkt-color-orange-filled-hover); --_ai-color-light: var(--mkt-color-orange-light); --_ai-color-light-hover: var(--mkt-color-orange-light-hover); }
+.mkt-action-icon[data-color="primary"] { --_ai-fg: var(--mkt-color-primary-foreground); --_ai-on-fill: var(--mkt-color-primary-on-filled); --_ai-on-hover: var(--mkt-color-primary-on-filled-hover); --_ai-color: var(--mkt-color-primary-filled); --_ai-color-hover: var(--mkt-color-primary-filled-hover); --_ai-color-light: var(--mkt-color-primary-light); --_ai-color-light-hover: var(--mkt-color-primary-light-hover); }
+.mkt-action-icon[data-color="gray"] { --_ai-fg: var(--mkt-color-gray-foreground); --_ai-on-fill: var(--mkt-color-gray-on-filled); --_ai-on-hover: var(--mkt-color-gray-on-filled-hover); --_ai-color: var(--mkt-color-gray-filled); --_ai-color-hover: var(--mkt-color-gray-filled-hover); --_ai-color-light: var(--mkt-color-gray-light); --_ai-color-light-hover: var(--mkt-color-gray-light-hover); }
+.mkt-action-icon[data-color="red"] { --_ai-fg: var(--mkt-color-red-foreground); --_ai-on-fill: var(--mkt-color-red-on-filled); --_ai-on-hover: var(--mkt-color-red-on-filled-hover); --_ai-color: var(--mkt-color-red-filled); --_ai-color-hover: var(--mkt-color-red-filled-hover); --_ai-color-light: var(--mkt-color-red-light); --_ai-color-light-hover: var(--mkt-color-red-light-hover); }
+.mkt-action-icon[data-color="green"] { --_ai-fg: var(--mkt-color-green-foreground); --_ai-on-fill: var(--mkt-color-green-on-filled); --_ai-on-hover: var(--mkt-color-green-on-filled-hover); --_ai-color: var(--mkt-color-green-filled); --_ai-color-hover: var(--mkt-color-green-filled-hover); --_ai-color-light: var(--mkt-color-green-light); --_ai-color-light-hover: var(--mkt-color-green-light-hover); }
+.mkt-action-icon[data-color="yellow"] { --_ai-fg: var(--mkt-color-yellow-foreground); --_ai-on-fill: var(--mkt-color-yellow-on-filled); --_ai-on-hover: var(--mkt-color-yellow-on-filled-hover); --_ai-color: var(--mkt-color-yellow-filled); --_ai-color-hover: var(--mkt-color-yellow-filled-hover); --_ai-color-light: var(--mkt-color-yellow-light); --_ai-color-light-hover: var(--mkt-color-yellow-light-hover); }
+.mkt-action-icon[data-color="blue"] { --_ai-fg: var(--mkt-color-blue-foreground); --_ai-on-fill: var(--mkt-color-blue-on-filled); --_ai-on-hover: var(--mkt-color-blue-on-filled-hover); --_ai-color: var(--mkt-color-blue-filled); --_ai-color-hover: var(--mkt-color-blue-filled-hover); --_ai-color-light: var(--mkt-color-blue-light); --_ai-color-light-hover: var(--mkt-color-blue-light-hover); }
+.mkt-action-icon[data-color="cyan"] { --_ai-fg: var(--mkt-color-cyan-foreground); --_ai-on-fill: var(--mkt-color-cyan-on-filled); --_ai-on-hover: var(--mkt-color-cyan-on-filled-hover); --_ai-color: var(--mkt-color-cyan-filled); --_ai-color-hover: var(--mkt-color-cyan-filled-hover); --_ai-color-light: var(--mkt-color-cyan-light); --_ai-color-light-hover: var(--mkt-color-cyan-light-hover); }
+.mkt-action-icon[data-color="teal"] { --_ai-fg: var(--mkt-color-teal-foreground); --_ai-on-fill: var(--mkt-color-teal-on-filled); --_ai-on-hover: var(--mkt-color-teal-on-filled-hover); --_ai-color: var(--mkt-color-teal-filled); --_ai-color-hover: var(--mkt-color-teal-filled-hover); --_ai-color-light: var(--mkt-color-teal-light); --_ai-color-light-hover: var(--mkt-color-teal-light-hover); }
+.mkt-action-icon[data-color="violet"] { --_ai-fg: var(--mkt-color-violet-foreground); --_ai-on-fill: var(--mkt-color-violet-on-filled); --_ai-on-hover: var(--mkt-color-violet-on-filled-hover); --_ai-color: var(--mkt-color-violet-filled); --_ai-color-hover: var(--mkt-color-violet-filled-hover); --_ai-color-light: var(--mkt-color-violet-light); --_ai-color-light-hover: var(--mkt-color-violet-light-hover); }
+.mkt-action-icon[data-color="pink"] { --_ai-fg: var(--mkt-color-pink-foreground); --_ai-on-fill: var(--mkt-color-pink-on-filled); --_ai-on-hover: var(--mkt-color-pink-on-filled-hover); --_ai-color: var(--mkt-color-pink-filled); --_ai-color-hover: var(--mkt-color-pink-filled-hover); --_ai-color-light: var(--mkt-color-pink-light); --_ai-color-light-hover: var(--mkt-color-pink-light-hover); }
+.mkt-action-icon[data-color="orange"] { --_ai-fg: var(--mkt-color-orange-foreground); --_ai-on-fill: var(--mkt-color-orange-on-filled); --_ai-on-hover: var(--mkt-color-orange-on-filled-hover); --_ai-color: var(--mkt-color-orange-filled); --_ai-color-hover: var(--mkt-color-orange-filled-hover); --_ai-color-light: var(--mkt-color-orange-light); --_ai-color-light-hover: var(--mkt-color-orange-light-hover); }
 
 /* States */
 .mkt-action-icon:disabled,
@@ -100,3 +101,10 @@
 .mkt-action-icon[data-loading] > :not(.mkt-action-icon__loader) {
   visibility: hidden;
 }
+
+/* Scale spinner proportionally to icon button size */
+.mkt-action-icon[data-size="xs"] .mkt-action-icon__loader .mkt-loader { width: 12px; height: 12px; }
+.mkt-action-icon[data-size="sm"] .mkt-action-icon__loader .mkt-loader { width: 14px; height: 14px; }
+.mkt-action-icon[data-size="md"] .mkt-action-icon__loader .mkt-loader { width: 16px; height: 16px; }
+.mkt-action-icon[data-size="lg"] .mkt-action-icon__loader .mkt-loader { width: 18px; height: 18px; }
+.mkt-action-icon[data-size="xl"] .mkt-action-icon__loader .mkt-loader { width: 20px; height: 20px; }

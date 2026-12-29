@@ -8,8 +8,22 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
   animation: mkt-shimmer 1.5s infinite;
+}
+
+[data-mkt-color-scheme="dark"] .mkt-skeleton {
+  background-color: var(--mkt-color-bg-hover, #2c2e33);
+}
+
+[data-mkt-color-scheme="dark"] .mkt-skeleton::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkt-skeleton::after {
+    animation: none;
+  }
 }
 
 @keyframes mkt-shimmer {

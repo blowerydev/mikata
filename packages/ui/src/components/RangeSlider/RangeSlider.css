@@ -84,6 +84,10 @@
   outline: none;
 }
 
+[dir="rtl"] .mkt-range-slider__thumb {
+  transform: translate(50%, -50%);
+}
+
 .mkt-range-slider__thumb:active {
   cursor: grabbing;
 }

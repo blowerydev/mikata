@@ -6,7 +6,7 @@ export type FileInputParts = InputWrapperParts | 'input' | 'section';
 export interface FileInputProps extends MikataBaseProps {
   label?: string | Node;
   description?: string | Node;
-  error?: string | Node;
+  error?: string | Node | (() => string | Node | undefined);
   required?: boolean;
   disabled?: boolean;
   placeholder?: string;

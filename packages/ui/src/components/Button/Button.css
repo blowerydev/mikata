@@ -4,7 +4,7 @@
   justify-content: center;
   gap: var(--mkt-space-2);
   border: 1px solid transparent;
-  border-radius: var(--mkt-radius-sm);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
   font-family: var(--mkt-font-family);
   font-weight: var(--mkt-font-weight-medium);
   cursor: pointer;
@@ -15,8 +15,8 @@
   transition: background-color var(--mkt-transition-duration) var(--mkt-transition-timing),
               border-color var(--mkt-transition-duration) var(--mkt-transition-timing),
               color var(--mkt-transition-duration) var(--mkt-transition-timing),
-              transform 60ms ease-out,
-              box-shadow 60ms ease-out;
+              transform min(60ms, var(--mkt-transition-duration)) ease-out,
+              box-shadow min(60ms, var(--mkt-transition-duration)) ease-out;
   line-height: 1;
   position: relative;
 }
@@ -112,12 +112,20 @@
 .mkt-button__loader { display: inline-flex; align-items: center; }
 .mkt-button__icon { display: inline-flex; align-items: center; flex-shrink: 0; }
 
-/* When loading, hide label visually but keep for sizing */
-.mkt-button[data-loading] .mkt-button__label { visibility: hidden; }
+/* When loading, hide label and icons visually while keeping them for sizing */
+.mkt-button[data-loading] .mkt-button__label,
+.mkt-button[data-loading] .mkt-button__icon { visibility: hidden; }
 .mkt-button[data-loading] .mkt-button__loader {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
 }
+
+/* Scale spinner proportionally to button height */
+.mkt-button[data-size="xs"] .mkt-button__loader .mkt-loader { width: 12px; height: 12px; }
+.mkt-button[data-size="sm"] .mkt-button__loader .mkt-loader { width: 14px; height: 14px; }
+.mkt-button[data-size="md"] .mkt-button__loader .mkt-loader { width: 16px; height: 16px; }
+.mkt-button[data-size="lg"] .mkt-button__loader .mkt-loader { width: 18px; height: 18px; }
+.mkt-button[data-size="xl"] .mkt-button__loader .mkt-loader { width: 20px; height: 20px; }
 

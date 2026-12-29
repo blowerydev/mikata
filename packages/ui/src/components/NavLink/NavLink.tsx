@@ -122,7 +122,15 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
     });
 
   if (!hasChildren) {
-    return buildControl();
+    const controlLink = buildControl();
+    controlLink.addEventListener('click', (e) => {
+      if (props.disabled) {
+        e.preventDefault();
+        return;
+      }
+      props.onClick?.(e as MouseEvent);
+    });
+    return controlLink;
   }
 
   return adoptElement<HTMLDivElement>('div', (wrapper) => {

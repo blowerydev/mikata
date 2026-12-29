@@ -1,2 +1,2 @@
-export { Grid } from './Grid';
-export type { GridProps } from './Grid.types';
+export { Grid, GridCol } from './Grid';
+export type { GridProps, GridColProps } from './Grid.types';

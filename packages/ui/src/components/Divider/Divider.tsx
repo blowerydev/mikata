@@ -57,11 +57,12 @@ export function Divider(userProps: DividerProps = {}): HTMLElement {
       });
       el.dataset.orientation = orientation;
       el.setAttribute('role', 'separator');
+      if (orientation === 'vertical') el.setAttribute('aria-orientation', 'vertical');
 
       renderEffect(() => {
         const c = props.color ?? '';
         if (orientation === 'horizontal') el.style.borderTopColor = c;
-        else el.style.borderLeftColor = c;
+        else el.style.borderInlineStartColor = c;
       });
 
       assignRef(props.ref, el);

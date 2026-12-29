@@ -73,6 +73,12 @@ const groups = [
     components: ['Button', 'ActionIcon', 'CloseButton', 'ButtonGroup'],
   },
   {
+    title: 'Typography & misc',
+    href: '/ui/components#Text',
+    description: 'Display headings, prose, code, shortcuts, and swatches.',
+    components: ['Text', 'Title', 'Anchor', 'Code', 'Kbd', 'ThemeIcon', 'ColorSwatch'],
+  },
+  {
     title: 'Theming',
     href: '/ui/theming',
     description: 'Configure tokens, schemes, direction, and defaults.',
@@ -129,7 +135,9 @@ export default function UIOverview() {
             <p>{group.description}</p>
             <div class="component-list">
               {group.components.map((component) => (
-                <code>{component}</code>
+                <Link to={group.href === '/ui/theming' ? '/ui/theming' : `/ui/components#${component}`}>
+                  <code>{component}</code>
+                </Link>
               ))}
             </div>
           </section>

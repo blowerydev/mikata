@@ -1,2 +1,10 @@
 export { toast } from './Toast';
-export type { ToastOptions, ToastInstance, ToastManager, ToastPosition } from './Toast.types';
+export type {
+  ToastOptions,
+  ToastUpdateOptions,
+  ToastAction,
+  ToastPromiseMessages,
+  ToastInstance,
+  ToastManager,
+  ToastPosition,
+} from './Toast.types';

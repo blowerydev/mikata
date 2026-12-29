@@ -83,6 +83,7 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
 
       const label = document.createElement('button');
       label.type = 'button';
+      label.setAttribute('aria-live', 'polite');
       renderEffect(() => {
         label.className = mergeClasses('mkt-calendar__header-label', props.classNames?.headerLabel);
       });
@@ -97,12 +98,9 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
       const handleNextClick = () => updateDecade(decadeStart() + 10);
       nextBtn.addEventListener('click', handleNextClick);
 
-      effect(() => {
-        const rtl = direction() === 'rtl';
-        header.innerHTML = '';
-        if (rtl) { header.appendChild(nextBtn); header.appendChild(label); header.appendChild(prevBtn); }
-        else { header.appendChild(prevBtn); header.appendChild(label); header.appendChild(nextBtn); }
-      });
+      header.appendChild(prevBtn);
+      header.appendChild(label);
+      header.appendChild(nextBtn);
 
       effect(() => {
         const minDate = props.minDate;
@@ -126,6 +124,19 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
       });
       grid.setAttribute('role', 'grid');
 
+      let rovingYearKey: string | null = null;
+      const syncRovingTabIndex = (preferredKey?: string | null) => {
+        if (preferredKey !== undefined) rovingYearKey = preferredKey;
+        const buttons = Array.from(grid.querySelectorAll<HTMLButtonElement>('.mkt-year-picker__year'));
+        const enabled = buttons.filter((b) => !b.disabled);
+        const active =
+          (rovingYearKey ? enabled.find((b) => b.dataset.year === rovingYearKey) : undefined) ??
+          enabled.find((b) => b.dataset.selected !== undefined) ??
+          enabled.find((b) => b.dataset.outside === undefined) ??
+          enabled[0];
+        for (const b of buttons) b.tabIndex = active && b === active ? 0 : -1;
+      };
+
       effect(() => {
         grid.innerHTML = '';
         const start = decadeStart();
@@ -144,6 +155,7 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.setAttribute('role', 'gridcell');
+          btn.tabIndex = -1;
           btn.className = mergeClasses('mkt-year-picker__year', classNamesNow?.year);
           btn.textContent = String(y);
           btn.dataset.year = String(y);
@@ -157,6 +169,7 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
           if (yearDisabled(y)) btn.disabled = true;
           rowEl.appendChild(btn);
         }
+        syncRovingTabIndex();
       });
 
       const getYearFromTarget = (target: EventTarget | null): number | null => {
@@ -191,10 +204,16 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
           return;
         } else return;
         e.preventDefault();
+        const nextKey = String(y);
+        syncRovingTabIndex(nextKey);
         const [newStart] = getDecadeRange(y);
         if (newStart !== decadeStart()) updateDecade(newStart);
         requestAnimationFrame(() => {
-          (grid.querySelector(`[data-year="${y}"]`) as HTMLElement | null)?.focus();
+          const targetEl = grid.querySelector(`[data-year="${nextKey}"]`) as HTMLElement | null;
+          if (targetEl) {
+            syncRovingTabIndex(nextKey);
+            targetEl.focus();
+          }
         });
       };
 

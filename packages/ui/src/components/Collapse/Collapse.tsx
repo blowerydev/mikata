@@ -1,4 +1,4 @@
-import { effect } from '@mikata/reactivity';
+import { effect, getCurrentScope, onCleanup } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
@@ -33,9 +33,47 @@ export function Collapse(userProps: CollapseProps): HTMLElement {
       return typeof v === 'function' ? (v as () => boolean)() : Boolean(v);
     };
 
+    const syncA11y = (open: boolean) => {
+      root.setAttribute('aria-hidden', open ? 'false' : 'true');
+      if (open) root.removeAttribute('inert');
+      else root.setAttribute('inert', '');
+    };
+
+    const isInstant = (): boolean => {
+      if (duration <= 0) return true;
+      if (typeof window === 'undefined') return true;
+      if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return true;
+      }
+      if (typeof getComputedStyle === 'function') {
+        const computed = getComputedStyle(root).transitionDuration;
+        if (computed === '0s' || computed === '0ms') return true;
+      }
+      return false;
+    };
+
     const initialOpen = readOpen();
     root.style.height = initialOpen ? 'auto' : '0px';
-    root.setAttribute('aria-hidden', initialOpen ? 'false' : 'true');
+    syncA11y(initialOpen);
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let activeHandler: (() => void) | null = null;
+
+    const cancelPending = () => {
+      if (raf1 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf1);
+      if (raf2 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf2);
+      raf1 = 0;
+      raf2 = 0;
+      if (activeHandler) {
+        root.removeEventListener('transitionend', activeHandler);
+        activeHandler = null;
+      }
+    };
+
+    if (getCurrentScope()) {
+      onCleanup(cancelPending);
+    }
 
     let first = true;
     effect(() => {
@@ -48,31 +86,45 @@ export function Collapse(userProps: CollapseProps): HTMLElement {
     });
 
     function animate(o: boolean) {
-      root.setAttribute('aria-hidden', o ? 'false' : 'true');
+      cancelPending();
+      syncA11y(o);
+
+      if (isInstant() || typeof requestAnimationFrame !== 'function') {
+        root.style.height = o ? 'auto' : '0px';
+        onTransitionEnd?.();
+        return;
+      }
+
       const h = innerEl?.offsetHeight ?? 0;
       if (o) {
-        root.style.height = `${h}px`;
+        root.style.height = '0px';
         const handle = () => {
           root.style.height = 'auto';
           root.removeEventListener('transitionend', handle);
+          activeHandler = null;
           onTransitionEnd?.();
         };
-        requestAnimationFrame(() => {
-          root.style.height = '0px';
-          requestAnimationFrame(() => {
-            root.style.height = `${h}px`;
-            root.addEventListener('transitionend', handle);
-          });
+        activeHandler = handle;
+        raf1 = requestAnimationFrame(() => {
+          raf1 = 0;
+          root.style.height = `${h}px`;
+          root.addEventListener('transitionend', handle);
         });
       } else {
         root.style.height = `${h}px`;
-        requestAnimationFrame(() => {
-          root.style.height = '0px';
-          const handle = () => {
-            root.removeEventListener('transitionend', handle);
-            onTransitionEnd?.();
-          };
-          root.addEventListener('transitionend', handle);
+        const handle = () => {
+          root.removeEventListener('transitionend', handle);
+          activeHandler = null;
+          onTransitionEnd?.();
+        };
+        activeHandler = handle;
+        raf1 = requestAnimationFrame(() => {
+          raf1 = 0;
+          raf2 = requestAnimationFrame(() => {
+            raf2 = 0;
+            root.style.height = '0px';
+            root.addEventListener('transitionend', handle);
+          });
         });
       }
     }

@@ -11,7 +11,7 @@
   grid-template-columns: repeat(var(--mkt-sc-count, 1), 1fr);
   position: relative;
   background-color: var(--mkt-color-gray-1, #f1f3f5);
-  border-radius: var(--mkt-radius-sm);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-sm));
   padding: 3px;
   font-family: var(--mkt-font-family);
   /* RTL multiplier flips the indicator's translate sign when the
@@ -55,7 +55,7 @@
   justify-content: center;
   border-radius: var(--mkt-radius-xs);
   cursor: pointer;
-  color: var(--mkt-color-gray-6);
+  color: var(--mkt-color-text-dimmed);
   font-weight: var(--mkt-font-weight-medium);
   white-space: nowrap;
   user-select: none;
@@ -91,7 +91,7 @@
   background-color: var(--mkt-color-bg, #fff);
   border-radius: var(--mkt-radius-xs);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  transition: transform 200ms ease;
+  transition: transform var(--mkt-transition-duration) var(--mkt-transition-timing);
   z-index: 0;
   pointer-events: none;
 }
@@ -100,3 +100,24 @@
   background-color: rgba(255, 255, 255, 0.12);
   box-shadow: none;
 }
+
+/* Color-tinted active indicator when `color` is specified */
+.mkt-segmented-control[data-color] .mkt-segmented-control__indicator {
+  background-color: var(--_sc-color);
+  box-shadow: none;
+}
+.mkt-segmented-control[data-color] .mkt-segmented-control__label[data-active] {
+  color: var(--_sc-on-fill, #fff);
+}
+
+.mkt-segmented-control[data-color="primary"] { --_sc-color: var(--mkt-color-primary-filled); --_sc-on-fill: var(--mkt-color-primary-on-filled); }
+.mkt-segmented-control[data-color="gray"]    { --_sc-color: var(--mkt-color-gray-filled);    --_sc-on-fill: var(--mkt-color-gray-on-filled); }
+.mkt-segmented-control[data-color="red"]     { --_sc-color: var(--mkt-color-red-filled);     --_sc-on-fill: var(--mkt-color-red-on-filled); }
+.mkt-segmented-control[data-color="green"]   { --_sc-color: var(--mkt-color-green-filled);   --_sc-on-fill: var(--mkt-color-green-on-filled); }
+.mkt-segmented-control[data-color="yellow"]  { --_sc-color: var(--mkt-color-yellow-filled);  --_sc-on-fill: var(--mkt-color-yellow-on-filled); }
+.mkt-segmented-control[data-color="blue"]    { --_sc-color: var(--mkt-color-blue-filled);    --_sc-on-fill: var(--mkt-color-blue-on-filled); }
+.mkt-segmented-control[data-color="cyan"]    { --_sc-color: var(--mkt-color-cyan-filled);    --_sc-on-fill: var(--mkt-color-cyan-on-filled); }
+.mkt-segmented-control[data-color="teal"]    { --_sc-color: var(--mkt-color-teal-filled);    --_sc-on-fill: var(--mkt-color-teal-on-filled); }
+.mkt-segmented-control[data-color="violet"]  { --_sc-color: var(--mkt-color-violet-filled);  --_sc-on-fill: var(--mkt-color-violet-on-filled); }
+.mkt-segmented-control[data-color="pink"]    { --_sc-color: var(--mkt-color-pink-filled);    --_sc-on-fill: var(--mkt-color-pink-on-filled); }
+.mkt-segmented-control[data-color="orange"]  { --_sc-color: var(--mkt-color-orange-filled);  --_sc-on-fill: var(--mkt-color-orange-on-filled); }

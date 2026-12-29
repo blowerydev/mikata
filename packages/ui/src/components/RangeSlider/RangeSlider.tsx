@@ -30,7 +30,7 @@ export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
     return [a, b];
   };
 
-  const pct = (n: number) => ((n - min) / (max - min)) * 100;
+  const pct = (n: number) => (max === min ? 0 : ((n - min) / (max - min)) * 100);
   const snap = (n: number) => {
     const snapped = Math.round((n - min) / step) * step + min;
     return clamp(snapped, min, max);
@@ -50,16 +50,18 @@ export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
     const lowPct = pct(v0);
     const highPct = pct(v1);
     if (barEl) {
-      barEl.style.left = `${lowPct}%`;
+      barEl.style.insetInlineStart = `${lowPct}%`;
       barEl.style.width = `${highPct - lowPct}%`;
     }
     if (thumbLowEl) {
-      thumbLowEl.style.left = `${lowPct}%`;
+      thumbLowEl.style.insetInlineStart = `${lowPct}%`;
       thumbLowEl.setAttribute('aria-valuenow', String(v0));
+      thumbLowEl.setAttribute('aria-valuemax', String(Math.max(min, v1 - minRange)));
     }
     if (thumbHighEl) {
-      thumbHighEl.style.left = `${highPct}%`;
+      thumbHighEl.style.insetInlineStart = `${highPct}%`;
       thumbHighEl.setAttribute('aria-valuenow', String(v1));
+      thumbHighEl.setAttribute('aria-valuemin', String(Math.min(max, v0 + minRange)));
     }
     if (labelValueEl) labelValueEl.textContent = `${v0} – ${v1}`;
     if (labelTextEl && typeof label === 'function') labelTextEl.textContent = label([v0, v1]);
@@ -84,7 +86,9 @@ export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
   const posToValue = (clientX: number): number => {
     if (!trackEl) return min;
     const rect = trackEl.getBoundingClientRect();
-    const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+    if (rect.width <= 0) return min;
+    const raw = (clientX - rect.left) / rect.width;
+    const ratio = clamp(direction() === 'rtl' ? 1 - raw : raw, 0, 1);
     return min + ratio * (max - min);
   };
 
@@ -202,7 +206,11 @@ export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
           thumbLow.className = mergeClasses('mkt-range-slider__thumb', props.classNames?.thumb);
         });
         thumbLow.setAttribute('role', 'slider');
-        renderEffect(() => { thumbLow.setAttribute('tabindex', props.disabled ? '-1' : '0'); });
+        renderEffect(() => {
+          thumbLow.setAttribute('tabindex', props.disabled ? '-1' : '0');
+          if (props.disabled) thumbLow.setAttribute('aria-disabled', 'true');
+          else thumbLow.removeAttribute('aria-disabled');
+        });
         thumbLow.setAttribute('aria-valuemin', String(min));
         thumbLow.setAttribute('aria-valuemax', String(max));
         thumbLow.setAttribute('aria-label', 'Minimum');
@@ -224,7 +232,11 @@ export function RangeSlider(userProps: RangeSliderProps = {}): HTMLElement {
           thumbHigh.className = mergeClasses('mkt-range-slider__thumb', props.classNames?.thumb);
         });
         thumbHigh.setAttribute('role', 'slider');
-        renderEffect(() => { thumbHigh.setAttribute('tabindex', props.disabled ? '-1' : '0'); });
+        renderEffect(() => {
+          thumbHigh.setAttribute('tabindex', props.disabled ? '-1' : '0');
+          if (props.disabled) thumbHigh.setAttribute('aria-disabled', 'true');
+          else thumbHigh.removeAttribute('aria-disabled');
+        });
         thumbHigh.setAttribute('aria-valuemin', String(min));
         thumbHigh.setAttribute('aria-valuemax', String(max));
         thumbHigh.setAttribute('aria-label', 'Maximum');

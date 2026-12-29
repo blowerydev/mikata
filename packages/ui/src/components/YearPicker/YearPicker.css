@@ -32,7 +32,7 @@
 
 .mkt-year-picker__year[data-selected] {
   background: var(--mkt-color-primary-filled);
-  color: #fff;
+  color: var(--mkt-color-primary-on-filled, #fff);
 }
 
 .mkt-year-picker__year[data-outside] { color: var(--mkt-color-text-dimmed); opacity: 0.55; }

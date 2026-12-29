@@ -80,6 +80,8 @@ export default function DataDisplay() {
           <p>Framed content, expandable sections, and timelines.</p>
           <div class="component-list">
             <code>Card</code>
+            <code>CardSection</code>
+            <code>EmptyState</code>
             <code>Accordion</code>
             <code>Timeline</code>
             <code>Spoiler</code>

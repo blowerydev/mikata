@@ -7,7 +7,7 @@ import { useUILabels } from '../../utils/use-i18n-optional';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { InputWrapper } from '../_internal/InputWrapper';
 import { assignRef } from '../../utils/merge-refs';
-import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired } from '../_internal/field-aria';
+import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired, hasError } from '../_internal/field-aria';
 import { stepActiveIndex } from '../_internal/combobox';
 import type { TagsInputProps } from './TagsInput.types';
 import { useProps } from '../../theme/component-defaults';
@@ -138,7 +138,7 @@ export function TagsInput(userProps: TagsInputProps): HTMLDivElement {
           else delete control.dataset.disabled;
         });
         renderEffect(() => {
-          if (props.error) control.dataset.invalid = '';
+          if (hasError(props.error)) control.dataset.invalid = '';
           else delete control.dataset.invalid;
         });
 

@@ -11,22 +11,22 @@
   border-radius: 0;
 }
 
-/* Horizontal: first child loses right radius, last loses left radius */
-.mkt-button-group[data-orientation="horizontal"] > .mkt-button:first-child {
+/* Horizontal: first child loses end radius, last loses start radius (skip single-child groups) */
+.mkt-button-group[data-orientation="horizontal"] > .mkt-button:first-child:not(:last-child) {
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
-.mkt-button-group[data-orientation="horizontal"] > .mkt-button:last-child {
+.mkt-button-group[data-orientation="horizontal"] > .mkt-button:last-child:not(:first-child) {
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
 
 /* Vertical: first child loses bottom radius, last loses top radius */
-.mkt-button-group[data-orientation="vertical"] > .mkt-button:first-child {
+.mkt-button-group[data-orientation="vertical"] > .mkt-button:first-child:not(:last-child) {
   border-end-start-radius: 0;
   border-end-end-radius: 0;
 }
-.mkt-button-group[data-orientation="vertical"] > .mkt-button:last-child {
+.mkt-button-group[data-orientation="vertical"] > .mkt-button:last-child:not(:first-child) {
   border-start-start-radius: 0;
   border-start-end-radius: 0;
 }
@@ -38,4 +38,10 @@
 .mkt-button-group[data-orientation="vertical"] > .mkt-button + .mkt-button {
   margin-inline-start: 0;
   margin-top: -1px;
+}
+
+/* Keep hovered / focused button above adjacent negative-margin borders */
+.mkt-button-group > .mkt-button:hover,
+.mkt-button-group > .mkt-button:focus-visible {
+  z-index: 1;
 }

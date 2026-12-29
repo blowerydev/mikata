@@ -6,7 +6,7 @@
 .mkt-popover__dropdown {
   position: absolute;
   z-index: var(--mkt-z-popover);
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
   border: 1px solid var(--mkt-color-border);
   border-radius: var(--mkt-radius-md);
   box-shadow: var(--mkt-shadow-md);
@@ -14,7 +14,6 @@
   min-width: 200px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
-  overflow: auto;
 }
 
 .mkt-popover__dropdown[data-position="top"] {
@@ -49,7 +48,7 @@
   position: absolute;
   width: 8px;
   height: 8px;
-  background: var(--mkt-color-bg);
+  background: var(--mkt-color-bg-elevated, var(--mkt-color-bg));
   border: 1px solid var(--mkt-color-border);
   transform: rotate(45deg);
 }

@@ -1,3 +1,5 @@
+import { getCurrentScope, onCleanup } from '@mikata/reactivity';
+
 /**
  * Color scheme of the first themed element in the document, or 'light' if
  * there is none.
@@ -10,25 +12,48 @@ export function getColorScheme(): 'light' | 'dark' {
 /**
  * Copy the CSS custom properties, color scheme, and writing direction of the
  * first ThemeProvider in the document onto a portal element that renders
- * outside the ThemeProvider tree (e.g. Modal, Toast, Drawer, Affix). This
- * ensures theming cascades correctly and RTL-aware CSS (`inset-inline-start`,
- * `margin-inline-end`, etc.) resolves to the right physical edge.
+ * outside the ThemeProvider tree (e.g. Modal, Toast, Drawer, Affix). When
+ * called inside a reactive scope, observes the source element so live scheme
+ * and direction switches propagate to mounted portals.
  */
 export function applyThemeToPortal(el: HTMLElement): void {
-  const themed = document.querySelector('[data-mkt-theme]') as HTMLElement | null;
+  const candidates = [
+    ...document.querySelectorAll<HTMLElement>('[data-mkt-theme=""]'),
+    ...document.querySelectorAll<HTMLElement>('[data-mkt-theme="document"]'),
+    ...document.querySelectorAll<HTMLElement>('[data-mkt-color-scheme]:not([data-mkt-theme="portal"])'),
+  ];
+  const themed = candidates.find((node) => node !== el) ?? null;
+  el.setAttribute('data-mkt-theme', 'portal');
   if (!themed) return;
 
-  const scheme = themed.getAttribute('data-mkt-color-scheme');
-  if (scheme) el.setAttribute('data-mkt-color-scheme', scheme);
-
-  const dir = themed.getAttribute('dir');
-  if (dir) el.setAttribute('dir', dir);
-
-  const style = themed.style;
-  for (let i = 0; i < style.length; i++) {
-    const prop = style[i];
-    if (prop.startsWith('--mkt-')) {
-      el.style.setProperty(prop, style.getPropertyValue(prop));
+  const sync = () => {
+    const scheme = themed.getAttribute('data-mkt-color-scheme');
+    if (scheme) {
+      el.setAttribute('data-mkt-color-scheme', scheme);
+      el.style.colorScheme = scheme;
     }
+
+    const dir = themed.getAttribute('dir');
+    if (dir) el.setAttribute('dir', dir);
+    else el.removeAttribute('dir');
+
+    const style = themed.style;
+    for (let i = 0; i < style.length; i++) {
+      const prop = style[i];
+      if (prop.startsWith('--mkt-')) {
+        el.style.setProperty(prop, style.getPropertyValue(prop));
+      }
+    }
+  };
+
+  sync();
+
+  if (getCurrentScope() && typeof MutationObserver !== 'undefined') {
+    const observer = new MutationObserver(sync);
+    observer.observe(themed, {
+      attributes: true,
+      attributeFilter: ['data-mkt-color-scheme', 'dir', 'style'],
+    });
+    onCleanup(() => observer.disconnect());
   }
 }

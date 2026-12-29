@@ -32,7 +32,7 @@ export interface AutocompleteProps extends MikataBaseProps {
   placeholder?: string;
   label?: string | Node;
   description?: string | Node;
-  error?: string | Node;
+  error?: string | Node | (() => string | Node | undefined);
   required?: boolean;
   disabled?: boolean;
   size?: MikataSize;

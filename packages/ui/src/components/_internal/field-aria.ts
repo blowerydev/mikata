@@ -1,17 +1,21 @@
 import { renderEffect } from '@mikata/reactivity';
 
 /**
+ * Resolve a field's `error` prop, invoking getter functions (`() => ...`) so
+ * signal- or i18n-backed errors evaluate reactively inside effects.
+ */
+export function resolveError(err: unknown): unknown {
+  return typeof err === 'function' ? (err as () => unknown)() : err;
+}
+
+/**
  * Whether a field's `error` prop holds an error. Errors may be given as a
  * function (`() => t('errors.required')`) so they re-render on locale
  * change; that function is called to see what it currently returns.
  */
 export function hasError(err: unknown): boolean {
-  if (err == null || err === false || err === '') return false;
-  if (typeof err === 'function') {
-    const v = (err as () => unknown)();
-    return v != null && v !== false && v !== '';
-  }
-  return true;
+  const v = resolveError(err);
+  return v != null && v !== false && v !== '';
 }
 
 /** Mirror `props.required` onto `aria-required`. */

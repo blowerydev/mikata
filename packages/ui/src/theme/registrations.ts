@@ -8,6 +8,9 @@ import { registerColored } from './colored-registry';
 registerColored({
   selector: '.mkt-action-icon[data-color="{name}"]',
   decls: {
+    '--_ai-fg': 'foreground',
+    '--_ai-on-fill': 'on-filled',
+    '--_ai-on-hover': 'on-filled-hover',
     '--_ai-color': 'filled',
     '--_ai-color-hover': 'filled-hover',
     '--_ai-color-light': 'light',
@@ -19,6 +22,8 @@ registerColored({
   selector: '.mkt-alert[data-color="{name}"]',
   decls: {
     '--_alert-color': 'filled',
+    '--_alert-on-fill': 'on-filled',
+    '--_alert-fg': 'foreground',
     '--_alert-bg': 'light',
     '--_alert-border': 'filled',
   },
@@ -26,13 +31,15 @@ registerColored({
 
 registerColored({
   selector: '.mkt-anchor[data-color="{name}"]',
-  decls: { '--_anchor-color': 'filled' },
+  decls: { '--_anchor-color': 'foreground' },
 });
 
 registerColored({
   selector: '.mkt-avatar[data-color="{name}"]',
   decls: {
     '--_avatar-color': 'filled',
+    '--_avatar-on-fill': 'on-filled',
+    '--_avatar-fg': 'foreground',
     '--_avatar-bg': 'light',
   },
 });
@@ -41,6 +48,8 @@ registerColored({
   selector: '.mkt-badge[data-color="{name}"]',
   decls: {
     '--_badge-color': 'filled',
+    '--_badge-on-fill': 'on-filled',
+    '--_badge-fg': 'foreground',
     '--_badge-bg': 'light',
   },
 });
@@ -65,13 +74,15 @@ registerColored({
 
 registerColored({
   selector: '.mkt-checkbox[data-color="{name}"]',
-  decls: { '--_cb-color': 'filled' },
+  decls: { '--_cb-color': 'filled', '--_cb-on-fill': 'on-filled' },
 });
 
 registerColored({
   selector: '.mkt-chip[data-color="{name}"]',
   decls: {
     '--_chip-color': 'filled',
+    '--_chip-on-fill': 'on-filled',
+    '--_chip-fg': 'foreground',
     '--_chip-color-subtle': 'light-hover',
   },
 });
@@ -80,13 +91,13 @@ registerColored({
   selector: '.mkt-code[data-color="{name}"]',
   decls: {
     'background-color': 'light',
-    'color': 8,
+    'color': 'foreground',
   },
 });
 
 registerColored({
   selector: '.mkt-indicator__indicator[data-color="{name}"]',
-  decls: { '--_indicator-color': 'filled' },
+  decls: { '--_indicator-color': 'filled', '--_indicator-on-fill': 'on-filled' },
 });
 
 registerColored({
@@ -101,7 +112,7 @@ registerColored({
 
 registerColored({
   selector: '.mkt-menu__item[data-color="{name}"]',
-  decls: { 'color': 'filled' },
+  decls: { 'color': 'foreground' },
 });
 
 registerColored({
@@ -113,6 +124,8 @@ registerColored({
   selector: '.mkt-navlink[data-color="{name}"]',
   decls: {
     '--_navlink-color': 'filled',
+    '--_navlink-on-fill': 'on-filled',
+    '--_navlink-fg': 'foreground',
     '--_navlink-bg': 'light',
   },
 });
@@ -124,17 +137,17 @@ registerColored({
 
 registerColored({
   selector: '.mkt-pagination[data-color="{name}"] .mkt-pagination__item[data-active]',
-  decls: { 'background-color': 'filled', 'color': '=#fff' },
+  decls: { 'background-color': 'filled', 'color': 'on-filled' },
 });
 
 registerColored({
   selector: '.mkt-progress[data-color="{name}"]',
-  decls: { '--_progress-color': 'filled' },
+  decls: { '--_progress-color': 'filled', '--_progress-on-fill': 'on-filled' },
 });
 
 registerColored({
   selector: '.mkt-radio[data-color="{name}"]',
-  decls: { '--_radio-color': 'filled' },
+  decls: { '--_radio-color': 'filled', '--_radio-on-fill': 'on-filled' },
 });
 
 registerColored({
@@ -154,18 +167,25 @@ registerColored({
 
 registerColored({
   selector: '.mkt-tabs[data-variant="default"][data-color="{name}"] .mkt-tabs__tab[data-active]',
-  decls: { 'border-color': 'filled', 'color': 'filled' },
+  decls: { 'border-color': 'filled', 'color': 'foreground' },
+});
+
+registerColored({
+  selector: '.mkt-tabs[data-variant="pills"][data-color="{name}"] .mkt-tabs__tab[data-active]',
+  decls: { 'background-color': 'filled', 'color': 'on-filled' },
 });
 
 registerColored({
   selector: '.mkt-text[data-color="{name}"]',
-  decls: { 'color': 'filled' },
+  decls: { 'color': 'foreground' },
 });
 
 registerColored({
   selector: '.mkt-theme-icon[data-color="{name}"]',
   decls: {
     '--_color': 'filled',
+    '--_on-fill': 'on-filled',
+    '--_fg': 'foreground',
     '--_color-subtle': 'light',
   },
 });

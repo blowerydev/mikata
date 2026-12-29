@@ -19,5 +19,6 @@ export interface NumberInputProps extends MikataBaseProps {
   onValueChange?: (n: number) => void;
   onInput?: (e: InputEvent & { currentTarget: HTMLInputElement }) => void;
   onChange?: (e: Event & { currentTarget: HTMLInputElement }) => void;
+  onBlur?: (e: FocusEvent & { currentTarget: HTMLInputElement }) => void;
   classNames?: ClassNamesInput<NumberInputParts>;
 }

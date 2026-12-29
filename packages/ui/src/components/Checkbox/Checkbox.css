@@ -1,9 +1,6 @@
 .mkt-checkbox {
   display: inline-flex;
-  /* Centres the icon against the whole text column, so it lines up with
-     a single-line label but sits lower when a description or error
-     is visible. */
-  align-items: center;
+  align-items: flex-start;
   gap: var(--mkt-space-2);
   cursor: pointer;
 }
@@ -56,7 +53,7 @@
 
 .mkt-checkbox__icon svg {
   opacity: 0;
-  color: #fff;
+  color: var(--_cb-on-fill, #fff);
   transition: opacity var(--mkt-transition-duration) var(--mkt-transition-timing);
 }
 
@@ -91,14 +88,14 @@
 }
 
 /* Color mapping */
-.mkt-checkbox[data-color="primary"] { --_cb-color: var(--mkt-color-primary-filled); }
-.mkt-checkbox[data-color="gray"] { --_cb-color: var(--mkt-color-gray-filled); }
-.mkt-checkbox[data-color="red"] { --_cb-color: var(--mkt-color-red-filled); }
-.mkt-checkbox[data-color="green"] { --_cb-color: var(--mkt-color-green-filled); }
-.mkt-checkbox[data-color="yellow"] { --_cb-color: var(--mkt-color-yellow-filled); }
-.mkt-checkbox[data-color="blue"] { --_cb-color: var(--mkt-color-blue-filled); }
-.mkt-checkbox[data-color="cyan"] { --_cb-color: var(--mkt-color-cyan-filled); }
-.mkt-checkbox[data-color="teal"] { --_cb-color: var(--mkt-color-teal-filled); }
-.mkt-checkbox[data-color="violet"] { --_cb-color: var(--mkt-color-violet-filled); }
-.mkt-checkbox[data-color="pink"] { --_cb-color: var(--mkt-color-pink-filled); }
-.mkt-checkbox[data-color="orange"] { --_cb-color: var(--mkt-color-orange-filled); }
+.mkt-checkbox[data-color="primary"] { --_cb-color: var(--mkt-color-primary-filled); --_cb-on-fill: var(--mkt-color-primary-on-filled); }
+.mkt-checkbox[data-color="gray"] { --_cb-color: var(--mkt-color-gray-filled); --_cb-on-fill: var(--mkt-color-gray-on-filled); }
+.mkt-checkbox[data-color="red"] { --_cb-color: var(--mkt-color-red-filled); --_cb-on-fill: var(--mkt-color-red-on-filled); }
+.mkt-checkbox[data-color="green"] { --_cb-color: var(--mkt-color-green-filled); --_cb-on-fill: var(--mkt-color-green-on-filled); }
+.mkt-checkbox[data-color="yellow"] { --_cb-color: var(--mkt-color-yellow-filled); --_cb-on-fill: var(--mkt-color-yellow-on-filled); }
+.mkt-checkbox[data-color="blue"] { --_cb-color: var(--mkt-color-blue-filled); --_cb-on-fill: var(--mkt-color-blue-on-filled); }
+.mkt-checkbox[data-color="cyan"] { --_cb-color: var(--mkt-color-cyan-filled); --_cb-on-fill: var(--mkt-color-cyan-on-filled); }
+.mkt-checkbox[data-color="teal"] { --_cb-color: var(--mkt-color-teal-filled); --_cb-on-fill: var(--mkt-color-teal-on-filled); }
+.mkt-checkbox[data-color="violet"] { --_cb-color: var(--mkt-color-violet-filled); --_cb-on-fill: var(--mkt-color-violet-on-filled); }
+.mkt-checkbox[data-color="pink"] { --_cb-color: var(--mkt-color-pink-filled); --_cb-on-fill: var(--mkt-color-pink-on-filled); }
+.mkt-checkbox[data-color="orange"] { --_cb-color: var(--mkt-color-orange-filled); --_cb-on-fill: var(--mkt-color-orange-on-filled); }

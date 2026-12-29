@@ -5,7 +5,7 @@ import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { InputWrapper } from '../_internal/InputWrapper';
 import { assignRef } from '../../utils/merge-refs';
-import { bindAriaDescribedBy, bindAriaRequired } from '../_internal/field-aria';
+import { bindAriaDescribedBy, bindAriaRequired, hasError } from '../_internal/field-aria';
 import type { SelectProps, SelectOption, SelectFetcher } from './Select.types';
 import './Select.css';
 
@@ -37,7 +37,7 @@ export function Select(userProps: SelectProps): HTMLDivElement {
       renderEffect(() => { select.disabled = !!props.disabled; });
       bindAriaRequired(select, props);
       renderEffect(() => {
-        if (props.error) {
+        if (hasError(props.error)) {
           select.setAttribute('aria-invalid', 'true');
           select.setAttribute('aria-errormessage', `${id}-error`);
         } else {
@@ -147,6 +147,14 @@ export function Select(userProps: SelectProps): HTMLDivElement {
         select.addEventListener('change', onChange as EventListener);
         if (getCurrentScope()) {
           onCleanup(() => select.removeEventListener('change', onChange as EventListener));
+        }
+      }
+
+      const onBlur = props.onBlur;
+      if (onBlur) {
+        select.addEventListener('blur', onBlur as EventListener);
+        if (getCurrentScope()) {
+          onCleanup(() => select.removeEventListener('blur', onBlur as EventListener));
         }
       }
 

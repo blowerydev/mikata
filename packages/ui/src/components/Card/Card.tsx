@@ -1,17 +1,37 @@
-import { renderEffect } from '@mikata/reactivity';
+import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
-import type { CardProps } from './Card.types';
+import { appendChildren } from '../../utils/append-children';
+import type { CardProps, CardSectionProps } from './Card.types';
 import './Card.css';
+
+export function CardSection(userProps: CardSectionProps = {}): HTMLDivElement {
+  const props = useProps<CardSectionProps>('CardSection', userProps);
+
+  return adoptElement<HTMLDivElement>('div', (el) => {
+    renderEffect(() => {
+      el.className = mergeClasses(
+        'mkt-card__section',
+        props.withBorder && 'mkt-card__section--bordered',
+        props.inheritPadding && 'mkt-card__section--inherit-padding',
+        props.class,
+      );
+    });
+    const children = props.children;
+    if (typeof children === 'string') {
+      if (el.textContent !== children) el.textContent = children;
+    } else if (children != null) {
+      appendChildren(el, children);
+    }
+    assignRef(props.ref, el);
+  });
+}
 
 export function Card(userProps: CardProps = {}): HTMLElement {
   const props = useProps<CardProps>('Card', userProps);
 
-  // `header` / `footer` are immutable props read once at render; the
-  // subtree shape is fixed per instance, so SSR and client agree on
-  // which slot elements exist.
   const header = props.header;
   const footer = props.footer;
 
@@ -20,13 +40,37 @@ export function Card(userProps: CardProps = {}): HTMLElement {
       el.className = mergeClasses(
         'mkt-card',
         props.withBorder && 'mkt-card--bordered',
+        (props.interactive || props.onClick) && 'mkt-card--interactive',
         props.class,
         props.classNames?.root,
       );
     });
     renderEffect(() => { el.dataset.shadow = props.shadow ?? 'sm'; });
     renderEffect(() => { el.dataset.padding = props.padding ?? 'md'; });
-    renderEffect(() => { el.dataset.radius = props.radius ?? 'sm'; });
+    renderEffect(() => {
+      if (props.radius !== undefined) el.dataset.radius = props.radius;
+      else el.dataset.radius = 'sm';
+    });
+
+    if (props.onClick) {
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      const onClick = props.onClick;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick(e as unknown as MouseEvent);
+        }
+      };
+      el.addEventListener('click', onClick);
+      el.addEventListener('keydown', onKeyDown);
+      if (getCurrentScope()) {
+        onCleanup(() => {
+          el.removeEventListener('click', onClick);
+          el.removeEventListener('keydown', onKeyDown);
+        });
+      }
+    }
 
     if (header != null) {
       adoptElement<HTMLDivElement>('div', (headerEl) => {
@@ -46,8 +90,8 @@ export function Card(userProps: CardProps = {}): HTMLElement {
         body.className = mergeClasses('mkt-card__body', props.classNames?.body);
       });
       const children = props.children;
-      if (children instanceof Node) {
-        if (children.parentNode !== body) body.appendChild(children);
+      if (Array.isArray(children) || children instanceof Node) {
+        appendChildren(body, children);
       } else if (children != null && body.textContent !== String(children)) {
         body.textContent = String(children);
       }

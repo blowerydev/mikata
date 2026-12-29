@@ -82,7 +82,9 @@ export default function Inputs() {
           <p>Boolean, single-select, multi-select, tag, chip, and rating input.</p>
           <div class="component-list">
             <code>Checkbox</code>
+            <code>CheckboxGroup</code>
             <code>Radio</code>
+            <code>RadioGroup</code>
             <code>Switch</code>
             <code>Select</code>
             <code>MultiSelect</code>
@@ -99,6 +101,7 @@ export default function Inputs() {
             <code>RangeSlider</code>
             <code>FileInput</code>
             <code>FileButton</code>
+            <code>Dropzone</code>
           </div>
         </section>
         <section class="component-group">

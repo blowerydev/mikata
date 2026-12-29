@@ -33,6 +33,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
   const fdow = firstDayOfWeek ?? getFirstDayOfWeek(locale);
   const direction = useDirection();
   const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
+  const dayLabelFormatter = new Intl.DateTimeFormat(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
   const initialView = startOfMonth(date ?? defaultDate ?? value ?? defaultValue ?? (rangeValue?.[0] ?? multipleValue?.[0] ?? new Date()));
   const [viewDate, setViewDate] = signal<Date>(initialView);
@@ -160,20 +161,11 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
       const handleNextClick = () => updateView(addMonths(viewDate(), 1));
       nextBtn.addEventListener('click', handleNextClick);
 
-      // Visually swap prev/next in RTL so arrows point the direction they travel.
-      effect(() => {
-        const rtl = direction() === 'rtl';
-        header.innerHTML = '';
-        if (rtl) {
-          header.appendChild(nextBtn);
-          header.appendChild(label);
-          header.appendChild(prevBtn);
-        } else {
-          header.appendChild(prevBtn);
-          header.appendChild(label);
-          header.appendChild(nextBtn);
-        }
-      });
+      // Keep DOM order [prev, label, next]: CSS flexbox reverses visual order
+      // in RTL and Calendar.css mirrors the chevron SVGs once.
+      header.appendChild(prevBtn);
+      header.appendChild(label);
+      header.appendChild(nextBtn);
 
       effect(() => {
         label.textContent = monthFormatter.format(viewDate());
@@ -196,6 +188,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
       renderEffect(() => {
         weekdayRow.className = mergeClasses('mkt-calendar__grid', 'mkt-calendar__weekday-row', props.classNames?.weekdayRow);
       });
+      weekdayRow.setAttribute('role', 'row');
       if (hideWeekdays) weekdayRow.style.display = 'none';
 
       effect(() => {
@@ -205,6 +198,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
           const el = document.createElement('span');
           const classNamesNow = props.classNames;
           el.className = mergeClasses('mkt-calendar__weekday', classNamesNow?.weekday);
+          el.setAttribute('role', 'columnheader');
           el.textContent = l;
           weekdayRow.appendChild(el);
         }
@@ -218,6 +212,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
       });
       grid.setAttribute('role', 'grid');
 
+      let rovingDateKey: string | null = null;
       // Rebuilt only when the visible month changes. Keeping button
       // elements stable across selection/hover updates prevents a
       // real-browser flicker where rebuilding the grid during hover
@@ -248,8 +243,10 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.setAttribute('role', 'gridcell');
+            btn.tabIndex = -1;
             btn.className = mergeClasses('mkt-calendar__day', props.classNames?.day);
             btn.textContent = String(day.getDate());
+            btn.setAttribute('aria-label', dayLabelFormatter.format(day));
             btn.dataset.date = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
 
             if (!inMonth) btn.dataset.outside = '';
@@ -268,6 +265,20 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
       effect(applyDayState);
 
       // Toggles attributes on the current buttons without replacing any DOM.
+      function syncRovingTabIndex(preferredKey?: string | null) {
+        if (preferredKey !== undefined) rovingDateKey = preferredKey;
+        const enabled = dayButtons.filter((item) => !item.btn.disabled);
+        const active =
+          (rovingDateKey ? enabled.find((item) => item.btn.dataset.date === rovingDateKey) : undefined) ??
+          enabled.find((item) => item.btn.dataset.selected !== undefined) ??
+          enabled.find((item) => item.btn.dataset.today !== undefined && item.btn.dataset.outside === undefined) ??
+          enabled.find((item) => item.btn.dataset.outside === undefined) ??
+          enabled[0];
+        for (const { btn } of dayButtons) {
+          btn.tabIndex = active && btn === active.btn ? 0 : -1;
+        }
+      }
+
       function applyDayState() {
         for (const { day, btn } of dayButtons) {
           if (isSelectedCell(day)) {
@@ -287,6 +298,7 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
             else delete btn.dataset.rangeEnd;
           }
         }
+        syncRovingTabIndex();
       }
 
       const getDayFromTarget = (target: EventTarget | null): Date | null => {
@@ -300,7 +312,10 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
 
       const handleClick = (e: MouseEvent) => {
         const day = getDayFromTarget(e.target);
-        if (day) handleSelect(day);
+        if (day) {
+          syncRovingTabIndex(`${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`);
+          handleSelect(day);
+        }
       };
 
       const handleMouseEnter = (e: MouseEvent) => {
@@ -342,10 +357,15 @@ export function Calendar(userProps: CalendarProps = {}): HTMLElement {
 
         e.preventDefault();
         next = clampDate(next!, props.minDate, props.maxDate);
+        const nextKey = `${next.getFullYear()}-${next.getMonth()}-${next.getDate()}`;
+        syncRovingTabIndex(nextKey);
         if (!isSameMonth(next, viewDate())) updateView(next);
         requestAnimationFrame(() => {
-          const selector = `.mkt-calendar__day[data-date="${next!.getFullYear()}-${next!.getMonth()}-${next!.getDate()}"]`;
-          (gridEl.querySelector(selector) as HTMLElement | null)?.focus();
+          const targetEl = gridEl.querySelector(`.mkt-calendar__day[data-date="${nextKey}"]`) as HTMLElement | null;
+          if (targetEl) {
+            syncRovingTabIndex(nextKey);
+            targetEl.focus();
+          }
         });
       };
 

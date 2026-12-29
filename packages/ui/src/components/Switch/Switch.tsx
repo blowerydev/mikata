@@ -4,7 +4,7 @@ import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { assignRef } from '../../utils/merge-refs';
-import { bindAriaDescribedBy, hasError } from '../_internal/field-aria';
+import { bindAriaDescribedBy, hasError, resolveError } from '../_internal/field-aria';
 import type { SwitchProps } from './Switch.types';
 import './Switch.css';
 
@@ -102,9 +102,14 @@ export function Switch(userProps: SwitchProps = {}): HTMLLabelElement {
         errorEl.id = `${id}-error`;
         errorEl.setAttribute('role', 'alert');
         renderEffect(() => {
-          const e = props.error;
-          errorEl.textContent = e == null || e === '' ? '' : e;
-          errorEl.hidden = !e;
+          const e = resolveError(props.error);
+          const empty = e == null || e === false || e === '';
+          errorEl.replaceChildren();
+          if (!empty) {
+            if (e instanceof Node) errorEl.appendChild(e);
+            else errorEl.textContent = String(e);
+          }
+          errorEl.hidden = empty;
         });
       });
     });

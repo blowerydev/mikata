@@ -40,6 +40,7 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
   const fdow = firstDayOfWeek ?? getFirstDayOfWeek(locale);
   const direction = useDirection();
   const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
+  const dayLabelFormatter = new Intl.DateTimeFormat(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
   const seed = (() => {
     if (value instanceof Date) return value;
@@ -169,8 +170,10 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute('role', 'gridcell');
+        btn.tabIndex = -1;
         btn.className = mergeClasses('mkt-calendar__day', classNamesNow?.day);
         btn.textContent = String(day.getDate());
+        btn.setAttribute('aria-label', dayLabelFormatter.format(day));
         btn.dataset.date = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
         if (!inMonth) btn.dataset.outside = '';
         if (isSameDay(day, today)) btn.dataset.today = '';
@@ -179,6 +182,21 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
         rowEl.appendChild(btn);
         dayButtons.push({ day, btn });
       }
+    }
+  }
+
+  let rovingDateKey: string | null = null;
+  function syncRovingDayTabIndex(preferredKey?: string | null) {
+    if (preferredKey !== undefined) rovingDateKey = preferredKey;
+    const enabled = dayButtons.filter((item) => !item.btn.disabled);
+    const active =
+      (rovingDateKey ? enabled.find((item) => item.btn.dataset.date === rovingDateKey) : undefined) ??
+      enabled.find((item) => item.btn.dataset.selected !== undefined) ??
+      enabled.find((item) => item.btn.dataset.today !== undefined && item.btn.dataset.outside === undefined) ??
+      enabled.find((item) => item.btn.dataset.outside === undefined) ??
+      enabled[0];
+    for (const { btn } of dayButtons) {
+      btn.tabIndex = active && btn === active.btn ? 0 : -1;
     }
   }
 
@@ -202,6 +220,7 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
         else delete btn.dataset.rangeEnd;
       }
     }
+    syncRovingDayTabIndex();
   }
 
   function renderMonthGrid() {
@@ -283,6 +302,7 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
 
       const label = document.createElement('button');
       label.type = 'button';
+      label.setAttribute('aria-live', 'polite');
       renderEffect(() => {
         label.className = mergeClasses('mkt-calendar__header-label', props.classNames?.headerLabel);
       });
@@ -294,12 +314,11 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
       });
       nextBtn.appendChild(createIcon(ChevronRight, { size: 16 }));
 
-      effect(() => {
-        const rtl = direction() === 'rtl';
-        header.innerHTML = '';
-        if (rtl) { header.appendChild(nextBtn); header.appendChild(label); header.appendChild(prevBtn); }
-        else { header.appendChild(prevBtn); header.appendChild(label); header.appendChild(nextBtn); }
-      });
+      // Keep DOM order [prev, label, next]: CSS flexbox reverses visual order
+      // in RTL and Calendar.css mirrors the chevron SVGs once.
+      header.appendChild(prevBtn);
+      header.appendChild(label);
+      header.appendChild(nextBtn);
 
       const handlePrevClick = () => {
         const l = level();
@@ -356,6 +375,7 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
       renderEffect(() => {
         weekdayRow.className = mergeClasses('mkt-calendar__grid', props.classNames?.weekdayRow);
       });
+      weekdayRow.setAttribute('role', 'row');
 
       effect(() => {
         const show = level() === 'day' && !hideWeekdays;
@@ -366,6 +386,7 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
         for (const l of getWeekdayLabels(locale, fdow, 'short')) {
           const el = document.createElement('span');
           el.className = mergeClasses('mkt-calendar__weekday', classNamesNow?.weekday);
+          el.setAttribute('role', 'columnheader');
           el.textContent = l;
           weekdayRow.appendChild(el);
         }
@@ -409,6 +430,7 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
 
         const day = level() === 'day' ? getDayFromTarget(target) : null;
         if (day) {
+          syncRovingDayTabIndex(`${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`);
           pickDay(day);
           return;
         }
@@ -468,10 +490,15 @@ export function DatePicker(userProps: DatePickerProps = {}): HTMLElement {
         else return;
         e.preventDefault();
         next = clampDate(next!, props.minDate, props.maxDate);
+        const nextKey = `${next.getFullYear()}-${next.getMonth()}-${next.getDate()}`;
+        syncRovingDayTabIndex(nextKey);
         if (!isSameMonth(next, viewDate())) updateView(next);
         requestAnimationFrame(() => {
-          const selector = `.mkt-calendar__day[data-date="${next!.getFullYear()}-${next!.getMonth()}-${next!.getDate()}"]`;
-          (body.querySelector(selector) as HTMLElement | null)?.focus();
+          const targetEl = body.querySelector(`.mkt-calendar__day[data-date="${nextKey}"]`) as HTMLElement | null;
+          if (targetEl) {
+            syncRovingDayTabIndex(nextKey);
+            targetEl.focus();
+          }
         });
       };
 

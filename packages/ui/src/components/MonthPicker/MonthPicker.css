@@ -39,7 +39,7 @@
 
 .mkt-month-picker__month[data-selected] {
   background: var(--mkt-color-primary-filled);
-  color: #fff;
+  color: var(--mkt-color-primary-on-filled, #fff);
 }
 
 .mkt-month-picker__month:disabled {

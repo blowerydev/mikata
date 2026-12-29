@@ -1,18 +1,36 @@
+import { isSSR } from '@mikata/runtime';
 import { createIcon, Close } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
-import type { ToastOptions, ToastInstance, ToastManager, ToastPosition } from './Toast.types';
+import { Loader } from '../Loader';
+import type {
+  ToastOptions,
+  ToastUpdateOptions,
+  ToastInstance,
+  ToastManager,
+  ToastPosition,
+  ToastPromiseMessages,
+} from './Toast.types';
 import './Toast.css';
 
 let toastCounter = 0;
+const MAX_VISIBLE_TOASTS = 5;
+
+interface ActiveToast {
+  el: HTMLElement;
+  options: ToastOptions;
+  position: ToastPosition;
+  timer: ReturnType<typeof setTimeout> | null;
+  remaining: number;
+  startedAt: number;
+}
 
 const containers = new Map<ToastPosition, HTMLElement>();
-const activeToasts = new Map<string, { el: HTMLElement; timer: ReturnType<typeof setTimeout> | null; position: ToastPosition }>();
+const activeToasts = new Map<string, ActiveToast>();
 
 function getContainer(position: ToastPosition): HTMLElement {
   let container = containers.get(position);
   if (container && container.isConnected) {
-    // Update theme each time in case color scheme changed
     applyThemeToPortal(container);
     return container;
   }
@@ -28,22 +46,28 @@ function getContainer(position: ToastPosition): HTMLElement {
   return container;
 }
 
-function createToastEl(id: string, options: ToastOptions): HTMLElement {
+function renderToastBody(id: string, el: HTMLElement, options: ToastOptions): void {
   const {
     title,
     message,
     color = 'primary',
     closable = true,
+    loading = false,
+    action,
     icon,
+    role,
   } = options;
 
-  const el = document.createElement('div');
-  el.className = 'mkt-toast';
   el.dataset.color = color;
-  el.setAttribute('role', 'status');
-  el.id = id;
+  el.setAttribute('role', role ?? (color === 'red' ? 'alert' : 'status'));
+  el.replaceChildren();
 
-  if (icon) {
+  if (loading) {
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'mkt-toast__icon';
+    iconWrap.appendChild(Loader({ size: 'xs', color }));
+    el.appendChild(iconWrap);
+  } else if (icon) {
     const iconWrap = document.createElement('div');
     iconWrap.className = 'mkt-toast__icon';
     iconWrap.appendChild(icon());
@@ -67,6 +91,18 @@ function createToastEl(id: string, options: ToastOptions): HTMLElement {
 
   el.appendChild(content);
 
+  if (action) {
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'mkt-toast__action';
+    actionBtn.textContent = action.label;
+    actionBtn.addEventListener('click', () => {
+      action.onClick();
+      closeToast(id);
+    });
+    el.appendChild(actionBtn);
+  }
+
   if (closable) {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'mkt-toast__close';
@@ -76,22 +112,30 @@ function createToastEl(id: string, options: ToastOptions): HTMLElement {
     closeBtn.addEventListener('click', () => closeToast(id));
     el.appendChild(closeBtn);
   }
-
-  return el;
 }
 
-function closeToast(id: string) {
+function armTimer(id: string, entry: ActiveToast, delay: number): void {
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = null;
+  entry.remaining = delay;
+  if (delay > 0) {
+    entry.startedAt = Date.now();
+    entry.timer = setTimeout(() => closeToast(id), delay);
+  }
+}
+
+function closeToast(id: string): void {
   const entry = activeToasts.get(id);
   if (!entry) return;
 
   if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = null;
   entry.el.classList.add('mkt-toast--exiting');
 
   setTimeout(() => {
     entry.el.remove();
     activeToasts.delete(id);
 
-    // Remove container if empty
     const container = containers.get(entry.position);
     if (container && container.children.length === 0) {
       container.remove();
@@ -100,48 +144,151 @@ function closeToast(id: string) {
   }, 200);
 }
 
+function updateToast(id: string, patch: ToastUpdateOptions): void {
+  const entry = activeToasts.get(id);
+  if (!entry) return;
+
+  entry.options = { ...entry.options, ...patch };
+  renderToastBody(id, entry.el, entry.options);
+
+  if (patch.duration !== undefined) {
+    armTimer(id, entry, patch.duration);
+  }
+}
+
 function showToast(options: ToastOptions): ToastInstance {
   const id = `mkt-toast-${++toastCounter}`;
+  if (isSSR() || typeof document === 'undefined' || !document.body) {
+    return { id, close: () => {}, update: () => {} };
+  }
+
   const position = options.position ?? 'top-right';
   const duration = options.duration ?? 5000;
+  const pauseOnHover = options.pauseOnHover ?? true;
 
   const container = getContainer(position);
-  const el = createToastEl(id, options);
 
-  // Newest toast goes last in top positions, first in bottom positions
+  // Enforce stack limit by dismissing the oldest toast in this position
+  const samePosIds = Array.from(activeToasts.entries())
+    .filter(([, item]) => item.position === position)
+    .map(([key]) => key);
+  if (samePosIds.length >= MAX_VISIBLE_TOASTS) {
+    closeToast(samePosIds[0]);
+  }
+
+  const el = document.createElement('div');
+  el.className = 'mkt-toast';
+  el.id = id;
+  renderToastBody(id, el, options);
+
   if (position.startsWith('top')) {
     container.appendChild(el);
   } else {
     container.insertBefore(el, container.firstChild);
   }
 
-  // Trigger enter animation
-  requestAnimationFrame(() => {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      el.classList.add('mkt-toast--entering');
+    });
+  } else {
     el.classList.add('mkt-toast--entering');
-  });
-
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  if (duration > 0) {
-    timer = setTimeout(() => closeToast(id), duration);
   }
 
-  activeToasts.set(id, { el, timer, position });
+  const entry: ActiveToast = {
+    el,
+    options,
+    position,
+    timer: null,
+    remaining: duration,
+    startedAt: Date.now(),
+  };
+
+  if (pauseOnHover) {
+    const pause = () => {
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+        entry.timer = null;
+        entry.remaining = Math.max(0, entry.remaining - (Date.now() - entry.startedAt));
+      }
+    };
+    const resume = () => {
+      if (!entry.timer && entry.remaining > 0) {
+        armTimer(id, entry, entry.remaining);
+      }
+    };
+    el.addEventListener('mouseenter', pause);
+    el.addEventListener('mouseleave', resume);
+    el.addEventListener('focusin', pause);
+    el.addEventListener('focusout', resume);
+  }
+
+  armTimer(id, entry, duration);
+  activeToasts.set(id, entry);
 
   return {
     id,
     close: () => closeToast(id),
+    update: (patch) => updateToast(id, patch),
   };
+}
+
+function normalizeToastInput(input: string | ToastOptions): ToastOptions {
+  return typeof input === 'string' ? { message: input } : input;
 }
 
 export const toast: ToastManager = {
   show: showToast,
+  update: updateToast,
+
+  promise<T>(
+    promise: Promise<T>,
+    messages: ToastPromiseMessages<T>,
+    baseOptions: Partial<ToastOptions> = {},
+  ): Promise<T> {
+    const loadingOpts = normalizeToastInput(messages.loading);
+    const instance = showToast({
+      ...baseOptions,
+      ...loadingOpts,
+      loading: true,
+      duration: 0,
+    });
+
+    promise.then(
+      (value) => {
+        const raw = typeof messages.success === 'function' ? messages.success(value) : messages.success;
+        const okOpts = normalizeToastInput(raw);
+        instance.update({
+          ...baseOptions,
+          color: 'green',
+          duration: baseOptions.duration ?? 5000,
+          ...okOpts,
+          loading: false,
+        });
+      },
+      (err) => {
+        const raw = typeof messages.error === 'function' ? messages.error(err) : messages.error;
+        const errOpts = normalizeToastInput(raw);
+        instance.update({
+          ...baseOptions,
+          color: 'red',
+          role: 'alert',
+          duration: baseOptions.duration ?? 5000,
+          ...errOpts,
+          loading: false,
+        });
+      },
+    );
+
+    return promise;
+  },
 
   success(message, options = {}) {
     return showToast({ ...options, message, color: 'green' });
   },
 
   error(message, options = {}) {
-    return showToast({ ...options, message, color: 'red' });
+    return showToast({ ...options, message, color: 'red', role: 'alert' });
   },
 
   warning(message, options = {}) {
@@ -153,7 +300,7 @@ export const toast: ToastManager = {
   },
 
   closeAll() {
-    for (const id of activeToasts.keys()) {
+    for (const id of Array.from(activeToasts.keys())) {
       closeToast(id);
     }
   },

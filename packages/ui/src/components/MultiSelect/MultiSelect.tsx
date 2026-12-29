@@ -8,7 +8,7 @@ import { createAsyncDataController } from '../../utils/async-data';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { InputWrapper } from '../_internal/InputWrapper';
 import { assignRef } from '../../utils/merge-refs';
-import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired } from '../_internal/field-aria';
+import { bindAriaDescribedBy, bindAriaInvalid, bindAriaRequired, hasError } from '../_internal/field-aria';
 import { stepActiveIndex } from '../_internal/combobox';
 import type { MultiSelectProps, MultiSelectOption, MultiSelectFetcher } from './MultiSelect.types';
 import { useProps } from '../../theme/component-defaults';
@@ -244,7 +244,7 @@ export function MultiSelect(userProps: MultiSelectProps): HTMLDivElement {
           else delete control.dataset.disabled;
         });
         renderEffect(() => {
-          if (props.error) control.dataset.invalid = '';
+          if (hasError(props.error)) control.dataset.invalid = '';
           else delete control.dataset.invalid;
         });
 

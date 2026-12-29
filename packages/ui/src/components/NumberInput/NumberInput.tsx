@@ -100,6 +100,8 @@ export function NumberInput(userProps: NumberInputProps = {}): HTMLDivElement {
       if (onInput) input.addEventListener('input', onInput as EventListener);
       const onChange = props.onChange;
       if (onChange) input.addEventListener('change', onChange as EventListener);
+      const onBlur = props.onBlur;
+      if (onBlur) input.addEventListener('blur', onBlur as EventListener);
 
       input.addEventListener('change', () => {
         const num = parseFloat(input.value);

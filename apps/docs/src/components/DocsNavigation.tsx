@@ -1,8 +1,8 @@
-import { computed, signal } from '@mikata/reactivity';
+import { computed, createSelector, effect, signal } from '@mikata/reactivity';
 import { each, onCleanup, onMount, show } from '@mikata/runtime';
 import { Link, useRouter } from '@mikata/router';
 import { createIcon, Menu, Search, ChevronDown } from '@mikata/icons';
-import { Drawer, Modal } from '@mikata/ui';
+import { Drawer, Kbd, Modal } from '@mikata/ui';
 import { apis, outlines, version } from 'virtual:docs-index';
 import { grouped, Sidebar } from './Sidebar';
 
@@ -28,6 +28,27 @@ function moveFocus() {
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
   }
+}
+
+function HighlightedLabel(props: { text: string; query: string }) {
+  const parts = computed(() => {
+    const q = props.query.trim();
+    if (!q) return { before: props.text, match: '', after: '' };
+    const idx = props.text.toLowerCase().indexOf(q.toLowerCase());
+    if (idx === -1) return { before: props.text, match: '', after: '' };
+    return {
+      before: props.text.slice(0, idx),
+      match: props.text.slice(idx, idx + q.length),
+      after: props.text.slice(idx + q.length),
+    };
+  });
+  return (
+    <span>
+      {() => parts().before}
+      {show(() => parts().match.length > 0, () => <mark>{() => parts().match}</mark>)}
+      {() => parts().after}
+    </span>
+  );
 }
 
 function SearchPanel(props: { close: () => void }) {
@@ -79,12 +100,20 @@ function SearchPanel(props: { close: () => void }) {
           {each(results, (item, index) => (
             <div role="option" id={'result-' + index()} aria-selected={index() === active()}
               onClick={() => void select(item.path)}>
-              <span>{item.label}</span><small>{item.detail}</small>
+              <HighlightedLabel text={item.label} query={query()} /><small>{item.detail}</small>
             </div>
           ))}
         </div>
         <div role="status" class="docs-hint">
-          {results().length ? '↑ ↓ to choose · Enter to open · Esc to close' : 'No results. Try a shorter term.'}
+          {show(
+            () => results().length > 0,
+            () => (
+              <span class="docs-hint-keys">
+                <Kbd size="xs">↑</Kbd><Kbd size="xs">↓</Kbd> to choose · <Kbd size="xs">↵</Kbd> to open · <Kbd size="xs">Esc</Kbd> to close
+              </span>
+            ),
+            () => <span>No results. Try a shorter term.</span>,
+          )}
         </div>
       </div>
     </Modal>
@@ -141,8 +170,8 @@ export function DocsTools() {
           if (details) details.open = false;
         }}>
           <Link to="/start/introduction">{'v' + version + ' · Current'}</Link>
-          <a href="https://github.com/blowerydev/mikata/releases">Release history</a>
-          <a href="https://github.com/blowerydev/mikata/tree/main/apps/docs">Main branch</a>
+          <a href="https://github.com/blowerydev/mikata/releases" target="_blank" rel="noopener noreferrer">Release history</a>
+          <a href="https://github.com/blowerydev/mikata/tree/main/apps/docs" target="_blank" rel="noopener noreferrer">Main branch</a>
         </nav>
       </details>
       <button type="button" class="docs-find" aria-label="Search documentation" aria-keyshortcuts="Control+k Meta+k /"
@@ -162,10 +191,40 @@ export function DocsTools() {
 export function Outline() {
   const router = useRouter();
   const items = computed(() => headings(normalize(router.path())));
+  const [activeId, setActiveId] = signal('');
+  const isActive = createSelector(activeId);
+
+  onMount(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    effect(() => {
+      const list = items();
+      setActiveId(list[0]?.id ?? '');
+      const els = list
+        .map((h) => document.getElementById(h.id))
+        .filter((el): el is HTMLElement => el !== null);
+      if (!els.length) return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries
+            .filter((e) => e.isIntersecting)
+            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+          if (visible[0]?.target.id) setActiveId(visible[0].target.id);
+        },
+        { rootMargin: '-64px 0px -70% 0px', threshold: 0 },
+      );
+      for (const el of els) observer.observe(el);
+      onCleanup(() => observer.disconnect());
+    });
+  });
+
   return (
     <nav class="docs-outline" aria-label="On this page">
       {show(() => items().length > 0, () => <strong>On this page</strong>)}
-      {each(items, item => <a href={'#' + item.id}>{item.title}</a>)}
+      {each(items, item => (
+        <a href={'#' + item.id} aria-current={isActive(item.id) ? 'location' : undefined}>
+          {item.title}
+        </a>
+      ))}
     </nav>
   );
 }

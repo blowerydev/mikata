@@ -1,0 +1,101 @@
+.mkt-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--mkt-space-6) var(--mkt-space-4);
+  border: 2px dashed var(--mkt-color-border-strong);
+  border-radius: var(--mkt-radius-default, var(--mkt-radius-md));
+  background-color: var(--mkt-color-bg-subtle);
+  color: var(--mkt-color-text);
+  font-family: var(--mkt-font-family);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--mkt-transition-duration) var(--mkt-transition-timing),
+              border-color var(--mkt-transition-duration) var(--mkt-transition-timing);
+}
+
+.mkt-dropzone:hover:not([data-disabled]):not([data-loading]) {
+  border-color: var(--mkt-color-primary-filled);
+  background-color: var(--mkt-color-bg-hover);
+}
+
+.mkt-dropzone:focus-visible {
+  outline: 2px solid var(--mkt-color-focus-ring);
+  outline-offset: 2px;
+}
+
+.mkt-dropzone[data-state="accept"] {
+  border-color: var(--mkt-color-green-filled);
+  background-color: var(--mkt-color-green-light);
+}
+
+.mkt-dropzone[data-state="reject"] {
+  border-color: var(--mkt-color-red-filled);
+  background-color: var(--mkt-color-red-light);
+}
+
+.mkt-dropzone[data-disabled],
+.mkt-dropzone[data-loading] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mkt-dropzone__input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mkt-dropzone__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--mkt-space-2);
+}
+
+.mkt-dropzone__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--mkt-radius-full);
+  background-color: var(--mkt-color-primary-light);
+  color: var(--mkt-color-primary-foreground);
+}
+
+.mkt-dropzone[data-state="accept"] .mkt-dropzone__icon {
+  background-color: var(--mkt-color-bg);
+  color: var(--mkt-color-green-foreground);
+}
+
+.mkt-dropzone[data-state="reject"] .mkt-dropzone__icon {
+  background-color: var(--mkt-color-bg);
+  color: var(--mkt-color-red-foreground);
+}
+
+.mkt-dropzone__title {
+  margin: 0;
+  font-size: var(--mkt-font-size-sm);
+  font-weight: var(--mkt-font-weight-semibold);
+}
+
+.mkt-dropzone__description {
+  margin: 0;
+  font-size: var(--mkt-font-size-xs);
+  color: var(--mkt-color-text-dimmed);
+}
+
+.mkt-dropzone__loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--mkt-color-bg) 70%, transparent);
+  border-radius: inherit;
+}

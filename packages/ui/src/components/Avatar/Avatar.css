@@ -27,32 +27,32 @@
 .mkt-avatar[data-radius="full"] { border-radius: 9999px; }
 
 /* Color */
-.mkt-avatar[data-color="primary"] { --_avatar-color: var(--mkt-color-primary-filled); --_avatar-bg: var(--mkt-color-primary-light); }
-.mkt-avatar[data-color="gray"]    { --_avatar-color: var(--mkt-color-gray-filled);    --_avatar-bg: var(--mkt-color-gray-light); }
-.mkt-avatar[data-color="red"]     { --_avatar-color: var(--mkt-color-red-filled);     --_avatar-bg: var(--mkt-color-red-light); }
-.mkt-avatar[data-color="green"]   { --_avatar-color: var(--mkt-color-green-filled);   --_avatar-bg: var(--mkt-color-green-light); }
-.mkt-avatar[data-color="yellow"]  { --_avatar-color: var(--mkt-color-yellow-filled);  --_avatar-bg: var(--mkt-color-yellow-light); }
-.mkt-avatar[data-color="blue"]    { --_avatar-color: var(--mkt-color-blue-filled);    --_avatar-bg: var(--mkt-color-blue-light); }
-.mkt-avatar[data-color="cyan"]    { --_avatar-color: var(--mkt-color-cyan-filled);    --_avatar-bg: var(--mkt-color-cyan-light); }
-.mkt-avatar[data-color="teal"]    { --_avatar-color: var(--mkt-color-teal-filled);    --_avatar-bg: var(--mkt-color-teal-light); }
-.mkt-avatar[data-color="violet"]  { --_avatar-color: var(--mkt-color-violet-filled);  --_avatar-bg: var(--mkt-color-violet-light); }
-.mkt-avatar[data-color="pink"]    { --_avatar-color: var(--mkt-color-pink-filled);    --_avatar-bg: var(--mkt-color-pink-light); }
-.mkt-avatar[data-color="orange"]  { --_avatar-color: var(--mkt-color-orange-filled);  --_avatar-bg: var(--mkt-color-orange-light); }
+.mkt-avatar[data-color="primary"] { --_avatar-color: var(--mkt-color-primary-filled); --_avatar-on-fill: var(--mkt-color-primary-on-filled); --_avatar-fg: var(--mkt-color-primary-foreground); --_avatar-bg: var(--mkt-color-primary-light); }
+.mkt-avatar[data-color="gray"]    { --_avatar-color: var(--mkt-color-gray-filled);    --_avatar-on-fill: var(--mkt-color-gray-on-filled);    --_avatar-fg: var(--mkt-color-gray-foreground);    --_avatar-bg: var(--mkt-color-gray-light); }
+.mkt-avatar[data-color="red"]     { --_avatar-color: var(--mkt-color-red-filled);     --_avatar-on-fill: var(--mkt-color-red-on-filled);     --_avatar-fg: var(--mkt-color-red-foreground);     --_avatar-bg: var(--mkt-color-red-light); }
+.mkt-avatar[data-color="green"]   { --_avatar-color: var(--mkt-color-green-filled);   --_avatar-on-fill: var(--mkt-color-green-on-filled);   --_avatar-fg: var(--mkt-color-green-foreground);   --_avatar-bg: var(--mkt-color-green-light); }
+.mkt-avatar[data-color="yellow"]  { --_avatar-color: var(--mkt-color-yellow-filled);  --_avatar-on-fill: var(--mkt-color-yellow-on-filled);  --_avatar-fg: var(--mkt-color-yellow-foreground);  --_avatar-bg: var(--mkt-color-yellow-light); }
+.mkt-avatar[data-color="blue"]    { --_avatar-color: var(--mkt-color-blue-filled);    --_avatar-on-fill: var(--mkt-color-blue-on-filled);    --_avatar-fg: var(--mkt-color-blue-foreground);    --_avatar-bg: var(--mkt-color-blue-light); }
+.mkt-avatar[data-color="cyan"]    { --_avatar-color: var(--mkt-color-cyan-filled);    --_avatar-on-fill: var(--mkt-color-cyan-on-filled);    --_avatar-fg: var(--mkt-color-cyan-foreground);    --_avatar-bg: var(--mkt-color-cyan-light); }
+.mkt-avatar[data-color="teal"]    { --_avatar-color: var(--mkt-color-teal-filled);    --_avatar-on-fill: var(--mkt-color-teal-on-filled);    --_avatar-fg: var(--mkt-color-teal-foreground);    --_avatar-bg: var(--mkt-color-teal-light); }
+.mkt-avatar[data-color="violet"]  { --_avatar-color: var(--mkt-color-violet-filled);  --_avatar-on-fill: var(--mkt-color-violet-on-filled);  --_avatar-fg: var(--mkt-color-violet-foreground);  --_avatar-bg: var(--mkt-color-violet-light); }
+.mkt-avatar[data-color="pink"]    { --_avatar-color: var(--mkt-color-pink-filled);    --_avatar-on-fill: var(--mkt-color-pink-on-filled);    --_avatar-fg: var(--mkt-color-pink-foreground);    --_avatar-bg: var(--mkt-color-pink-light); }
+.mkt-avatar[data-color="orange"]  { --_avatar-color: var(--mkt-color-orange-filled);  --_avatar-on-fill: var(--mkt-color-orange-on-filled);  --_avatar-fg: var(--mkt-color-orange-foreground);  --_avatar-bg: var(--mkt-color-orange-light); }
 
 /* Variant */
 .mkt-avatar[data-variant="filled"] {
   background-color: var(--_avatar-color);
-  color: #fff;
+  color: var(--_avatar-on-fill, #fff);
 }
 
 .mkt-avatar[data-variant="light"] {
   background-color: var(--_avatar-bg);
-  color: var(--_avatar-color);
+  color: var(--_avatar-fg, var(--_avatar-color));
 }
 
 .mkt-avatar[data-variant="outline"] {
   background-color: transparent;
-  color: var(--_avatar-color);
+  color: var(--_avatar-fg, var(--_avatar-color));
   border: 2px solid var(--_avatar-color);
 }
 

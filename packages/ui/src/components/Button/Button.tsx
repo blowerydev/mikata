@@ -97,7 +97,7 @@ export function Button(userProps: ButtonProps = {}): HTMLButtonElement {
           loaderWrap.appendChild(
             Loader({
               size: props.size ?? 'md',
-              color: (props.variant ?? 'filled') === 'filled' ? undefined : props.color,
+              color: 'currentColor',
             }),
           );
         }

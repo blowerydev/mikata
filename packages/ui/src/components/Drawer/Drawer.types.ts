@@ -9,11 +9,13 @@ import type { MikataBaseProps, ClassNamesInput } from '../../types';
  * Prefer `'start' | 'end'` so the drawer follows the writing direction.
  */
 export type DrawerPosition = 'left' | 'right' | 'start' | 'end' | 'top' | 'bottom';
-export type DrawerParts = 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'close';
+export type DrawerParts = 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'footer' | 'close';
 
 export interface DrawerProps extends MikataBaseProps {
   /** Drawer title shown in the header */
   title?: string | Node;
+  /** Optional sticky footer bar */
+  footer?: Node;
   /** Edge of the screen the drawer slides in from */
   position?: DrawerPosition;
   /** CSS width (left/right) or height (top/bottom) */

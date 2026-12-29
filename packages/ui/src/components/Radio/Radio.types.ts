@@ -9,7 +9,7 @@ export interface RadioProps extends MikataBaseProps {
   value?: string;
   label?: string;
   description?: string;
-  error?: string;
+  error?: string | Node | boolean | (() => string | Node | boolean | undefined);
   size?: MikataSize;
   color?: MikataColor;
   disabled?: boolean;

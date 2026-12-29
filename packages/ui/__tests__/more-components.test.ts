@@ -444,12 +444,12 @@ describe('Flex', () => {
 describe('Grid', () => {
   it('sets gridTemplateColumns based on columns prop', () => {
     const el = Grid({ columns: 4 });
-    expect(el.style.gridTemplateColumns).toBe('repeat(4, 1fr)');
+    expect(el.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
   });
 
   it('defaults to 12 columns', () => {
     const el = Grid({});
-    expect(el.style.gridTemplateColumns).toBe('repeat(12, 1fr)');
+    expect(el.style.gridTemplateColumns).toBe('repeat(12, minmax(0, 1fr))');
   });
 });
 
