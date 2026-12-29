@@ -3,11 +3,22 @@ export { computed } from './computed';
 export { reactive, isReactive, toRaw } from './reactive';
 export { effect, renderEffect } from './effect';
 export { untrack, batch, on } from './utils';
-export { createScope, createLazyScope, onCleanup, getCurrentScope, setCurrentScope, runWithOwner, handleError } from './scope';
+export {
+  createScope,
+  createRoot,
+  createLazyScope,
+  onCleanup,
+  onError,
+  getCurrentScope,
+  setCurrentScope,
+  runWithOwner,
+  handleError,
+} from './scope';
 export { createSelector } from './selector';
 export { flushSync } from './scheduler';
 export { suppressLeakTracking } from './leak-detector';
-export type { Signal, ReadSignal, WriteSignal } from './signal';
+export type { Signal, ReadSignal, WriteSignal, SignalOptions } from './signal';
+export type { ComputedOptions } from './computed';
 export type { Scope } from './scope';
 export type { ReactiveNode } from './tracking';
 

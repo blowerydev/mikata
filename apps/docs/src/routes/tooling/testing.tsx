@@ -20,19 +20,20 @@ const packageJson = await highlight(
 );
 
 const componentTest = await highlight(
-  `import { describe, expect, it } from 'vitest';
-import { renderComponent, fireEvent, waitForUpdate } from '@mikata/testing';
+  `import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, renderComponent, fireEvent, waitFor } from '@mikata/testing';
 import { Counter } from './Counter';
+
+afterEach(cleanup);
 
 describe('Counter', () => {
   it('increments after a click', async () => {
     const view = renderComponent(Counter, { initial: 0 });
 
-    fireEvent.click(view.get('button'));
-    await waitForUpdate();
-
-    expect(view.text()).toContain('1');
-    view.dispose();
+    fireEvent.click(view.getByRole('button'));
+    await waitFor(() => {
+      expect(view.text()).toContain('1');
+    });
   });
 });`,
   'ts',
@@ -126,6 +127,18 @@ export default function TestingTooling() {
           </tr>
           <tr>
             <td>
+              <code>cleanup()</code>
+            </td>
+            <td>Disposes every mounted test container (call in <code>afterEach(cleanup)</code>).</td>
+          </tr>
+          <tr>
+            <td>
+              <code>waitFor(assertion, options?)</code>
+            </td>
+            <td>Repeatedly flushes and polls an assertion until it passes or times out.</td>
+          </tr>
+          <tr>
+            <td>
               <code>waitForUpdate()</code>
             </td>
             <td>Runs <code>flushSync()</code>, then awaits one microtask.</td>
@@ -141,10 +154,14 @@ export default function TestingTooling() {
 
       <h2>Query helpers</h2>
       <p>
-        The render result includes <code>get()</code>, <code>query()</code>,{' '}
-        <code>getAll()</code>, <code>findByText()</code>, <code>text()</code>,
-        and <code>html()</code>. <code>get()</code> throws with the container
-        HTML when nothing matches, which makes failed assertions easier to read.
+        The render result includes accessible queries (<code>getByRole()</code>,{' '}
+        <code>queryByRole()</code>, <code>getByLabelText()</code>,{' '}
+        <code>queryByLabelText()</code>, <code>getByTestId()</code>,{' '}
+        <code>queryByTestId()</code>) alongside CSS/text helpers (<code>get()</code>,{' '}
+        <code>query()</code>, <code>getAll()</code>, <code>findByText()</code>,{' '}
+        <code>text()</code>, and <code>html()</code>). Throwing queries include
+        the container HTML when nothing matches, which makes failed assertions
+        easier to read.
       </p>
 
       <h2>Common patterns</h2>

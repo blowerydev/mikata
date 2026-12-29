@@ -185,3 +185,54 @@ describe('writes inside computed', () => {
     warn.mockRestore();
   });
 });
+
+describe('computed memory lifecycle and options', () => {
+  it('does not retain back-references on sources when unobserved', () => {
+    const [src, setSrc] = signal(1, 'src');
+    const c1 = computed(() => src() * 2, 'c1');
+    const c2 = computed(() => c1() + 1, 'c2');
+
+    // Standalone read: caches value without linking into src._subscribers.
+    expect(c2()).toBe(3);
+
+    // Attach an effect, then dispose it.
+    const seen: number[] = [];
+    const dispose = effect(() => {
+      seen.push(c2());
+    });
+    expect(seen).toEqual([3]);
+
+    setSrc(2);
+    flushSync();
+    expect(seen).toEqual([3, 5]);
+
+    dispose();
+
+    // After disposal, c1 and c2 unlink from src; standalone reads still work.
+    setSrc(10);
+    flushSync();
+    expect(seen).toEqual([3, 5]);
+    expect(c2()).toBe(21);
+  });
+
+  it('supports custom equals option on computed', () => {
+    const [n, setN] = signal(1);
+    const boxed = computed(() => ({ even: n() % 2 === 0 }), {
+      equals: (a, b) => a.even === b.even,
+    });
+    const fn = vi.fn();
+    effect(() => {
+      boxed();
+      fn();
+    });
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    setN(3); // still odd
+    flushSync();
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    setN(4); // now even
+    flushSync();
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+});

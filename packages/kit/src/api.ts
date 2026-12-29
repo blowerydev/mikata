@@ -42,6 +42,8 @@ export interface ApiContext {
    * handler's returned `Response` before forwarding it to the adapter.
    */
   cookies: Cookies;
+  /** Per-request locals populated by server middleware. */
+  locals?: Record<string, unknown>;
 }
 
 export type HttpMethod =
@@ -101,6 +103,7 @@ export async function dispatchApiRoute(
   method: string,
   apiRoutes: readonly ApiRouteDefinition[],
   request: Request,
+  locals: Record<string, unknown> = {},
 ): Promise<Response | null> {
   const pathname = extractPathname(url);
   const upper = method.toUpperCase() as HttpMethod;
@@ -131,7 +134,7 @@ export async function dispatchApiRoute(
 
     // Handler errors propagate to the host (adapter or dev middleware),
     // which answers with a 500.
-    const handlerResponse = await handler({ request, params, url, cookies });
+    const handlerResponse = await handler({ request, params, url, cookies, locals });
     const response = headViaGet
       ? new Response(null, {
           status: handlerResponse.status,

@@ -26,7 +26,7 @@ pnpm add @mikata/router
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `createRouter(options)` | Router | Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards also run on back/forward; a blocked move is undone. They do not run for the initial URL. |
+| `createRouter(options)` | Router | Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards run on initial load (unless runInitialGuards: false), navigation, and back/forward. navigate() resolves to a NavigationResult status. |
 | `defineRoutes(routes)` | Routes | Preserves route definitions and path types. |
 | `searchParam` | Search | Defines typed string, number, boolean, enum, and JSON search params. |
 | `provideRouter, routeOutlet` | Rendering | Provide router context and render matched route components. |

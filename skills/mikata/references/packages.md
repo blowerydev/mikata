@@ -89,16 +89,16 @@ pnpm add @mikata/reactivity
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `signal(initial)` | State | Creates a read signal and setter pair. |
-| `subscribe(signal, fn)` | State | Calls fn immediately, then synchronously on every change to one signal, even inside batch(). |
-| `computed(fn)` | Derived | Caches a derived value and tracks dependencies automatically. |
+| `signal(initial, options?)` | State | Creates a read signal and setter pair. Supports optional `{ label, equals }` options (or a label string). |
+| `subscribe(source, fn)` | State | Calls fn immediately, then synchronously on every change to a signal or computed getter, even inside batch(). |
+| `computed(fn, options?)` | Derived | Caches a derived value, unlinks automatically when unobserved to prevent leaks, and supports `{ label, equals }`. |
 | `effect(fn), renderEffect(fn)` | Effects | Runs side effects when tracked reads change. |
 | `reactive(object)` | Objects | Wraps object properties in fine-grained reactive tracking. |
-| `batch(fn), untrack(fn), on(source, fn)` | Control | Tune dependency tracking and update scheduling. |
-| `createScope(fn), onCleanup(fn)` | Lifecycle | Group effects and teardown work. |
+| `batch(fn), untrack(fn), on(source, fn)` | Control | Tune dependency tracking and update scheduling; batch() returns the callback result. |
+| `createScope(fn), createRoot(fn), onCleanup(fn)` | Lifecycle | Group effects and teardown work; createRoot() returns the callback result directly. |
+| `onError(handler), handleError(scope, error)` | Lifecycle | Register chained scope error handlers or forward an error to the nearest boundary. |
 | `getCurrentScope(), runWithOwner(scope, fn)` | Lifecycle | Save the active scope and return to it, for example after an await. |
 | `createLazyScope(fn)` | Lifecycle | Like createScope(fn), but returns null when fn registered nothing to clean up. |
-| `handleError(scope, error)` | Lifecycle | Pass an error to the nearest error boundary above a scope. |
 | `Scope` | Type | The scope class: owns effects, cleanup and context, and has dispose(). |
 | `isSignal(value), isReactive(value)` | Objects | Test for a signal getter or a reactive object. |
 | `getGraphSnapshot(), getStats(), getNodesByKind(kind)` | Debugging | Read the reactive graph. This and the next row are what DevTools uses, and only return data in development builds. |
@@ -159,14 +159,14 @@ pnpm add @mikata/runtime
 | --- | --- | --- |
 | `render(fn, container)` | Rendering | Mounts a component tree into a container and returns a disposer. |
 | `hydrate(fn, container, options?)` | Hydration | Adopts existing SSR DOM instead of recreating it. |
-| `onMount(fn), onCleanup(fn)` | Lifecycle | Run browser work after insertion and teardown on disposal. |
-| `show, each, switchMatch, Dynamic` | Control flow | Render conditional, list, branch, and dynamic component regions. show() and each() include static options for plain hot paths; the compiler auto-marks obvious static show() JSX. |
-| `createContext, provide, inject` | Context | Pass dependencies through the component tree. |
-| `Suspense, lazy, ErrorBoundary` | Boundaries | Handle async components and rendering failures. |
-| `portal, transition, transitionGroup` | Placement | Render into another element, and animate content as it enters and leaves. |
+| `onMount(fn), onCleanup(fn), onError(fn)` | Lifecycle | Run browser work after insertion (inside the owning scope, supporting returned cleanups), teardown on disposal, and handle descendant errors. |
+| `show, each, switchMatch, Dynamic` | Control flow | Render conditional, list, branch, and dynamic component regions. show() and each() accept options as the 3rd argument when no fallback is needed. |
+| `createContext, provide, inject` | Context | Pass dependencies through the component tree; supports explicit undefined defaults and inject(ctx, fallback). |
+| `Suspense, lazy, ErrorBoundary` | Boundaries | Handle async queries/components (Suspense accepts plain JSX children or function children) and rendering failures. |
+| `portal, transition, transitionGroup` | Placement | Render into another element, and animate content as it enters and leaves with unified options and reactive list indices. |
 | `mergeProps, splitProps, reactiveProps, createDerivedSignal` | Props | Add defaults, forward props and build them in code without losing reactivity. |
-| `useEventListener, useInterval, useTimeout, useSubscription` | Lifecycle | Listeners, timers and subscriptions that end with their component. |
-| `useResizeObserver, useMutationObserver, useIntersectionObserver` | Lifecycle | Browser observers that disconnect with their component. |
+| `useEventListener, useInterval, useTimeout, useSubscription` | Lifecycle | SSR-safe listeners, timers and subscriptions that end with their component. |
+| `useResizeObserver, useMutationObserver, useIntersectionObserver` | Lifecycle | SSR-safe browser observers accepting Elements, Refs, or reactive getters that disconnect with their component. |
 | `installDevTools, installErrorOverlay, reportOverlayError` | Development | Set up the DevTools panel and error overlay when not using render() or hydrate(). |
 
 ### Example
@@ -233,6 +233,7 @@ pnpm add -D @mikata/compiler
 | `mikata(options?)` | Vite plugin | Configures JSX preservation, __DEV__, transform, source maps, and HMR. |
 | `MikataPluginOptions.dev` | Option | Enables development diagnostics; on unless Vite runs in production mode. |
 | `MikataPluginOptions.hmr` | Option | Enables component hot replacement during Vite serve. |
+| `MikataPluginOptions.runtimeImportSource` | Option | Customizes the module specifier used for compiled runtime helpers. |
 | `mikataJSXPlugin` | Babel plugin | Low-level transform used by the Vite plugin. |
 
 ### Example
@@ -285,7 +286,7 @@ pnpm add @mikata/router
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `createRouter(options)` | Router | Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards also run on back/forward; a blocked move is undone. They do not run for the initial URL. |
+| `createRouter(options)` | Router | Creates the router with routes, history mode, base path, guards, and scroll behavior. Guards run on initial load (unless runInitialGuards: false), navigation, and back/forward. navigate() resolves to a NavigationResult status. |
 | `defineRoutes(routes)` | Routes | Preserves route definitions and path types. |
 | `searchParam` | Search | Defines typed string, number, boolean, enum, and JSON search params. |
 | `provideRouter, routeOutlet` | Rendering | Provide router context and render matched route components. |
@@ -359,10 +360,11 @@ pnpm add @mikata/kit
 | --- | --- | --- |
 | `mikataKit(options)` | Vite plugin | Scans routes, emits manifests, injects setup HTML, and runs prerender. |
 | `mount(manifest, root, options?)` | Client | Preloads the initial match and hydrates the app. |
-| `renderRoute(manifest, { url, request?, cookieHeader? })` | Server | Runs the action and loaders for a URL and renders it to HTML for SSR or prerender. |
-| `load, useLoaderData` | Data | Server/client data loading with typed route data. |
-| `action, Form, useActionData` | Mutations | Progressively enhanced form submissions. |
-| `useMeta` | Head | Declare titles, descriptions, and head tags from route components. |
+| `renderRoute(manifest, { url, request?, cookieHeader?, locals? })` | Server | Runs the action and loaders for a URL (with collision-free layout/index keys and Edge-compatible crypto) and renders it to HTML. |
+| `load, useLoaderData` | Data | Server/client data loading with typed route data and per-request locals. |
+| `action, Form, useActionData, useSubmission, useFormStatus` | Mutations | Progressively enhanced form submissions with reactive pending status. |
+| `useMeta` | Head | Declare titles, descriptions, meta/link/script tags, htmlAttrs, and bodyAttrs from route components. |
+| `handle (KitMiddleware)` | Middleware | Optional server-entry middleware hook wrapping API dispatch and SSR rendering with per-request locals. |
 | `createBrowserCookies()` | Cookies | The cookies object that loaders receive, backed by document.cookie. |
 | `ensureCsrfToken(cookies, options?), provideCsrfToken(token)` | Custom hosts | Create the CSRF cookie and make its token available to Form. renderRoute() and mount() do both. |
 | `dispatchApiRoute(url, method, apiRoutes, request)` | Custom hosts | Runs a matching API route, or returns null when there is none. |
@@ -410,11 +412,11 @@ pnpm add @mikata/server
 - Custom SSR integrations outside @mikata/kit.
 - Tests or tools that need a server DOM shim.
 - Compiled or custom static emitters that return trusted escaped HTML strings directly.
-- Advanced render pipelines that need access to serialized query state.
+- Streaming SSR with Suspense fallbacks and out-of-order query resolution.
 
 ### Exports
 
-- `renderToString, renderToStaticString, installShim`
+- `renderToString, renderToStream, renderToStaticString, installShim`
 - `escapeText, escapeAttr`
 - `escapeStateScript, renderStateScript`
 - `isSSR`
@@ -423,7 +425,8 @@ pnpm add @mikata/server
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `renderToString(component, options?)` | SSR | Renders a component tree to HTML plus optional query state script; plain string returns are escaped as text. |
+| `renderToString(component, options?)` | SSR | Renders a component tree to HTML plus optional query state script using AsyncLocalStorage isolation when available. |
+| `renderToStream(component, options?)` | Streaming SSR | Streams the initial Suspense shell immediately and flushes resolved replacement HTML + hydration state chunks. |
 | `renderToStaticString(component)` | SSR | Fast path for trusted compiled string-only SSR emitters that do not need query collection or hydration verification. |
 | `verifyHydration` | Option | Hydrates the generated HTML in the shim to catch SSR/client mismatches. |
 | `installShim()` | DOM shim | Installs the minimal DOM implementation used by the renderer. |
@@ -464,7 +467,7 @@ export async function renderPage(url: string) {
 
 ## @mikata/store
 
-Structured reactive stores, derived values, keyed selectors, async queries, mutations, invalidation, and SSR query collection.
+Structured reactive stores, keyed selectors, shared-cache async queries, mutations, invalidation, and SSR query collection.
 
 ### Install
 
@@ -475,30 +478,31 @@ pnpm add @mikata/store
 ### When to use
 
 - Object-shaped client state that would be awkward as many signals.
-- Async data with loading, error, retry, and invalidation state.
+- Async data with shared client caching, in-flight deduplication, optimistic updates, retry, and invalidation.
 - SSR routes that need to collect query payloads before hydration.
 
 ### Exports
 
-- `createStore, derived, createSelector`
+- `createStore, createSelector`
 - `createQuery, createMutation`
-- `invalidateTag, collectAll`
+- `createQueryClient, provideQueryClient, useQueryClient`
+- `invalidateTags, collectAll`
 
 ### Core APIs
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `createStore(initial)` | Store | Creates a reactive object and batched setter. |
-| `derived(fn)` | Derived | Computed helper named for store use cases. |
+| `createStore(initial)` | Store | Creates a reactive object and batched setter with deep read-only protection in dev mode. |
 | `createSelector(source)` | Selectors | Efficient keyed boolean checks for selected rows/items. |
-| `createQuery(options)` | Async | Fetch state with cache keys, tags, retry, staleTime, and hydration support. |
-| `createMutation(options)` | Mutations | Async write state with success/error callbacks. |
-| `invalidateTag(tag), invalidateTags(tags)` | Cache | Marks queries with a matching tag stale and refetches them. |
+| `createQuery(options)` | Async | Fetch state with shared client caching, in-flight dedup, tags, retry, staleTime, keepPreviousData, and hydration. |
+| `createQueryClient, provideQueryClient, useQueryClient` | Cache | Create/provide a shared QueryClient with getQueryData, setQueryData, prefetchQuery, and invalidateQueries. |
+| `createMutation(options)` | Mutations | Async write state with mutate, throwing mutateAsync, isError/isSuccess, and tag invalidation. |
+| `invalidateTags(tags)` | Cache | Marks queries matching a tag or list of tags stale and refetches them. |
 
 ### Example
 
 ```ts
-import { createStore, createQuery, invalidateTag } from '@mikata/store';
+import { createStore, createQuery, invalidateTags } from '@mikata/store';
 
 const [filters, setFilters] = createStore({ search: '' });
 
@@ -512,7 +516,7 @@ const users = createQuery({
 });
 
 setFilters({ search: 'ada' });
-invalidateTag('users');
+invalidateTags('users');
 ```
 
 ### Documentation
@@ -548,7 +552,7 @@ pnpm add @mikata/persist
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `persistedSignal(key, initial, options?)` | State | Creates a signal synchronized to a storage adapter. |
+| `persistedSignal(key, initial, options?)` | State | Creates a [get, set, controls] signal synchronized to a storage adapter with optional debounce and onError. |
 | `localStorageAdapter` | Storage | Default browser localStorage adapter. |
 | `sessionStorageAdapter` | Storage | Per-tab storage adapter. |
 | `indexedDBStorage({ dbName?, storeName? })` | Storage | Creates an async IndexedDB-backed storage adapter. |
@@ -601,9 +605,9 @@ pnpm add @mikata/form
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `createForm(options)` | Form | Creates values, errors, status, input props, submit, and reset helpers. |
-| `form.getInputProps(path, options?)` | Fields | Connects DOM/UI inputs to form state. |
-| `form.onSubmit(onValid, onInvalid?)` | Submit | Validates and dispatches submit callbacks. |
+| `createForm(options)` | Form | Creates fine-grained field values, typed dot-paths, errors, isSubmitting, input props, async validation, submit, and reset helpers. |
+| `form.getInputProps(path, options?)` | Fields | Connects DOM/UI inputs to fine-grained form state. |
+| `form.onSubmit(onValid, onInvalid?), form.validateAsync()` | Submit | Validates (including async validators), tracks isSubmitting, and dispatches submit callbacks. |
 | `createFieldArray(form, path)` | Arrays | Manages repeatable nested fields. |
 | `zodResolver, valibotResolver, yupResolver, joiResolver, superstructResolver` | Resolvers | Validate with a schema library. Each is imported from @mikata/form/resolvers/<library>. |
 | `getPath, setPath` | Utilities | Read and write nested values by dotted path. |
@@ -830,24 +834,25 @@ pnpm add -D @mikata/testing vitest jsdom
 
 ### When to use
 
-- Component tests that need a DOM container and cleanup.
+- Component tests that need a DOM container, accessible queries, and automatic cleanup.
 - Event tests that should mirror browser input and focus behavior.
-- Reactive assertions that need updates flushed predictably.
+- Reactive and async assertions that need deterministic flushing.
 
 ### Exports
 
-- `renderComponent, renderContent`
-- `fireEvent, waitForUpdate, flush`
+- `renderComponent, renderContent, cleanup`
+- `fireEvent, waitFor, waitForUpdate, flush`
 - `flushSync`
 
 ### Core APIs
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `renderComponent(Component, props?)` | Render | Mounts a component into a new container in document.body and returns query helpers. |
+| `renderComponent(Component, props?)` | Render | Mounts a component into document.body and returns DOM + accessible query helpers (getByRole, getByLabelText, getByTestId). |
 | `renderContent(fn)` | Render | Mounts arbitrary DOM-producing content. |
+| `cleanup()` | Lifecycle | Disposes all mounted test trees (ideal for afterEach(cleanup)). |
 | `fireEvent` | Events | Dispatches click, input, change, key, focus, blur, and submit events. |
-| `waitForUpdate()` | Async | Flushes synchronous updates, then awaits one microtask. |
+| `waitFor(assertion, options?), waitForUpdate()` | Async | Polls an assertion across reactive flushes, or flushes and awaits one microtask. |
 | `flush()` | Sync | Flushes pending reactive work immediately. |
 
 ### Example

@@ -15,11 +15,11 @@ pnpm add @mikata/server
 - Custom SSR integrations outside @mikata/kit.
 - Tests or tools that need a server DOM shim.
 - Compiled or custom static emitters that return trusted escaped HTML strings directly.
-- Advanced render pipelines that need access to serialized query state.
+- Streaming SSR with Suspense fallbacks and out-of-order query resolution.
 
 ## Exports
 
-- `renderToString, renderToStaticString, installShim`
+- `renderToString, renderToStream, renderToStaticString, installShim`
 - `escapeText, escapeAttr`
 - `escapeStateScript, renderStateScript`
 - `isSSR`
@@ -28,7 +28,8 @@ pnpm add @mikata/server
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `renderToString(component, options?)` | SSR | Renders a component tree to HTML plus optional query state script; plain string returns are escaped as text. |
+| `renderToString(component, options?)` | SSR | Renders a component tree to HTML plus optional query state script using AsyncLocalStorage isolation when available. |
+| `renderToStream(component, options?)` | Streaming SSR | Streams the initial Suspense shell immediately and flushes resolved replacement HTML + hydration state chunks. |
 | `renderToStaticString(component)` | SSR | Fast path for trusted compiled string-only SSR emitters that do not need query collection or hydration verification. |
 | `verifyHydration` | Option | Hydrates the generated HTML in the shim to catch SSR/client mismatches. |
 | `installShim()` | DOM shim | Installs the minimal DOM implementation used by the renderer. |

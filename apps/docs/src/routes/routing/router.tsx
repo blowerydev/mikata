@@ -215,10 +215,13 @@ export default function ClientRouter() {
       <p>
         <code>navigate()</code> accepts the same targets as <code>Link</code>,
         plus <code>replace</code>, <code>state</code> and <code>scroll</code>{' '}
-        options. The router also has <code>back()</code>, <code>forward()</code>,{' '}
+        options, and resolves to <code>{`{ status: 'committed' | 'blocked' | 'aborted' | 'redirected' }`}</code>.
+        The router also has <code>back()</code>, <code>forward()</code>,{' '}
         <code>go(delta)</code>, <code>preload(to)</code>, and{' '}
         <code>resolve(to)</code>, which returns the final <code>href</code>{' '}
-        without navigating.
+        without navigating. All <code>&lt;Link&gt;</code> props (<code>to</code>,{' '}
+        <code>class</code>, <code>activeClass</code>, and forwarded attributes)
+        update reactively when signal-backed.
       </p>
 
       <h2>Read the current route</h2>
@@ -239,9 +242,11 @@ export default function ClientRouter() {
       </p>
       <CodeBlock html={search} />
       <p>
-        The setter replaces the current history entry and does not run guards.
-        An object is merged into the current params; the result of an updater
-        function replaces them. Only keys in the schema are written.
+        The setter replaces the current history entry by default (pass{' '}
+        <code>{`{ replace: false }`}</code> as a second argument to push a new
+        history entry instead) and does not run guards. An object is merged into
+        the current params; the result of an updater function replaces them. Only
+        keys in the schema are written.
       </p>
 
       <h2>Guards</h2>
@@ -253,13 +258,15 @@ export default function ClientRouter() {
         navigation starts.
       </p>
       <CodeBlock html={guards} />
-      <Callout variant="warning" title="Guards run on client navigations only">
+      <Callout variant="warning" title="Guards run on initial load and client navigations">
         <p>
-          Guards also run for the browser's back and forward buttons, and a
-          blocked move is undone. They <strong>do not run for the URL the app
-          starts on</strong>, and they run in the browser, so check access on
-          the server too. <code>afterNavigate</code> is likewise skipped for
-          the first route and for search param updates.
+          Guards run for the initial URL on startup (opt out with{' '}
+          <code>runInitialGuards: false</code>), for programmatic{' '}
+          <code>navigate()</code> calls, and for the browser&apos;s back and forward
+          buttons (a blocked move is undone). Because client guards still run in
+          the browser, enforce authorization on the server as well.{' '}
+          <code>afterNavigate</code> is skipped for the first route and for
+          search param updates.
         </p>
       </Callout>
 

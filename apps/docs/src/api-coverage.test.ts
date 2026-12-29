@@ -9,14 +9,14 @@ const root = join(import.meta.dirname, '../../..');
 
 /** Exported for other Mikata packages and generated code, not for apps. */
 const internal = new Set([
-  // Reactivity and runtime plumbing
+  // Reactivity, runtime, and store SSR plumbing
   'setCurrentScope', 'recordEffectRun', 'suppressLeakTracking', 'adoptElement', 'isHydrating',
-  'disposeComponent', 'SUSPENSE_CONTEXT_KEY',
+  'disposeComponent', 'SUSPENSE_CONTEXT_KEY', 'createSSRRegistry', 'hasPendingSSRQueries',
   // Kit: module generation, stores behind the provide* functions, names shared by client and server
   'extractNavExport', 'generateManifestModule', 'generateNavModule', 'resolveManifestArgument',
   'createLoaderStore', 'createActionStore', 'createCollectMetaRegistry', 'createDomMetaRegistry',
   'FormContext', 'CsrfContext', 'generateCsrfToken', 'LOADER_DATA_GLOBAL', 'ACTION_DATA_GLOBAL',
-  'CSRF_GLOBAL', 'CSRF_COOKIE_NAME', 'FORM_SUBMIT_HEADER', 'MANAGED_ATTR',
+  'CSRF_GLOBAL', 'CSRF_COOKIE_NAME', 'FORM_SUBMIT_HEADER', 'MANAGED_ATTR', 'loaderDataKey',
 ]);
 
 function docsText(): string {

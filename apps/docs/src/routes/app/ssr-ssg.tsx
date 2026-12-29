@@ -6,10 +6,24 @@ export const nav = { title: 'SSR, SSG, adapters', section: 'App Framework', orde
 
 const serverEntry = await highlight(
   `// src/entry-server.tsx
-import { renderRoute } from '@mikata/kit/server';
+import { renderRoute, type KitMiddleware } from '@mikata/kit/server';
 import * as manifest from 'virtual:mikata-routes';
 
-export function render(ctx: { url: string; request?: Request; cookieHeader?: string | null }) {
+// Optional middleware wraps API dispatch and SSR page rendering.
+export const handle: KitMiddleware = async (ctx, next) => {
+  ctx.locals.requestId = crypto.randomUUID();
+  const res = await next();
+  const headers = new Headers(res.headers);
+  headers.set('x-request-id', String(ctx.locals.requestId));
+  return new Response(res.body, { status: res.status, headers });
+};
+
+export function render(ctx: {
+  url: string;
+  request?: Request;
+  cookieHeader?: string | null;
+  locals?: Record<string, unknown>;
+}) {
   return renderRoute(manifest, ctx);
 }
 
@@ -130,6 +144,29 @@ export default function SsrSsg() {
         <code>&lt;!--ssr-outlet--&gt;</code>.
       </p>
       <CodeBlock html={htmlTemplate} />
+
+      <h2>Streaming SSR &amp; concurrent requests</h2>
+      <p>
+        <code>renderToString()</code> uses <code>AsyncLocalStorage</code> when
+        available so concurrent SSR requests resolve async queries in parallel
+        without blocking one another. For streaming responses,{' '}
+        <code>renderToStream(component, options?)</code> returns a Web{' '}
+        <code>ReadableStream&lt;Uint8Array&gt;</code> that flushes the initial{' '}
+        <code>&lt;Suspense&gt;</code> shell immediately and streams resolved
+        replacement markup plus the hydration state script as queries complete.
+      </p>
+
+      <h2>Server middleware</h2>
+      <p>
+        Export an optional <code>handle</code> function (typed{' '}
+        <code>KitMiddleware</code>) from <code>entry-server.tsx</code> — or pass{' '}
+        <code>middleware</code> to <code>createRequestHandler()</code> /{' '}
+        <code>createFetchHandler()</code> — to inspect requests, populate{' '}
+        <code>ctx.locals</code> (forwarded to loaders, actions, and API routes),
+        short-circuit auth redirects, or add response headers across Node, Edge,
+        and dev servers. Both CSRF and signed cookie sessions use runtime-agnostic
+        crypto with no <code>node:crypto</code> dependency.
+      </p>
 
       <h2>String emitters</h2>
       <p>

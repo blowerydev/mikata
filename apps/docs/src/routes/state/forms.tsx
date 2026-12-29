@@ -57,11 +57,12 @@ const form = createForm({
 });
 
 const submit = form.onSubmit(async (values) => {
-  if (form.isValidating()) return; // a check is still running
   const result = await createAccount(values);
   // The server has the final say.
   if (result.error) form.setFieldError('username', result.error);
-});`,
+});
+
+// Check form.isSubmitting() to disable the submit button while pending.`,
   'ts',
 );
 
@@ -166,13 +167,15 @@ export default function Forms() {
         to run them yourself.
       </p>
 
-      <h2>Async validation</h2>
+      <h2>Async validation &amp; submission</h2>
       <p>
         A field validator can return a promise. It runs on change or blur when
-        those options are on. <strong>Submitting does not wait for
-        it</strong>: <code>validate()</code> and <code>onSubmit()</code> only use
-        synchronous results. Check <code>isValidating()</code> and validate again
-        on the server.
+        those options are on, and pending debounce timers are cleaned up
+        automatically when the component scope disposes. Call{' '}
+        <code>validateAsync()</code> to await all sync and async field validators.{' '}
+        <code>onSubmit()</code> awaits async validators and async{' '}
+        <code>onValid</code> handlers while exposing{' '}
+        <code>form.isSubmitting()</code>.
       </p>
       <CodeBlock html={asyncValidation} />
 
@@ -196,10 +199,11 @@ export default function Forms() {
 
       <h2>Lists and nested fields</h2>
       <p>
-        <code>fieldArray(path)</code> gives every item a stable key, so inputs
-        keep their focus when items are added, removed or moved.{' '}
-        <code>scope(path)</code> returns the same field methods relative to that
-        path.
+        <code>fieldArray(path)</code> is memoized per path and gives every item a
+        stable key (updated atomically inside a batch), so inputs keep their
+        focus when items are added, removed or moved. <code>scope(path)</code>{' '}
+        returns the same field methods and a reactive <code>errors</code> getter
+        relative to that path.
       </p>
       <CodeBlock html={arrays} />
       <p>
@@ -211,8 +215,8 @@ export default function Forms() {
 
       <h2>Read and change state</h2>
       <ul>
-        <li><code>values</code>, <code>getValue(path)</code>, <code>setFieldValue(path, value)</code> and <code>setValues()</code> read and write values.</li>
-        <li><code>isDirty(path?)</code>, <code>isTouched(path?)</code> and <code>isValid()</code> report status.</li>
+        <li><code>values</code>, <code>getValue(path)</code>, <code>setFieldValue(path, value)</code> and <code>setValues()</code> read and write values with typed dot-path inference (<code>FieldPath</code> / <code>FieldPathValue</code>) and per-field reactivity.</li>
+        <li><code>isDirty(path?)</code>, <code>isTouched(path?)</code>, <code>isValid()</code> and <code>isSubmitting()</code> report reactive status.</li>
         <li><code>watch(path, callback)</code> calls back when a field changes and returns a function that stops it.</li>
         <li><code>reset()</code> returns to the initial values; <code>initialize(values)</code> sets new ones, for example after loading a record.</li>
         <li><code>setErrors()</code> and <code>setFieldError()</code> show errors from the server.</li>

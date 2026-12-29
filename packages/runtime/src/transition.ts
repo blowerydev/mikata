@@ -411,28 +411,61 @@ async function doSimultaneous(
 // transitionGroup() - animated each()
 // ---------------------------------------------------------------------------
 
+export interface TransitionGroupOptions<T> extends TransitionOptions {
+  /** Stable identity key for reconciliation (defaults to item reference). */
+  key?: (item: T) => unknown;
+}
+
 /**
  * List rendering with per-item enter/exit transitions.
- * Same signature as each() but with a transition options argument, and
- * `index` is fixed when an item is created: it does not update on reorder.
+ *
+ * Accepts a unified options object `{ key, name, duration, ... }` as the 3rd
+ * argument (without fallback) or 4th argument (with fallback). Also accepts
+ * the legacy 5-argument form `(list, render, fallback, listOptions, transitionOpts)`.
+ * `index()` is a reactive getter that updates on inserts, removals, and reorders.
  *
  * Usage:
  *   transitionGroup(
  *     () => items(),
- *     (item) => <Card item={item} />,
- *     () => <EmptyState />,
- *     { key: (item) => item.id },
- *     { name: 'list', duration: 300 }
+ *     (item, index) => <Card item={item} index={index()} />,
+ *     { key: (item) => item.id, name: 'list', duration: 300 }
  *   )
  */
 export function transitionGroup<T>(
   list: () => readonly T[],
   render: (item: T, index: () => number) => Node,
+  options?: TransitionGroupOptions<T>,
+): Node;
+export function transitionGroup<T>(
+  list: () => readonly T[],
+  render: (item: T, index: () => number) => Node,
+  fallback?: () => Node,
+  options?: TransitionGroupOptions<T>,
+): Node;
+export function transitionGroup<T>(
+  list: () => readonly T[],
+  render: (item: T, index: () => number) => Node,
   fallback?: () => Node,
   listOptions?: { key?: (item: T) => unknown },
-  transitionOpts?: TransitionOptions
+  transitionOpts?: TransitionOptions,
+): Node;
+export function transitionGroup<T>(
+  list: () => readonly T[],
+  render: (item: T, index: () => number) => Node,
+  fallbackOrOptions?: (() => Node) | TransitionGroupOptions<T>,
+  listOrUnifiedOpts?: TransitionGroupOptions<T> | { key?: (item: T) => unknown },
+  transitionOpts?: TransitionOptions,
 ): Node {
-  const opts = transitionOpts ?? {};
+  let fallback: (() => Node) | undefined;
+  let mergedOpts: TransitionGroupOptions<T>;
+  if (typeof fallbackOrOptions === 'function') {
+    fallback = fallbackOrOptions;
+    mergedOpts = { ...(listOrUnifiedOpts as TransitionGroupOptions<T>), ...transitionOpts };
+  } else {
+    fallback = undefined;
+    mergedOpts = { ...fallbackOrOptions, ...transitionOpts };
+  }
+  const opts: TransitionOptions = mergedOpts;
   const animated = hasAnimation(opts);
   const container = document.createDocumentFragment();
   const marker = document.createComment('transition-group');
@@ -442,12 +475,14 @@ export function transitionGroup<T>(
     node: Node;
     scope: Scope;
     item: T;
+    setIndex: ((index: number) => void) | null;
   };
 
   let entries: ItemEntry[] = [];
   let fallbackEntry: { node: Node; scope: Scope } | null = null;
   let isFirstRender = true;
-  const keyFn = listOptions?.key ?? ((item: T) => item);
+  const keyFn = mergedOpts.key ?? ((item: T) => item);
+  const usesIndex = render.length !== 1;
   // Entries are reused across runs, so they belong to the owner.
   const owner = getCurrentScope();
 
@@ -527,15 +562,36 @@ export function transitionGroup<T>(
 
       const existing = oldMap.get(key);
       if (existing) {
+        existing.setIndex?.(i);
         newEntries.push(existing);
         oldMap.delete(key);
       } else {
         let node: Node;
-        const idx = i;
+        let setIndex: ((next: number) => void) | null = null;
+        let indexFn: () => number;
+        if (!usesIndex) {
+          indexFn = () => i;
+        } else {
+          let indexValue = i;
+          let getIndex: (() => number) | null = null;
+          let setIndexImpl: ((next: number) => void) | null = null;
+          indexFn = () => {
+            if (!getIndex) {
+              const [get, set] = signal(indexValue);
+              getIndex = get;
+              setIndexImpl = set;
+            }
+            return getIndex();
+          };
+          setIndex = (next: number) => {
+            indexValue = next;
+            setIndexImpl?.(next);
+          };
+        }
         const scope = createScope(() => {
-          node = render(item, () => idx);
+          node = render(item, indexFn);
         });
-        const entry = { node: node!, scope, item };
+        const entry = { node: node!, scope, item, setIndex };
         newEntries.push(entry);
         brandNewNodes.add(node!);
       }

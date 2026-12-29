@@ -26,9 +26,9 @@ pnpm add @mikata/form
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `createForm(options)` | Form | Creates values, errors, status, input props, submit, and reset helpers. |
-| `form.getInputProps(path, options?)` | Fields | Connects DOM/UI inputs to form state. |
-| `form.onSubmit(onValid, onInvalid?)` | Submit | Validates and dispatches submit callbacks. |
+| `createForm(options)` | Form | Creates fine-grained field values, typed dot-paths, errors, isSubmitting, input props, async validation, submit, and reset helpers. |
+| `form.getInputProps(path, options?)` | Fields | Connects DOM/UI inputs to fine-grained form state. |
+| `form.onSubmit(onValid, onInvalid?), form.validateAsync()` | Submit | Validates (including async validators), tracks isSubmitting, and dispatches submit callbacks. |
 | `createFieldArray(form, path)` | Arrays | Manages repeatable nested fields. |
 | `zodResolver, valibotResolver, yupResolver, joiResolver, superstructResolver` | Resolvers | Validate with a schema library. Each is imported from @mikata/form/resolvers/<library>. |
 | `getPath, setPath` | Utilities | Read and write nested values by dotted path. |

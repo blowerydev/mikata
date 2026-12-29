@@ -3,7 +3,7 @@
  */
 
 import { computed, renderEffect, suppressLeakTracking, onCleanup } from '@mikata/reactivity';
-import { adoptElement, inject, _insert } from '@mikata/runtime';
+import { adoptElement, inject, splitProps, _insert } from '@mikata/runtime';
 import { RouterContext } from './outlet';
 import type { NavigateTarget } from './types';
 
@@ -26,32 +26,33 @@ export interface LinkProps {
   [key: string]: unknown;
 }
 
+const LINK_KEYS = [
+  'to',
+  'replace',
+  'class',
+  'activeClass',
+  'exactActiveClass',
+  'preload',
+  'children',
+] as const;
+
 /**
  * Navigation link component.
- * Renders an <a> element with click interception, active class,
- * and optional preloading.
+ * Renders an <a> element with click interception, reactive props, active
+ * class, and optional preloading.
  *
  * Usage:
- *   Link({ to: '/about', class: 'nav-link', activeClass: 'active' })
+ *   <Link to="/about" class="nav-link" activeClass="active">About</Link>
  */
 export function Link(props: LinkProps): Node {
   const { router } = inject(RouterContext);
-  const {
-    to,
-    replace = false,
-    class: className,
-    activeClass = 'active',
-    exactActiveClass,
-    preload,
-    children,
-    ...rest
-  } = props;
+  const [local, rest] = splitProps(props, LINK_KEYS);
 
   return adoptElement<HTMLAnchorElement>('a', (el) => {
-    const target = computed(() => router.resolve(to));
+    const target = computed(() => router.resolve(local.to));
     const href = () => target().href;
 
-    // Keep href in sync
+    // Keep href in sync reactively when `props.to` or router base changes
     renderEffect(() => {
       const value = href();
       if (!isSafeHref(value)) {
@@ -72,9 +73,12 @@ export function Link(props: LinkProps): Node {
     const isExactActive = computed(() => !target().external && current() === logicalTarget());
     const isActive = computed(() => isExactActive() || current().startsWith(logicalTarget() + '/'));
 
-    // Apply classes
+    // Apply classes reactively (including reactive `props.class`, `activeClass`, `exactActiveClass`)
     renderEffect(() => {
       const classes: string[] = [];
+      const className = local.class;
+      const activeClass = local.activeClass !== undefined ? local.activeClass : 'active';
+      const exactActiveClass = local.exactActiveClass;
       if (className) classes.push(className);
       if (isActive() && activeClass) classes.push(activeClass);
       if (isExactActive() && exactActiveClass) classes.push(exactActiveClass);
@@ -93,26 +97,58 @@ export function Link(props: LinkProps): Node {
       }
     });
 
+    // Forward additional attributes/events reactively before the router's
+    // click handler, so user onClick handlers can call preventDefault().
+    const attachedEvents = new Map<string, EventListener>();
+    const appliedAttrs = new Set<string>();
+    const restKeys = Object.keys(rest);
+    if (restKeys.length > 0) {
+      renderEffect(() => {
+        const seenAttrs = new Set<string>();
+        suppressLeakTracking(() => {
+          for (const key of restKeys) {
+            const value = rest[key];
+            if (isEventProp(key)) {
+              const eventName = eventNameForProp(key);
+              const prev = attachedEvents.get(eventName);
+              if (prev === value) continue;
+              if (prev) el.removeEventListener(eventName, prev);
+              if (typeof value === 'function') {
+                el.addEventListener(eventName, value as EventListener);
+                attachedEvents.set(eventName, value as EventListener);
+              } else {
+                attachedEvents.delete(eventName);
+              }
+            } else if (key === 'download') {
+              if (value === true) {
+                el.setAttribute('download', '');
+                seenAttrs.add('download');
+                appliedAttrs.add('download');
+              } else if (typeof value === 'string') {
+                el.setAttribute('download', value);
+                seenAttrs.add('download');
+                appliedAttrs.add('download');
+              }
+            } else if (typeof value === 'string' && shouldForwardStringAttribute(key)) {
+              el.setAttribute(key, value);
+              seenAttrs.add(key);
+              appliedAttrs.add(key);
+            }
+          }
+          for (const attr of appliedAttrs) {
+            if (!seenAttrs.has(attr)) {
+              el.removeAttribute(attr);
+              appliedAttrs.delete(attr);
+            }
+          }
+        });
+      });
+    }
+
     // Click handler - intercept navigation. Listener is bound to the
     // `<a>` we're about to return, so it GCs with the element when the
-    // link is removed from the DOM. `suppressLeakTracking` keeps the
-    // dev-mode detector from blaming this on a containing renderEffect
-    // (a parent `_insert` accessor frame, for instance).
+    // link is removed from the DOM.
     suppressLeakTracking(() => {
-      // Forward additional attributes/events before the router's own click
-      // handler, so user handlers can call preventDefault() to opt out.
-      for (const [key, value] of Object.entries(rest)) {
-        if (isEventProp(key)) {
-          if (typeof value === 'function') {
-            el.addEventListener(eventNameForProp(key), value as EventListener);
-          }
-        } else if (key === 'download' && value === true) {
-          el.setAttribute('download', '');
-        } else if (typeof value === 'string' && shouldForwardStringAttribute(key)) {
-          el.setAttribute(key, value);
-        }
-      }
-
       el.addEventListener('click', (e: MouseEvent) => {
         // Allow normal behavior for modified clicks
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -121,17 +157,19 @@ export function Link(props: LinkProps): Node {
           e.preventDefault();
           return;
         }
+        const to = local.to;
         if (target().external || (typeof to === 'string' && to.startsWith('#'))) return;
         if (el.hasAttribute('download') || (el.target && el.target !== '_self')) return;
         e.preventDefault();
-        router.navigate(to, { replace });
+        void router.navigate(to, { replace: local.replace ?? false });
       });
 
       const preloadTarget = (): void => {
         // Failed speculative imports are retried on real navigation.
-        void router.preload(to).catch(() => {});
+        void router.preload(local.to).catch(() => {});
       };
 
+      const preload = local.preload;
       if (preload === true || preload === 'hover') {
         el.addEventListener('mouseenter', preloadTarget, { once: true });
         el.addEventListener('focus', preloadTarget, { once: true });
@@ -146,8 +184,11 @@ export function Link(props: LinkProps): Node {
       }
     });
 
-    if (children !== undefined) {
-      _insert(el as HTMLElement, children as never);
+    if ('children' in local) {
+      const children = local.children;
+      if (children !== undefined) {
+        _insert(el as HTMLElement, children as never);
+      }
     }
   });
 }

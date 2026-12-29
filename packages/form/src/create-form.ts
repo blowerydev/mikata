@@ -1,6 +1,16 @@
-import { signal, computed, batch, untrack, effect } from '@mikata/reactivity';
+import {
+  signal,
+  computed,
+  batch,
+  untrack,
+  effect,
+  getCurrentScope,
+  type Signal,
+} from '@mikata/reactivity';
 import type {
   FieldArrayHandle,
+  FieldPath,
+  FieldPathValue,
   FormError,
   FormErrors,
   FormOptions,
@@ -17,6 +27,7 @@ import { setPath } from './utils/set-path';
 import {
   isThenable,
   runValidator,
+  runValidatorMaybeAsync,
   validateSingleFieldMaybeAsync,
 } from './validate';
 
@@ -46,6 +57,7 @@ export function createForm<Values extends object>(
   const [errorsSignal, setErrorsSignal] = signal<FormErrors>({});
   const [touchedSignal, setTouchedSignal] = signal<Record<string, boolean>>({});
   const [validatingSignal, setValidatingSignal] = signal<Record<string, boolean>>({});
+  const [isSubmitting, setIsSubmitting] = signal(false);
   // Per-path monotonic token - every new async run increments it, stale
   // resolutions compare their captured token against the current and bail if
   // they've been superseded.
@@ -53,16 +65,50 @@ export function createForm<Values extends object>(
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   // Field refs for focusing the first invalid field on submit failure.
   const fieldRefs = new Map<string, HTMLElement>();
+  // Per-path signals for fine-grained field reads so typing into one field
+  // doesn't notify inputs bound to unrelated fields.
+  const fieldSignals = new Map<string, Signal<unknown>>();
+  // Memoized field-array handles per path so repeated calls share key state.
+  const fieldArrays = new Map<string, FieldArrayHandle<any>>();
+
+  // Clean up any pending debounce timers and cancel in-flight async
+  // validations when the owning component/scope disposes.
+  getCurrentScope()?.addCleanup(() => {
+    for (const timer of debounceTimers.values()) clearTimeout(timer);
+    debounceTimers.clear();
+    for (const [path, token] of validationTokens) {
+      validationTokens.set(path, token + 1);
+    }
+  });
+
+  function getFieldSignal(path: string): Signal<unknown> {
+    let entry = fieldSignals.get(path);
+    if (!entry) {
+      entry = signal<unknown>(getPath(untrack(valuesSignal), path));
+      fieldSignals.set(path, entry);
+    }
+    return entry;
+  }
+
+  function pathsOverlap(a: string, b: string): boolean {
+    return a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
+  }
+
+  function writeValues(next: Values, changedPath?: string): void {
+    setValuesSignal(() => next);
+    for (const [path, [, setField]] of fieldSignals) {
+      if (changedPath === undefined || pathsOverlap(path, changedPath)) {
+        const nextVal = getPath(next, path);
+        setField(() => nextVal);
+      }
+    }
+  }
 
   const isDirtyComputed = computed(() => !deepEqual(initialSnapshot(), valuesSignal()));
   const isValidComputed = computed(() => Object.keys(errorsSignal()).length === 0);
 
-  function getValues(): Values {
-    return valuesSignal();
-  }
-
-  function getValue(path: string): unknown {
-    return getPath(valuesSignal(), path);
+  function getValue<P extends FieldPath<Values>>(path: P): FieldPathValue<Values, P> {
+    return getFieldSignal(path)[0]() as FieldPathValue<Values, P>;
   }
 
   function setPathValidating(path: string, pending: boolean): void {
@@ -125,9 +171,12 @@ export function createForm<Values extends object>(
     }
   }
 
-  function setFieldValue(path: string, value: unknown): void {
+  function setFieldValue<P extends FieldPath<Values>>(
+    path: P,
+    value: FieldPathValue<Values, P>,
+  ): void {
     batch(() => {
-      setValuesSignal(setPath(valuesSignal(), path, value));
+      writeValues(setPath(untrack(valuesSignal), path, value), path);
       if (clearInputErrorOnChange) clearFieldError(path);
       if (validateInputOnChange) {
         scheduleFieldValidation(path);
@@ -137,17 +186,17 @@ export function createForm<Values extends object>(
 
   function setValues(next: Partial<Values> | ((prev: Values) => Values)): void {
     batch(() => {
-      if (typeof next === 'function') {
-        setValuesSignal(next(valuesSignal()));
-      } else {
-        setValuesSignal({ ...valuesSignal(), ...next } as Values);
-      }
+      const current = untrack(valuesSignal);
+      const updated = typeof next === 'function'
+        ? next(current)
+        : ({ ...current, ...next } as Values);
+      writeValues(updated);
     });
   }
 
   function reset(): void {
     batch(() => {
-      setValuesSignal(deepClone(initialSnapshot()));
+      writeValues(deepClone(untrack(initialSnapshot)));
       setErrorsSignal({});
       setTouchedSignal({});
     });
@@ -156,8 +205,8 @@ export function createForm<Values extends object>(
   function initialize(values: Values): void {
     batch(() => {
       const cloned = deepClone(values);
-      setInitialSnapshot(cloned);
-      setValuesSignal(deepClone(cloned));
+      setInitialSnapshot(() => cloned);
+      writeValues(deepClone(cloned));
       setErrorsSignal({});
       setTouchedSignal({});
     });
@@ -184,7 +233,13 @@ export function createForm<Values extends object>(
   }
 
   function validate(): { hasErrors: boolean; errors: FormErrors } {
-    const errors = runValidator(validatorSpec, valuesSignal());
+    const errors = runValidator(validatorSpec, untrack(valuesSignal));
+    setErrorsSignal(errors);
+    return { hasErrors: Object.keys(errors).length > 0, errors };
+  }
+
+  async function validateAsync(): Promise<{ hasErrors: boolean; errors: FormErrors }> {
+    const errors = await runValidatorMaybeAsync(validatorSpec, untrack(valuesSignal));
     setErrorsSignal(errors);
     return { hasErrors: Object.keys(errors).length > 0, errors };
   }
@@ -213,9 +268,9 @@ export function createForm<Values extends object>(
     return !!map[path];
   }
 
-  function isDirty(path?: string): boolean {
+  function isDirty(path?: FieldPath<Values>): boolean {
     if (path == null) return isDirtyComputed();
-    return !deepEqual(getPath(initialSnapshot(), path), getPath(valuesSignal(), path));
+    return !deepEqual(getPath(initialSnapshot(), path), getFieldSignal(path)[0]());
   }
 
   function isTouched(path?: string): boolean {
@@ -241,7 +296,8 @@ export function createForm<Values extends object>(
   }
 
   function resetDirty(): void {
-    setInitialSnapshot(deepClone(valuesSignal()));
+    const snap = deepClone(untrack(valuesSignal));
+    setInitialSnapshot(() => snap);
   }
 
   function markTouched(path: string): void {
@@ -274,7 +330,7 @@ export function createForm<Values extends object>(
       } else {
         nextValue = eventOrValue;
       }
-      setFieldValue(path, nextValue);
+      setFieldValue(path as string as FieldPath<Values>, nextValue as never);
     };
 
     const onBlur = (): void => {
@@ -296,13 +352,13 @@ export function createForm<Values extends object>(
       Object.defineProperty(props, 'checked', {
         enumerable: true,
         configurable: true,
-        get: () => !!getPath(valuesSignal(), path),
+        get: () => !!getFieldSignal(path)[0](),
       });
     } else {
       Object.defineProperty(props, 'value', {
         enumerable: true,
         configurable: true,
-        get: () => getPath(valuesSignal(), path),
+        get: () => getFieldSignal(path)[0](),
       });
       // Mikata UI inputs use `onInput` for live updates (following DOM
       // conventions); `onChange` fires on blur. Emit both so the spread works
@@ -310,7 +366,8 @@ export function createForm<Values extends object>(
       if (type === 'input') {
         props.onInput = onChange;
       } else {
-        props.onValueChange = (val: unknown) => setFieldValue(path, val);
+        props.onValueChange = (val: unknown) =>
+          setFieldValue(path as string as FieldPath<Values>, val as never);
       }
     }
 
@@ -331,73 +388,116 @@ export function createForm<Values extends object>(
   // ── Array helpers ────────────────────────────────
   function insertListItem(path: string, item: unknown, index?: number): void {
     batch(() => {
-      const list = (getPath(valuesSignal(), path) as unknown[] | undefined) ?? [];
+      const current = untrack(valuesSignal);
+      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
       const next = list.slice();
       if (index == null || index >= next.length) next.push(item);
       else next.splice(index, 0, item);
-      setValuesSignal(setPath(valuesSignal(), path, next));
+      writeValues(setPath(current, path, next), path);
     });
   }
 
   function removeListItem(path: string, index: number): void {
     batch(() => {
-      const list = (getPath(valuesSignal(), path) as unknown[] | undefined) ?? [];
+      const current = untrack(valuesSignal);
+      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
       const next = list.slice();
       next.splice(index, 1);
-      setValuesSignal(setPath(valuesSignal(), path, next));
+      writeValues(setPath(current, path, next), path);
       // Shift errors/touched for following indices.
-      shiftPathMap(path, index, -1, errorsSignal(), setErrorsSignal);
-      shiftPathMap(path, index, -1, touchedSignal(), setTouchedSignal);
+      shiftPathMap(path, index, -1, untrack(errorsSignal), setErrorsSignal);
+      shiftPathMap(path, index, -1, untrack(touchedSignal), setTouchedSignal);
     });
   }
 
   function reorderListItem(path: string, { from, to }: { from: number; to: number }): void {
     batch(() => {
-      const list = (getPath(valuesSignal(), path) as unknown[] | undefined) ?? [];
+      const current = untrack(valuesSignal);
+      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
       if (from === to) return;
       const next = list.slice();
       const [item] = next.splice(from, 1);
       next.splice(to, 0, item);
-      setValuesSignal(setPath(valuesSignal(), path, next));
+      writeValues(setPath(current, path, next), path);
     });
   }
 
   function replaceListItem(path: string, index: number, item: unknown): void {
     batch(() => {
-      const list = (getPath(valuesSignal(), path) as unknown[] | undefined) ?? [];
+      const current = untrack(valuesSignal);
+      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
       const next = list.slice();
       next[index] = item;
-      setValuesSignal(setPath(valuesSignal(), path, next));
+      writeValues(setPath(current, path, next), path);
     });
+  }
+
+  function getOrCreateFieldArray<T = unknown>(path: string): FieldArrayHandle<T> {
+    let handle = fieldArrays.get(path);
+    if (!handle) {
+      handle = createFieldArray<T, Values>(form, path);
+      fieldArrays.set(path, handle);
+    }
+    return handle as FieldArrayHandle<T>;
+  }
+
+  function finishSubmitValidation(
+    errors: FormErrors,
+    event: Event,
+    onValid: (values: Values, event: Event) => void | Promise<void>,
+    onInvalid?: (errors: FormErrors, event: Event) => void,
+  ): void {
+    setErrorsSignal(errors);
+    if (Object.keys(errors).length > 0) {
+      // Mark all errored fields as touched so error UI shows immediately.
+      setTouchedSignal({
+        ...untrack(touchedSignal),
+        ...Object.fromEntries(Object.keys(errors).map((k) => [k, true])),
+      });
+      // Focus the first invalid field that registered a ref.
+      for (const key of Object.keys(errors)) {
+        const el = fieldRefs.get(key);
+        if (el) {
+          const focusable = findFocusable(el);
+          focusable?.focus();
+          break;
+        }
+      }
+      setIsSubmitting(false);
+      onInvalid?.(errors, event);
+      return;
+    }
+    const maybePromise = onValid(untrack(() => valuesSignal()), event);
+    if (isThenable(maybePromise)) {
+      setIsSubmitting(true);
+      Promise.resolve(maybePromise).finally(() => setIsSubmitting(false));
+    } else {
+      setIsSubmitting(false);
+    }
   }
 
   // ── Submit / reset ───────────────────────────────
   function onSubmit(
-    onValid: (values: Values, event: Event) => void,
+    onValid: (values: Values, event: Event) => void | Promise<void>,
     onInvalid?: (errors: FormErrors, event: Event) => void
   ): (event: Event) => void {
     return (event: Event) => {
       event.preventDefault();
-      const { hasErrors, errors } = validate();
-      if (hasErrors) {
-        // Mark all errored fields as touched so error UI shows immediately.
-        setTouchedSignal({
-          ...touchedSignal(),
-          ...Object.fromEntries(Object.keys(errors).map((k) => [k, true])),
-        });
-        // Focus the first invalid field that registered a ref.
-        for (const key of Object.keys(errors)) {
-          const el = fieldRefs.get(key);
-          if (el) {
-            const focusable = findFocusable(el);
-            focusable?.focus();
-            break;
-          }
-        }
-        onInvalid?.(errors, event);
+      const result = runValidatorMaybeAsync(validatorSpec, untrack(valuesSignal));
+      if (isThenable(result)) {
+        setIsSubmitting(true);
+        Promise.resolve(result).then(
+          (errors) => finishSubmitValidation(errors, event, onValid, onInvalid),
+          (err) => {
+            setIsSubmitting(false);
+            if (typeof console !== 'undefined') {
+              console.error('[mikata/form] async submit validation rejected:', err);
+            }
+          },
+        );
         return;
       }
-      onValid(untrack(() => valuesSignal()), event);
+      finishSubmitValidation(result, event, onValid, onInvalid);
     };
   }
 
@@ -417,11 +517,15 @@ export function createForm<Values extends object>(
    * Call `callback` when the value at `path` changes (deep comparison).
    * Returns an unsubscribe function.
    */
-  function watch(path: string, callback: (value: unknown) => void): () => void {
-    let last = untrack(() => getPath(valuesSignal(), path));
+  function watch<P extends FieldPath<Values>>(
+    path: P,
+    callback: (value: FieldPathValue<Values, P>) => void,
+  ): () => void {
+    const [readField] = getFieldSignal(path);
+    let last = untrack(readField);
     let primed = false;
     const dispose = effect(() => {
-      const cur = getPath(valuesSignal(), path);
+      const cur = readField();
       if (!primed) {
         primed = true;
         last = cur;
@@ -429,7 +533,7 @@ export function createForm<Values extends object>(
       }
       if (!deepEqual(cur, last)) {
         last = cur;
-        callback(cur);
+        callback(cur as FieldPathValue<Values, P>);
       }
     });
     return dispose as unknown as () => void;
@@ -442,10 +546,11 @@ export function createForm<Values extends object>(
 
     return {
       path: scopePath,
-      getInputProps: (path, opts) => getInputProps(join(path), opts),
-      setFieldValue: (path, value) => setFieldValue(join(path), value),
-      getValue: (path) => getPath(valuesSignal(), join(path)),
-      errors: () => {
+      getInputProps: (path, opts) => getInputProps(join(path) as FieldPath<Values>, opts),
+      setFieldValue: (path, value) =>
+        setFieldValue(join(path) as FieldPath<Values>, value as never),
+      getValue: (path) => getValue(join(path) as FieldPath<Values>),
+      get errors(): FormErrors {
         const all = errorsSignal();
         if (!prefix) return { ...all };
         const result: FormErrors = {};
@@ -463,7 +568,7 @@ export function createForm<Values extends object>(
       reorderListItem: (path, range) => reorderListItem(join(path), range),
       replaceListItem: (path, index, item) => replaceListItem(join(path), index, item),
       fieldArray: <T = unknown>(path: string): FieldArrayHandle<T> =>
-        createFieldArray<T, Values>(form, join(path)),
+        getOrCreateFieldArray<T>(join(path)),
       scope: (subPath) => scope(scopePath ? `${scopePath}.${subPath}` : subPath),
     };
   }
@@ -472,7 +577,6 @@ export function createForm<Values extends object>(
     get values() {
       return valuesSignal();
     },
-    getValues,
     getValue,
     setValues,
     setFieldValue,
@@ -488,11 +592,13 @@ export function createForm<Values extends object>(
     isValid: () => isValidComputed(),
     isDirty,
     isTouched,
+    isSubmitting,
     getTouched,
     getDirty,
     resetTouched,
     resetDirty,
     validate,
+    validateAsync,
     validateField,
     isValidating,
     getInputProps,
@@ -500,8 +606,8 @@ export function createForm<Values extends object>(
     removeListItem,
     reorderListItem,
     replaceListItem,
-    fieldArray: <T = unknown>(path: string): FieldArrayHandle<T> =>
-      createFieldArray<T, Values>(form, path),
+    fieldArray: <T = unknown>(path: FieldPath<Values>): FieldArrayHandle<T> =>
+      getOrCreateFieldArray<T>(path),
     onSubmit,
     onReset,
     getTransformedValues,

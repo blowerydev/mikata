@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { fireEvent } from '../src/index';
+import { describe, it, expect, afterEach } from 'vitest';
+import { signal } from '@mikata/reactivity';
+import { cleanup, fireEvent, renderContent, waitFor } from '../src/index';
 
 describe('fireEvent.click', () => {
   it('dispatches a real MouseEvent with the actual element as target', () => {
@@ -90,5 +91,37 @@ describe('fireEvent.blur', () => {
     fireEvent.blur(input);
     expect(document.activeElement).not.toBe(input);
     input.remove();
+  });
+});
+
+describe('semantic queries, cleanup(), and waitFor()', () => {
+  afterEach(() => cleanup());
+
+  it('supports getByRole, getByLabelText, getByTestId, and cleanup()', () => {
+    const res = renderContent(() => {
+      const wrap = document.createElement('div');
+      wrap.innerHTML =
+        '<label for="email">Email</label>' +
+        '<input id="email" type="text" data-testid="email-input" />' +
+        '<button>Submit Form</button>';
+      return wrap;
+    });
+
+    expect(res.getByRole('button', { name: 'Submit' }).tagName).toBe('BUTTON');
+    expect(res.getByLabelText('Email').id).toBe('email');
+    expect(res.getByTestId('email-input').id).toBe('email');
+    expect(document.body.contains(res.container)).toBe(true);
+
+    cleanup();
+    expect(document.body.contains(res.container)).toBe(false);
+  });
+
+  it('waitFor() retries until an async update settles', async () => {
+    const [ready, setReady] = signal(false);
+    setTimeout(() => setReady(true), 20);
+    await waitFor(() => {
+      if (!ready()) throw new Error('not ready');
+    });
+    expect(ready()).toBe(true);
   });
 });

@@ -62,25 +62,38 @@ it('runs a matched companion on SSR and client navigation, preserving cookies, q
   }
 });
 
-it('uses only the index loader when a layout and its page share a key', async () => {
+it('keeps both layout and index loader data distinct when they share a path', async () => {
   const layout = vi.fn(() => 'layout');
   const load = vi.fn(() => 'index');
   const tree = [{
-    path: '/', lazy: async () => ({ default: () => routeOutlet(), load: layout }),
+    path: '/',
+    lazy: async () => ({
+      default: () => {
+        const div = document.createElement('div');
+        div.appendChild(document.createTextNode(String(useLoaderData()()) + ':'));
+        div.appendChild(routeOutlet());
+        return div;
+      },
+      load: layout,
+    }),
     children: [{
-      path: '/', lazy: async () => ({
-        load, default: () => document.createTextNode(String(useLoaderData()())),
+      path: '/',
+      lazy: async () => ({
+        load,
+        default: () => document.createTextNode(String(useLoaderData()())),
       }),
     }],
   }];
   const ssr = await renderRoute(tree, { url: '/' });
-  expect(ssr.loaderData['/']).toEqual({ data: 'index' });
+  expect(ssr.loaderData['0:/']).toEqual({ data: 'layout' });
+  expect(ssr.loaderData['1:/']).toEqual({ data: 'index' });
+  expect(ssr.html).toContain('layout:index');
   const root = document.createElement('div');
   const app = mount(tree, root, { history: 'memory', scrollBehavior: false });
   try {
     await app.ready;
-    expect(root.textContent).toBe('index');
-    expect(layout).not.toHaveBeenCalled();
+    expect(root.textContent).toBe('layout:index');
+    expect(layout).toHaveBeenCalledTimes(2);
     expect(load).toHaveBeenCalledTimes(2);
   } finally {
     app.dispose();

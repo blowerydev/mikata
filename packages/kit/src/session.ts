@@ -32,7 +32,14 @@
  *   }
  */
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  constantTimeEqual,
+  fromBase64Url,
+  hmacSha256,
+  toBase64Url,
+  utf8Decode,
+  utf8Encode,
+} from './crypto';
 import type { CookieOptions, Cookies } from './cookies';
 
 export interface SessionCookieOptions {
@@ -120,7 +127,7 @@ export function createSessionCookie<T>(
  * any extra escaping.
  */
 function sign(value: unknown, secret: string): string {
-  const payload = toBase64Url(Buffer.from(JSON.stringify(value), 'utf8'));
+  const payload = toBase64Url(utf8Encode(JSON.stringify(value)));
   const sig = hmac(payload, secret);
   return `${payload}.${sig}`;
 }
@@ -128,9 +135,8 @@ function sign(value: unknown, secret: string): string {
 /**
  * Verify a signed cookie against every supplied secret. Returns the
  * decoded payload on match, `null` on any failure (missing separator,
- * bad signature, malformed JSON, etc.). Constant-time comparison —
- * `timingSafeEqual` — prevents an attacker from probing signatures
- * one byte at a time.
+ * bad signature, malformed JSON, etc.). Constant-time comparison
+ * prevents an attacker from probing signatures one byte at a time.
  */
 function verify<T>(raw: string, secrets: readonly string[]): T | null {
   const sep = raw.lastIndexOf('.');
@@ -143,10 +149,8 @@ function verify<T>(raw: string, secrets: readonly string[]): T | null {
   let match = false;
   for (const secret of secrets) {
     const expected = fromBase64Url(hmac(payload, secret));
-    // Length check cheaply rules out a different-encoding mismatch so
-    // timingSafeEqual (which throws on length mismatch) never fires.
     if (!expected || expected.length !== providedBuf.length) continue;
-    if (timingSafeEqual(providedBuf, expected)) {
+    if (constantTimeEqual(providedBuf, expected)) {
       match = true;
       break;
     }
@@ -156,34 +160,12 @@ function verify<T>(raw: string, secrets: readonly string[]): T | null {
   const bytes = fromBase64Url(payload);
   if (!bytes) return null;
   try {
-    return JSON.parse(bytes.toString('utf8')) as T;
+    return JSON.parse(utf8Decode(bytes)) as T;
   } catch {
     return null;
   }
 }
 
 function hmac(payload: string, secret: string): string {
-  const mac = createHmac('sha256', secret);
-  mac.update(payload, 'utf8');
-  return toBase64Url(mac.digest());
-}
-
-function toBase64Url(buf: Buffer): string {
-  return buf
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-}
-
-function fromBase64Url(value: string): Buffer | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
-  const pad = value.length % 4;
-  const padded = pad === 0 ? value : value + '='.repeat(4 - pad);
-  const standard = padded.replace(/-/g, '+').replace(/_/g, '/');
-  try {
-    return Buffer.from(standard, 'base64');
-  } catch {
-    return null;
-  }
+  return toBase64Url(hmacSha256(secret, payload));
 }

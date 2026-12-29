@@ -12,6 +12,8 @@ import type {
   MatchedRoute,
   NavigateTarget,
   NavigateOptions,
+  NavigationResult,
+  SearchParamsOptions,
   HistoryAdapter,
   HistoryLocation,
   RouteGuard,
@@ -107,9 +109,45 @@ export function createRouter(options: RouterOptions): Router {
   const hash = computed(() => currentRoute().hash);
 
   // --- Initial route resolution ---
-  resolveAndSet(history.location.pathname, history.location.search, history.location.hash);
+  const initialRoute = resolveAndSet(
+    history.location.pathname,
+    history.location.search,
+    history.location.hash,
+  );
 
-  work.start(currentRoute(), history.location, true);
+  const initialGuards =
+    options.runInitialGuards !== false
+      ? [
+          ...globalGuards,
+          ...(initialRoute.matches.length > 0 ? collectGuards(initialRoute.matches) : []),
+        ]
+      : [];
+
+  let initialReady: Promise<void> = Promise.resolve();
+  if (initialGuards.length > 0) {
+    const initSignal = beginAttempt();
+    setIsNavigating(true);
+    initialReady = runGuards(initialGuards, initialRoute, null, initSignal)
+      .then(async (result) => {
+        if (initSignal.aborted || disposed) return;
+        if (result === true) {
+          work.start(currentRoute(), history.location, true);
+          await work.whenReady();
+          return;
+        }
+        if (result === false) {
+          return;
+        }
+        // Redirect from initial guard
+        await navigate(result, { replace: true });
+        await work.whenReady();
+      })
+      .finally(() => {
+        if (!initSignal.aborted) setIsNavigating(false);
+      });
+  } else {
+    work.start(initialRoute, history.location, true);
+  }
 
   // --- Listen for history changes (back/forward) ---
   // Set while the router writes history itself, so the listener only
@@ -239,11 +277,11 @@ export function createRouter(options: RouterOptions): Router {
   async function navigate(
     to: NavigateTarget,
     opts: NavigateOptions = {}
-  ): Promise<void> {
+  ): Promise<NavigationResult> {
     const { path: targetPath, pathname, search, hash: hashPart, external } = resolve(to);
     if (external) throw new Error('Router navigation requires an app path');
     const prevRoute = currentRoute();
-    if (disposed) return;
+    if (disposed) return { status: 'aborted' };
     const signal = beginAttempt();
 
     setIsNavigating(true);
@@ -265,12 +303,12 @@ export function createRouter(options: RouterOptions): Router {
       if (allGuards.length > 0) {
         const result = await runGuards(allGuards, provisionalRoute, prevRoute, signal);
         // A newer navigation started while the guards ran; it wins.
-        if (signal.aborted) return;
-        if (result === false) return;
+        if (signal.aborted) return { status: 'aborted' };
+        if (result === false) return { status: 'blocked' };
         if (result !== true && result != null) {
           // Redirect
           await navigate(result, { replace: true });
-          return;
+          return { status: 'redirected' };
         }
       }
 
@@ -309,8 +347,10 @@ export function createRouter(options: RouterOptions): Router {
         }
       });
       for (const fn of afterGuards) fn(newRoute, prevRoute);
+      return { status: 'committed' };
     } catch (err) {
       if (!signal.aborted) throw err;
+      return { status: 'aborted' };
     } finally {
       if (!signal.aborted) setIsNavigating(false);
     }
@@ -321,7 +361,8 @@ export function createRouter(options: RouterOptions): Router {
   // ---------------------------------------------------------------------------
 
   function setSearchParams(
-    updater: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)
+    updater: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>),
+    searchOpts?: SearchParamsOptions,
   ): void {
     if (disposed) return;
     attempt?.abort();
@@ -341,10 +382,15 @@ export function createRouter(options: RouterOptions): Router {
     // A search-param update isn't a navigation: no guards, no listener pass.
     ownHistoryWrite = true;
     try {
-      history.replace(newPath);
+      if (searchOpts?.replace === false) {
+        history.push(newPath);
+      } else {
+        history.replace(newPath);
+      }
     } finally {
       ownHistoryWrite = false;
     }
+    currentIndex = history.location.index;
 
     setLocation(history.location);
     setCurrentRoute({
@@ -375,7 +421,7 @@ export function createRouter(options: RouterOptions): Router {
     views: { notFound, lazyFallback: options.lazyFallback, errorFallback: options.errorFallback },
     pending: work.pending,
     navigationError: work.error,
-    whenReady: work.whenReady,
+    whenReady: () => initialReady.then(() => work.whenReady()),
     retry() {
       if (!disposed) work.retry(currentRoute(), location());
     },

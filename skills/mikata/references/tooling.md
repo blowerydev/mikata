@@ -296,19 +296,20 @@ pnpm add -D vitest jsdom @mikata/testing
 `renderComponent()` appends a new container to `document.body`, renders the component into it, and returns helpers for querying and cleanup.
 
 ```ts
-import { describe, expect, it } from 'vitest';
-import { renderComponent, fireEvent, waitForUpdate } from '@mikata/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, renderComponent, fireEvent, waitFor } from '@mikata/testing';
 import { Counter } from './Counter';
+
+afterEach(cleanup);
 
 describe('Counter', () => {
   it('increments after a click', async () => {
     const view = renderComponent(Counter, { initial: 0 });
 
-    fireEvent.click(view.get('button'));
-    await waitForUpdate();
-
-    expect(view.text()).toContain('1');
-    view.dispose();
+    fireEvent.click(view.getByRole('button'));
+    await waitFor(() => {
+      expect(view.text()).toContain('1');
+    });
   });
 });
 ```
@@ -348,12 +349,14 @@ view.dispose();
 | `renderComponent(Component, props?)` | Mounts a component and returns query helpers plus `dispose()`. |
 | `renderContent(fn)` | Mounts arbitrary DOM-producing content. |
 | `fireEvent.click/input/change/keyDown` | Dispatches browser-shaped events and updates input values before dispatch. |
+| `cleanup()` | Disposes every mounted test container (call in `afterEach(cleanup)`). |
+| `waitFor(assertion, options?)` | Repeatedly flushes and polls an assertion until it passes or times out. |
 | `waitForUpdate()` | Runs `flushSync()`, then awaits one microtask. |
 | `flush()` | Synchronously flushes pending reactive work. |
 
 ### Query helpers
 
-The render result includes `get()`, `query()`, `getAll()`, `findByText()`, `text()`, and `html()`. `get()` throws with the container HTML when nothing matches, which makes failed assertions easier to read.
+The render result includes accessible queries (`getByRole()`, `queryByRole()`, `getByLabelText()`, `queryByLabelText()`, `getByTestId()`, `queryByTestId()`) alongside CSS/text helpers (`get()`, `query()`, `getAll()`, `findByText()`, `text()`, and `html()`). Throwing queries include the container HTML when nothing matches, which makes failed assertions easier to read.
 
 ### Common patterns
 

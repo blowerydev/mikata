@@ -471,3 +471,16 @@ describe('imports', () => {
     expect(output).not.toContain('renderEffect');
   });
 });
+
+describe('component spread ordering', () => {
+  it('preserves left-to-right precedence across explicit props and spreads', () => {
+    const output = transform(`const el = <Button variant="primary" {...overrides} disabled />;`);
+    expect(output).toContain('_mergeProps({');
+    const idxVariant = output.indexOf('variant: "primary"');
+    const idxOverrides = output.indexOf('overrides');
+    const idxDisabled = output.indexOf('disabled: true');
+    expect(idxVariant).toBeGreaterThan(-1);
+    expect(idxOverrides).toBeGreaterThan(idxVariant);
+    expect(idxDisabled).toBeGreaterThan(idxOverrides);
+  });
+});

@@ -21,8 +21,10 @@ export {
   batch,
   on,
   createScope,
+  createRoot,
   createLazyScope,
   onCleanup,
+  onError,
   getCurrentScope,
   runWithOwner,
   handleError,
@@ -34,6 +36,8 @@ export type {
   Signal,
   ReadSignal,
   WriteSignal,
+  SignalOptions,
+  ComputedOptions,
   Scope,
   ReactiveNode,
 } from '@mikata/reactivity';
@@ -42,15 +46,6 @@ export type {
 export {
   render,
   hydrate,
-  // Compiler helpers. Compiled output imports these from @mikata/runtime
-  // directly.
-  _createElement,
-  _setProp,
-  _insert,
-  _createFragment,
-  _createComponent,
-  _spread,
-  _mergeProps,
   mergeProps,
   reactiveProps,
   splitProps,
@@ -96,9 +91,11 @@ export type {
   RenderOptions,
   HydrateOptions,
   HydrateDeferStrategy,
+  ShowOptions,
   EachOptions,
   RawHTMLProps,
   TransitionOptions,
+  TransitionGroupOptions,
   SuspenseProps,
   SuspenseBoundary,
   LazyOptions,
@@ -121,11 +118,12 @@ export type {
 // Store
 export {
   createStore,
-  derived,
   createQuery,
   createMutation,
-  invalidateTag,
   invalidateTags,
+  createQueryClient,
+  provideQueryClient,
+  useQueryClient,
 } from '@mikata/store';
 
 export type {
@@ -134,6 +132,9 @@ export type {
   QueryResult,
   MutationOptions,
   MutationResult,
+  QueryClient,
+  QueryClientOptions,
+  PrefetchQueryOptions,
 } from '@mikata/store';
 
 // i18n
@@ -162,6 +163,8 @@ export {
 } from '@mikata/form';
 
 export type {
+  FieldPath,
+  FieldPathValue,
   FormOptions,
   FormError,
   FormErrors,
@@ -221,6 +224,10 @@ export type {
   RouteMatch,
   NavigateTarget,
   NavigateOptions,
+  NavigationStatus,
+  NavigationResult,
+  SearchParamsOptions,
+  SetSearchParams,
   RouteGuard,
   GuardResult,
   SearchParamDef,

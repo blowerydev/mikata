@@ -26,7 +26,7 @@ export function createLocalStorage<T>(
     if (typeof valueOrUpdater === 'function') {
       rawSet(valueOrUpdater as (prev: T) => T);
     } else {
-      rawSet(valueOrUpdater);
+      rawSet(() => valueOrUpdater);
     }
     try {
       localStorage.setItem(key, JSON.stringify(get()));

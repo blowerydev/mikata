@@ -20,6 +20,7 @@
  * produces the same final state.
  */
 
+import { signal, type ReadSignal } from '@mikata/reactivity';
 import { stripBase, type Router } from '@mikata/router';
 import { adoptElement, createContext, isHydrating, provide, inject, useEventListener } from '@mikata/runtime';
 import type { ActionStore } from './action';
@@ -94,18 +95,79 @@ export interface FormSubmitResponse {
  * update here is visible to every `useLoaderData()` / `useActionData()`
  * reader in the tree.
  */
+export interface SubmissionState {
+  /** `true` while an enhanced `<Form>` submission is in flight. */
+  isSubmitting: ReadSignal<boolean>;
+  /** HTTP method of the active submission, or `null` when idle. */
+  method: ReadSignal<string | null>;
+  /** Target action URL of the active submission, or `null` when idle. */
+  action: ReadSignal<string | null>;
+  /** Submitted `FormData` while in flight, or `null` when idle. */
+  formData: ReadSignal<FormData | null>;
+}
+
+interface InternalSubmissionStore extends SubmissionState {
+  start(info: { method: string; action: string; formData: FormData }): void;
+  finish(): void;
+}
+
+function createSubmissionStore(): InternalSubmissionStore {
+  const [isSubmitting, setIsSubmitting] = signal(false);
+  const [method, setMethod] = signal<string | null>(null);
+  const [action, setAction] = signal<string | null>(null);
+  const [formData, setFormData] = signal<FormData | null>(null);
+  return {
+    isSubmitting,
+    method,
+    action,
+    formData,
+    start(info) {
+      setMethod(info.method);
+      setAction(info.action);
+      setFormData(info.formData);
+      setIsSubmitting(true);
+    },
+    finish() {
+      setIsSubmitting(false);
+      setMethod(null);
+      setAction(null);
+      setFormData(null);
+    },
+  };
+}
+
+const IDLE_SUBMISSION: SubmissionState = createSubmissionStore();
+
+const SubmissionContext = createContext<SubmissionState>(IDLE_SUBMISSION);
+
+/**
+ * Reactive submission state for the enclosing `<Form>` (or the nearest
+ * active enhanced `<Form>` under `mount()`). Safe to call outside any form
+ * (returns idle signals).
+ */
+export function useSubmission(): SubmissionState {
+  return inject(SubmissionContext);
+}
+
+/** Alias of `useSubmission()` for form-status UI components (e.g. submit buttons). */
+export const useFormStatus = useSubmission;
+
 export interface FormContextValue {
   router: Router;
   actionStore: ActionStore;
   loaderStore: LoaderStore;
   currentUrl?: () => string;
+  /** @internal */
+  submission?: InternalSubmissionStore;
 }
 
-export const FormContext = createContext<FormContextValue>();
+export const FormContext = createContext<FormContextValue | undefined>(undefined);
 
 /** Seed the Form context — called by kit's `mount()` internally. */
 export function provideFormContext(value: FormContextValue): void {
-  provide(FormContext, value);
+  const submission = value.submission ?? createSubmissionStore();
+  provide(FormContext, { ...value, submission });
+  provide(SubmissionContext, submission);
 }
 
 /**
@@ -130,16 +192,13 @@ function hiddenField(name: string, value: string): void {
 
 export function Form(props: FormProps): HTMLFormElement {
   // Pull the kit context at render time — the submit listener fires
-  // asynchronously, after the reactive scope has unwound, so inject()
-  // inside the handler would either return undefined or throw. Capturing
-  // here also lets us skip installing the listener entirely when no
-  // provider is present, so the form falls back to native submission.
-  let ctx: FormContextValue | undefined;
-  try {
-    ctx = inject(FormContext);
-  } catch {
-    ctx = undefined;
-  }
+  // asynchronously, after the reactive scope has unwound.
+  const ctx = inject(FormContext);
+
+  // Per-form reactive submission store so `useSubmission()` inside this
+  // `<Form>` tracks this specific form's in-flight submission.
+  const localSubmission = createSubmissionStore();
+  provide(SubmissionContext, localSubmission);
 
   // CSRF token is also captured at render time. Both `provideCsrfToken`
   // paths (server + client) seed it outside the submit handler's scope,
@@ -186,7 +245,7 @@ export function Form(props: FormProps): HTMLFormElement {
       if (!enhanceCtx) return;
       // Delegate to the enhanced submit path. It calls preventDefault()
       // itself so the browser doesn't also do a native submit.
-      void enhancedSubmit(form, event as SubmitEvent, enhanceCtx, capturedCsrf);
+      void enhancedSubmit(form, event as SubmitEvent, enhanceCtx, capturedCsrf, localSubmission);
     });
   }
 
@@ -198,10 +257,11 @@ async function enhancedSubmit(
   event: SubmitEvent,
   ctx: FormContextValue,
   csrfToken: string | undefined,
+  localSubmission: InternalSubmissionStore,
 ): Promise<void> {
   event.preventDefault();
 
-  const { router, actionStore, loaderStore } = ctx;
+  const { router, actionStore, loaderStore, submission: globalSubmission } = ctx;
   const method = (form.dataset.mikataMethod || form.method || 'post').toUpperCase();
   const actionUrl = form.getAttribute('action') || ctx.currentUrl?.() || router.route().path;
 
@@ -211,101 +271,110 @@ async function enhancedSubmit(
   // `multipart/form-data`.
   const formData = new FormData(form, event.submitter ?? undefined);
 
-  // Duplicate the token onto a header as well. The server accepts
-  // either, so if the hidden input was stripped by an earlier handler
-  // or the form was assembled without `<Form>`'s injection path, the
-  // header still carries the proof-of-same-origin.
-  const submitHeaders: Record<string, string> = {
-    Accept: 'application/json',
-    [FORM_SUBMIT_HEADER]: '1',
-  };
-  if (csrfToken) submitHeaders[CSRF_HEADER] = csrfToken;
+  const info = { method, action: actionUrl, formData };
+  localSubmission.start(info);
+  globalSubmission?.start(info);
 
-  let response: Response;
   try {
-    response = await fetch(actionUrl, {
-      method,
-      body: formData,
-      headers: submitHeaders,
-    });
-  } catch (err) {
-    // Network/CORS failure. Surface under the current route's
-    // fullPath so `useActionData()` in the form's own subtree can
-    // react via its ErrorBoundary.
-    const leaf = router.route().matches.at(-1);
-    if (leaf) actionStore.setError(leaf.route.fullPath, err);
-    return;
-  }
+    // Duplicate the token onto a header as well. The server accepts
+    // either, so if the hidden input was stripped by an earlier handler
+    // or the form was assembled without `<Form>`'s injection path, the
+    // header still carries the proof-of-same-origin.
+    const submitHeaders: Record<string, string> = {
+      Accept: 'application/json',
+      [FORM_SUBMIT_HEADER]: '1',
+    };
+    if (csrfToken) submitHeaders[CSRF_HEADER] = csrfToken;
 
-  // Redirect-as-payload: the action returned a Response with a
-  // Location header, and the adapter forwarded that into JSON
-  // instead of actually redirecting (so we stay on the page until
-  // the stores settle).
-  let payload: FormSubmitResponse = {};
-  if (response.headers.get('content-type')?.includes('application/json')) {
+    let response: Response;
     try {
-      payload = (await response.json()) as FormSubmitResponse;
+      response = await fetch(actionUrl, {
+        method,
+        body: formData,
+        headers: submitHeaders,
+      });
     } catch (err) {
-      if (__DEV__) {
-        // eslint-disable-next-line no-console
-        console.warn('[mikata/kit] Form response was not valid JSON:', err);
+      // Network/CORS failure. Surface under the current route's
+      // fullPath so `useActionData()` in the form's own subtree can
+      // react via its ErrorBoundary.
+      const leaf = router.route().matches.at(-1);
+      if (leaf) actionStore.setError(leaf.route.fullPath, err);
+      return;
+    }
+
+    // Redirect-as-payload: the action returned a Response with a
+    // Location header, and the adapter forwarded that into JSON
+    // instead of actually redirecting (so we stay on the page until
+    // the stores settle).
+    let payload: FormSubmitResponse = {};
+    if (response.headers.get('content-type')?.includes('application/json')) {
+      try {
+        payload = (await response.json()) as FormSubmitResponse;
+      } catch (err) {
+        if (__DEV__) {
+          // eslint-disable-next-line no-console
+          console.warn('[mikata/kit] Form response was not valid JSON:', err);
+        }
       }
     }
-  }
 
-  // The server hands back already-tagged entries ({ data } or { error });
-  // the store's `set()` helpers would wrap them a second time, so pick
-  // the right branch and pass the unwrapped payload through. A restored
-  // Error instance round-trips through setError()'s serializer so the
-  // stored shape matches every other error path.
-  if (payload.actionData) {
-    for (const [fullPath, entry] of Object.entries(payload.actionData)) {
-      if (entry && typeof entry === 'object' && 'error' in entry) {
-        const e = (entry as { error: { message: string; name: string } }).error;
-        const err = new Error(e.message);
-        err.name = e.name;
-        actionStore.setError(fullPath, err);
-      } else {
-        actionStore.set(
-          fullPath,
-          (entry as { data: unknown } | undefined)?.data,
+    // The server hands back already-tagged entries ({ data } or { error });
+    // the store's `set()` helpers would wrap them a second time, so pick
+    // the right branch and pass the unwrapped payload through. A restored
+    // Error instance round-trips through setError()'s serializer so the
+    // stored shape matches every other error path.
+    if (payload.actionData) {
+      for (const [fullPath, entry] of Object.entries(payload.actionData)) {
+        if (entry && typeof entry === 'object' && 'error' in entry) {
+          const e = (entry as { error: { message: string; name: string } }).error;
+          const err = new Error(e.message);
+          err.name = e.name;
+          actionStore.setError(fullPath, err);
+        } else {
+          actionStore.set(
+            fullPath,
+            (entry as { data: unknown } | undefined)?.data,
+          );
+        }
+      }
+    }
+    if (payload.loaderData) {
+      for (const [fullPath, entry] of Object.entries(payload.loaderData)) {
+        if (entry && typeof entry === 'object' && 'error' in entry) {
+          const e = (entry as { error: { message: string; name: string } }).error;
+          const err = new Error(e.message);
+          err.name = e.name;
+          loaderStore.setError(fullPath, err);
+        } else {
+          loaderStore.set(
+            fullPath,
+            (entry as { data: unknown } | undefined)?.data,
+          );
+        }
+      }
+    }
+
+    if (payload.redirect) {
+      await followRedirect(router, payload.redirect.url);
+      return;
+    }
+
+    // A failure the server didn't describe per-route — CSRF rejection (403),
+    // body too large (413), a crashed render (500) — would otherwise leave
+    // the form looking like nothing happened.
+    const described = payload.actionData && Object.keys(payload.actionData).length > 0;
+    if (!response.ok && !described) {
+      const leaf = router.route().matches.at(-1);
+      if (leaf) {
+        actionStore.setError(
+          leaf.route.fullPath,
+          new Error(`Form submission failed with status ${response.status}`),
         );
       }
     }
-  }
-  if (payload.loaderData) {
-    for (const [fullPath, entry] of Object.entries(payload.loaderData)) {
-      if (entry && typeof entry === 'object' && 'error' in entry) {
-        const e = (entry as { error: { message: string; name: string } }).error;
-        const err = new Error(e.message);
-        err.name = e.name;
-        loaderStore.setError(fullPath, err);
-      } else {
-        loaderStore.set(
-          fullPath,
-          (entry as { data: unknown } | undefined)?.data,
-        );
-      }
-    }
-  }
-
-  if (payload.redirect) {
-    await followRedirect(router, payload.redirect.url);
-    return;
-  }
-
-  // A failure the server didn't describe per-route — CSRF rejection (403),
-  // body too large (413), a crashed render (500) — would otherwise leave
-  // the form looking like nothing happened.
-  const described = payload.actionData && Object.keys(payload.actionData).length > 0;
-  if (!response.ok && !described) {
-    const leaf = router.route().matches.at(-1);
-    if (leaf) {
-      actionStore.setError(
-        leaf.route.fullPath,
-        new Error(`Form submission failed with status ${response.status}`),
-      );
-    }
+  } finally {
+    localSubmission.finish();
+    globalSubmission?.finish();
   }
 }
 

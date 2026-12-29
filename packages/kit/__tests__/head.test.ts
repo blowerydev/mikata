@@ -247,4 +247,48 @@ describe('useMeta integrated via renderRoute', () => {
     const { headTags } = await renderRoute(routes, { url: '/' });
     expect(headTags).toBe('');
   });
+
+  it('collects and serializes htmlAttrs, bodyAttrs, and JSON-LD script tags safely', async () => {
+    const Page = () => {
+      useMeta({
+        title: 'Article',
+        htmlAttrs: { lang: 'ja', dir: 'ltr' },
+        bodyAttrs: { class: 'reader' },
+        script: [
+          {
+            id: 'ld',
+            type: 'application/ld+json',
+            children: '{"title":"</script><alert>"}',
+          },
+        ],
+      });
+      return _template('<p>p</p>').cloneNode(true) as never;
+    };
+    const routes = [{ path: '/', lazy: async () => ({ default: Page }) }];
+    const result = await renderRoute(routes, { url: '/' });
+    expect(result.htmlAttrs).toEqual({ lang: 'ja', dir: 'ltr' });
+    expect(result.bodyAttrs).toEqual({ class: 'reader' });
+    expect(result.headTags).toContain('type="application/ld+json"');
+    expect(result.headTags).toContain('<\\/script>');
+    expect(result.headTags).not.toContain('</script><alert>');
+  });
+
+  it('applies and restores htmlAttrs, bodyAttrs, and script tags on the client DOM', () => {
+    const reg = createDomMetaRegistry(document.head);
+    const prevLang = document.documentElement.getAttribute('lang');
+    const cleanup = reg.register({
+      htmlAttrs: { lang: 'fr' },
+      bodyAttrs: { 'data-page': 'home' },
+      script: [{ id: 'jsonld', type: 'application/ld+json', children: '{"ok":true}' }],
+    });
+
+    expect(document.documentElement.getAttribute('lang')).toBe('fr');
+    expect(document.body.getAttribute('data-page')).toBe('home');
+    expect(document.head.querySelector('script#jsonld')?.textContent).toBe('{"ok":true}');
+
+    cleanup();
+    expect(document.documentElement.getAttribute('lang')).toBe(prevLang);
+    expect(document.body.getAttribute('data-page')).toBeNull();
+    expect(document.head.querySelector('script#jsonld')).toBeNull();
+  });
 });

@@ -37,12 +37,18 @@ export function createI18n<T extends Record<string, unknown>>(
   const getFallbackMessages = () =>
     messagesCache.get(options.fallbackLocale);
 
+  let loadSeq = 0;
+
   /**
    * Switch locale. If the locale isn't cached, loads it via the loader.
-   * The locale signal updates only after loading completes.
+   * Overlapping calls are ordered by a monotonic sequence number so a slower
+   * earlier load cannot overwrite a newer locale selection or clear `loading`
+   * while a newer load is still in flight.
    */
   async function setLocale(newLocale: string): Promise<void> {
     if (newLocale === locale()) return;
+
+    const seq = ++loadSeq;
 
     if (!messagesCache.has(newLocale)) {
       if (!options.loader) {
@@ -55,11 +61,13 @@ export function createI18n<T extends Record<string, unknown>>(
         const msgs = await options.loader(newLocale);
         messagesCache.set(newLocale, msgs);
       } finally {
-        setLoading(false);
+        if (seq === loadSeq) setLoading(false);
       }
     }
 
-    setLocaleRaw(newLocale);
+    if (seq === loadSeq) {
+      setLocaleRaw(newLocale);
+    }
   }
 
   // Build t() with .plural attached

@@ -5,7 +5,15 @@
  * Each component gets its own reactive scope for automatic cleanup.
  */
 
-import { createScope, getCurrentScope, onCleanup, untrack, type Scope } from '@mikata/reactivity';
+import {
+  createScope,
+  getCurrentScope,
+  onCleanup,
+  onError,
+  runWithOwner,
+  untrack,
+  type Scope,
+} from '@mikata/reactivity';
 import { trackComponent } from './devtools';
 import { isSSR } from './env';
 
@@ -90,8 +98,13 @@ export function moveComponentScope(
 
 /**
  * Register a callback to run after the component is mounted to the DOM.
+ *
+ * The callback runs inside the component's owning scope, so `onCleanup()`,
+ * `inject()`, and scope-bound hooks (`useResizeObserver`, `useEventListener`,
+ * etc.) bind to that scope cleanly. If the callback returns a cleanup
+ * function, it is registered on the owning scope (matching `effect()`).
  */
-export function onMount(fn: () => void): void {
+export function onMount(fn: () => void | (() => void)): void {
   // `onMount` is a browser lifecycle hook — there is no "mount" server-side.
   // Skip entirely during SSR so user code that touches `window`, refs, or
   // DOM APIs doesn't throw inside a string-building render.
@@ -102,12 +115,19 @@ export function onMount(fn: () => void): void {
   const scope = getCurrentScope();
   queueMicrotask(() => {
     if (scope?.disposed) return;
-    fn();
+    const cleanup = runWithOwner(scope, fn);
+    if (typeof cleanup === 'function') {
+      if (scope && !scope.disposed) {
+        scope.addCleanup(cleanup);
+      } else if (scope?.disposed) {
+        cleanup();
+      }
+    }
   });
 }
 
-// onCleanup is re-exported from @mikata/reactivity
-export { onCleanup };
+// onCleanup and onError are re-exported from @mikata/reactivity
+export { onCleanup, onError };
 
 /**
  * A mutable ref container for holding a DOM element reference.

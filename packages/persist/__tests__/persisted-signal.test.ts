@@ -303,4 +303,40 @@ describe('failed initial read', () => {
     await expect(saved.ready).resolves.toBeUndefined();
     expect(saved[0]()).toBe(5);
   });
+
+  it('exposes controls as 3rd tuple element, invokes onError, and supports debounced writes', async () => {
+    vi.useFakeTimers();
+    const errors: Array<{ op: string }> = [];
+    const writes: string[] = [];
+    const [val, setVal, ctrl] = persistedSignal('debounced', 'a', {
+      sync: false,
+      debounce: 50,
+      onError: (_err, op) => errors.push({ op }),
+      storage: {
+        getItem: () => null,
+        setItem: (_k, v) => {
+          writes.push(v);
+          if (v === '"fail"') throw new Error('quota');
+        },
+        removeItem: () => {},
+      },
+    });
+
+    setVal('b');
+    setVal('c');
+    expect(val()).toBe('c');
+    expect(writes).toEqual([]);
+
+    vi.advanceTimersByTime(50);
+    expect(writes).toEqual(['"c"']);
+
+    setVal('fail');
+    vi.advanceTimersByTime(50);
+    expect(errors).toEqual([{ op: 'write' }]);
+
+    ctrl.clear();
+    expect(val()).toBe('a');
+    ctrl.dispose();
+    vi.useRealTimers();
+  });
 });

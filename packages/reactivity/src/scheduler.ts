@@ -147,10 +147,10 @@ function flush(): void {
  *   });
  *   // Dependent effects have run once, with both writes applied
  */
-export function batch(fn: () => void): void {
+export function batch<T>(fn: () => T): T {
   batchDepth++;
   try {
-    fn();
+    return fn();
   } finally {
     batchDepth--;
     if (

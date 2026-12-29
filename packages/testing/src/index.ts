@@ -1,15 +1,27 @@
 /**
  * @mikata/testing - testing utilities for Mikata components.
  *
- * Provides renderComponent(), fireEvent(), waitForUpdate(), and
- * DOM query helpers to make testing ergonomic.
+ * Provides renderComponent(), renderContent(), cleanup(), fireEvent(),
+ * waitFor(), waitForUpdate(), and accessible/DOM query helpers.
  */
 
 import { flushSync } from '@mikata/reactivity';
 import { render, _createComponent } from '@mikata/runtime';
 
+export interface RoleQueryOptions {
+  /** Match accessible name (string substring or RegExp). */
+  name?: string | RegExp;
+}
+
+export interface WaitForOptions {
+  /** Maximum milliseconds to wait before throwing the last error. Default: 1000. */
+  timeout?: number;
+  /** Polling interval in milliseconds. Default: 16. */
+  interval?: number;
+}
+
 /**
- * Result of renderComponent() - provides query helpers and cleanup.
+ * Result of renderComponent() / renderContent() - provides query helpers and cleanup.
  */
 export interface RenderResult {
   /** The container element the component was rendered into */
@@ -36,6 +48,18 @@ export interface RenderResult {
   /** Find all elements by text content (partial match) */
   findAllByText: (text: string, selector?: string) => HTMLElement[];
 
+  /** Find element by ARIA role (explicit or implicit) and optional accessible name. Throws if not found. */
+  getByRole: (role: string, options?: RoleQueryOptions) => HTMLElement;
+  queryByRole: (role: string, options?: RoleQueryOptions) => HTMLElement | null;
+
+  /** Find form control by its associated `<label>` text or `aria-label`. Throws if not found. */
+  getByLabelText: (label: string | RegExp) => HTMLElement;
+  queryByLabelText: (label: string | RegExp) => HTMLElement | null;
+
+  /** Find element by `data-testid` attribute. Throws if not found. */
+  getByTestId: (id: string) => HTMLElement;
+  queryByTestId: (id: string) => HTMLElement | null;
+
   /** Shortcut: container.textContent */
   text: () => string;
 
@@ -43,17 +67,210 @@ export interface RenderResult {
   html: () => string;
 }
 
+const activeCleanups = new Set<() => void>();
+
+/**
+ * Unmount every component rendered via `renderComponent()` or
+ * `renderContent()` that hasn't been manually disposed yet. Safe to call in
+ * `afterEach(cleanup)`.
+ */
+export function cleanup(): void {
+  for (const fn of [...activeCleanups]) fn();
+  activeCleanups.clear();
+}
+
+const IMPLICIT_ROLES: Record<string, (el: HTMLElement) => string | null> = {
+  a: (el) => (el.hasAttribute('href') ? 'link' : null),
+  button: () => 'button',
+  h1: () => 'heading',
+  h2: () => 'heading',
+  h3: () => 'heading',
+  h4: () => 'heading',
+  h5: () => 'heading',
+  h6: () => 'heading',
+  img: () => 'img',
+  input: (el) => {
+    const type = (el.getAttribute('type') ?? 'text').toLowerCase();
+    if (type === 'checkbox') return 'checkbox';
+    if (type === 'radio') return 'radio';
+    if (type === 'button' || type === 'submit' || type === 'reset') return 'button';
+    if (type === 'search') return 'searchbox';
+    if (type === 'number') return 'spinbutton';
+    return 'textbox';
+  },
+  li: () => 'listitem',
+  main: () => 'main',
+  nav: () => 'navigation',
+  ol: () => 'list',
+  option: () => 'option',
+  select: () => 'combobox',
+  table: () => 'table',
+  textarea: () => 'textbox',
+  ul: () => 'list',
+};
+
+function getRole(el: HTMLElement): string | null {
+  const explicit = el.getAttribute('role');
+  if (explicit) return explicit.trim().toLowerCase();
+  return IMPLICIT_ROLES[el.tagName.toLowerCase()]?.(el) ?? null;
+}
+
+function getAccessibleName(el: HTMLElement, container: HTMLElement): string {
+  const ariaLabel = el.getAttribute('aria-label');
+  if (ariaLabel) return ariaLabel.trim();
+  const labelledBy = el.getAttribute('aria-labelledby');
+  if (labelledBy) {
+    return labelledBy
+      .split(/\s+/)
+      .map((id) => container.ownerDocument.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim();
+  }
+  if (el.id) {
+    const label = container.querySelector(`label[for="${CSS.escape ? CSS.escape(el.id) : el.id}"]`);
+    if (label) return (label.textContent ?? '').trim();
+  }
+  const wrappingLabel = el.closest('label');
+  if (wrappingLabel && el !== wrappingLabel) {
+    return (wrappingLabel.textContent ?? '').trim();
+  }
+  return (el.getAttribute('alt') ?? el.textContent ?? '').trim();
+}
+
+function matchesText(actual: string, expected: string | RegExp): boolean {
+  if (expected instanceof RegExp) return expected.test(actual);
+  return actual.includes(expected);
+}
+
+function createRenderResult(container: HTMLElement, disposeRender: () => void): RenderResult {
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    activeCleanups.delete(dispose);
+    disposeRender();
+    container.remove();
+  };
+  activeCleanups.add(dispose);
+
+  function get(selector: string): HTMLElement {
+    const el = container.querySelector(selector) as HTMLElement | null;
+    if (!el) {
+      throw new Error(
+        `[mikata/testing] get("${selector}") found no matching element.\n` +
+        `Container HTML: ${container.innerHTML}`
+      );
+    }
+    return el;
+  }
+
+  function query(selector: string): HTMLElement | null {
+    return container.querySelector(selector) as HTMLElement | null;
+  }
+
+  function getAll(selector: string): HTMLElement[] {
+    return Array.from(container.querySelectorAll(selector)) as HTMLElement[];
+  }
+
+  function findByText(text: string, selector: string = '*'): HTMLElement | null {
+    const elements = Array.from(container.querySelectorAll(selector)) as HTMLElement[];
+    return elements.find((el) => el.textContent?.includes(text)) ?? null;
+  }
+
+  function findAllByText(text: string, selector: string = '*'): HTMLElement[] {
+    const elements = Array.from(container.querySelectorAll(selector)) as HTMLElement[];
+    return elements.filter((el) => el.textContent?.includes(text));
+  }
+
+  function queryByRole(role: string, options?: RoleQueryOptions): HTMLElement | null {
+    const target = role.toLowerCase();
+    const elements = Array.from(container.querySelectorAll('*')) as HTMLElement[];
+    return (
+      elements.find((el) => {
+        if (getRole(el) !== target) return false;
+        if (options?.name !== undefined) {
+          return matchesText(getAccessibleName(el, container), options.name);
+        }
+        return true;
+      }) ?? null
+    );
+  }
+
+  function getByRole(role: string, options?: RoleQueryOptions): HTMLElement {
+    const el = queryByRole(role, options);
+    if (!el) {
+      throw new Error(
+        `[mikata/testing] getByRole("${role}"${options?.name ? `, { name: ${String(options.name)} }` : ''}) found no matching element.\n` +
+        `Container HTML: ${container.innerHTML}`
+      );
+    }
+    return el;
+  }
+
+  function queryByLabelText(label: string | RegExp): HTMLElement | null {
+    const labels = Array.from(container.querySelectorAll('label')) as HTMLLabelElement[];
+    for (const lbl of labels) {
+      if (!matchesText((lbl.textContent ?? '').trim(), label)) continue;
+      const htmlFor = lbl.getAttribute('for');
+      if (htmlFor) {
+        const target = container.querySelector(`[id="${htmlFor}"]`) as HTMLElement | null;
+        if (target) return target;
+      }
+      const nested = lbl.querySelector('input, textarea, select') as HTMLElement | null;
+      if (nested) return nested;
+    }
+    const ariaEls = Array.from(container.querySelectorAll('[aria-label]')) as HTMLElement[];
+    return ariaEls.find((el) => matchesText(el.getAttribute('aria-label') ?? '', label)) ?? null;
+  }
+
+  function getByLabelText(label: string | RegExp): HTMLElement {
+    const el = queryByLabelText(label);
+    if (!el) {
+      throw new Error(
+        `[mikata/testing] getByLabelText(${String(label)}) found no matching element.\n` +
+        `Container HTML: ${container.innerHTML}`
+      );
+    }
+    return el;
+  }
+
+  function queryByTestId(id: string): HTMLElement | null {
+    return container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  }
+
+  function getByTestId(id: string): HTMLElement {
+    const el = queryByTestId(id);
+    if (!el) {
+      throw new Error(
+        `[mikata/testing] getByTestId("${id}") found no matching element.\n` +
+        `Container HTML: ${container.innerHTML}`
+      );
+    }
+    return el;
+  }
+
+  return {
+    container,
+    dispose,
+    get,
+    query,
+    getAll,
+    findByText,
+    findAllByText,
+    getByRole,
+    queryByRole,
+    getByLabelText,
+    queryByLabelText,
+    getByTestId,
+    queryByTestId,
+    text: () => container.textContent ?? '',
+    html: () => container.innerHTML,
+  };
+}
+
 /**
  * Render a component into a container appended to `document.body`. Call
- * `dispose()` to unmount the component and remove the container.
- *
- * Usage:
- *   const { get, text, dispose } = renderComponent(Counter, { initial: 0 });
- *   expect(text()).toContain('Count: 0');
- *   fireEvent.click(get('button'));
- *   await waitForUpdate();
- *   expect(text()).toContain('Count: 1');
- *   dispose();
+ * `dispose()` (or `cleanup()` in `afterEach`) to unmount and remove it.
  */
 export function renderComponent<P extends Record<string, unknown>>(
   Comp: (props: P) => Node | null,
@@ -61,120 +278,21 @@ export function renderComponent<P extends Record<string, unknown>>(
 ): RenderResult {
   const container = document.createElement('div');
   document.body.appendChild(container);
-
   const dispose = render(
     () => _createComponent(Comp, (props ?? {}) as P),
     container
   );
-
-  function get(selector: string): HTMLElement {
-    const el = container.querySelector(selector) as HTMLElement | null;
-    if (!el) {
-      throw new Error(
-        `[mikata/testing] get("${selector}") found no matching element.\n` +
-        `Container HTML: ${container.innerHTML}`
-      );
-    }
-    return el;
-  }
-
-  function query(selector: string): HTMLElement | null {
-    return container.querySelector(selector) as HTMLElement | null;
-  }
-
-  function getAll(selector: string): HTMLElement[] {
-    return Array.from(container.querySelectorAll(selector)) as HTMLElement[];
-  }
-
-  function findByText(text: string, selector: string = '*'): HTMLElement | null {
-    const elements = Array.from(container.querySelectorAll(selector)) as HTMLElement[];
-    return elements.find(el => el.textContent?.includes(text)) ?? null;
-  }
-
-  function findAllByText(text: string, selector: string = '*'): HTMLElement[] {
-    const elements = Array.from(container.querySelectorAll(selector)) as HTMLElement[];
-    return elements.filter(el => el.textContent?.includes(text));
-  }
-
-  return {
-    container,
-    dispose: () => {
-      dispose();
-      container.remove();
-    },
-    get,
-    query,
-    getAll,
-    findByText,
-    findAllByText,
-    text: () => container.textContent ?? '',
-    html: () => container.innerHTML,
-  };
+  return createRenderResult(container, dispose);
 }
 
 /**
  * Render raw JSX/DOM content into a container for testing.
- * Use this when you don't have a component function - just a render function.
- *
- * Usage:
- *   const { text, dispose } = renderContent(() => {
- *     const el = document.createElement('p');
- *     el.textContent = 'Hello';
- *     return el;
- *   });
  */
 export function renderContent(fn: () => Node): RenderResult {
   const container = document.createElement('div');
   document.body.appendChild(container);
-
-  const dispose = render(
-    () => fn(),
-    container
-  );
-
-  function get(selector: string): HTMLElement {
-    const el = container.querySelector(selector) as HTMLElement | null;
-    if (!el) {
-      throw new Error(
-        `[mikata/testing] get("${selector}") found no matching element.\n` +
-        `Container HTML: ${container.innerHTML}`
-      );
-    }
-    return el;
-  }
-
-  function query(selector: string): HTMLElement | null {
-    return container.querySelector(selector) as HTMLElement | null;
-  }
-
-  function getAll(selector: string): HTMLElement[] {
-    return Array.from(container.querySelectorAll(selector)) as HTMLElement[];
-  }
-
-  function findByText(text: string, selector: string = '*'): HTMLElement | null {
-    const elements = Array.from(container.querySelectorAll(selector)) as HTMLElement[];
-    return elements.find(el => el.textContent?.includes(text)) ?? null;
-  }
-
-  function findAllByText(text: string, selector: string = '*'): HTMLElement[] {
-    const elements = Array.from(container.querySelectorAll(selector)) as HTMLElement[];
-    return elements.filter(el => el.textContent?.includes(text));
-  }
-
-  return {
-    container,
-    dispose: () => {
-      dispose();
-      container.remove();
-    },
-    get,
-    query,
-    getAll,
-    findByText,
-    findAllByText,
-    text: () => container.textContent ?? '',
-    html: () => container.innerHTML,
-  };
+  const dispose = render(() => fn(), container);
+  return createRenderResult(container, dispose);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -295,6 +413,31 @@ fireEvent.submit = (element: Element, init?: EventInit) =>
 export async function waitForUpdate(): Promise<void> {
   flushSync();
   await new Promise<void>(resolve => queueMicrotask(resolve));
+}
+
+/**
+ * Repeatedly run `assertion` (flushing reactive updates each attempt) until it
+ * succeeds or `timeout` ms elapse.
+ */
+export async function waitFor<T>(
+  assertion: () => T | Promise<T>,
+  options: WaitForOptions = {},
+): Promise<T> {
+  const timeout = options.timeout ?? 1000;
+  const interval = options.interval ?? 16;
+  const deadline = Date.now() + timeout;
+  let lastError: unknown;
+
+  while (true) {
+    flushSync();
+    try {
+      return await assertion();
+    } catch (err) {
+      lastError = err;
+      if (Date.now() >= deadline) throw lastError;
+      await new Promise((r) => setTimeout(r, interval));
+    }
+  }
 }
 
 /**

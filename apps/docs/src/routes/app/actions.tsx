@@ -7,7 +7,7 @@ export const nav = { title: 'Actions & forms', section: 'App Framework', order: 
 const actionExample = await highlight(
   `// src/routes/contact.tsx
 import { redirect, useActionData, type ActionContext } from '@mikata/kit/action';
-import { Form } from '@mikata/kit/form';
+import { Form, useSubmission } from '@mikata/kit/form';
 
 export async function action({ request }: ActionContext) {
   const data = await request.formData();
@@ -21,6 +21,15 @@ export async function action({ request }: ActionContext) {
   return redirect('/contact?sent=1');
 }
 
+function SubmitButton() {
+  const submission = useSubmission();
+  return (
+    <button type="submit" disabled={submission.isSubmitting()}>
+      {submission.isSubmitting() ? 'Sending...' : 'Send'}
+    </button>
+  );
+}
+
 export default function Contact() {
   const result = useActionData<typeof action>();
 
@@ -28,7 +37,7 @@ export default function Contact() {
     <Form method="post">
       <input name="email" aria-invalid={!!result()?.fieldErrors?.email} />
       <textarea name="body" />
-      <button type="submit">Send</button>
+      <SubmitButton />
     </Form>
   );
 }`,
@@ -72,11 +81,15 @@ export default function Actions() {
         the browser.
       </p>
 
-      <h2>Progressive forms</h2>
+      <h2>Progressive forms &amp; submission status</h2>
       <p>
         <code>&lt;Form&gt;</code> renders a real HTML form. With JavaScript
         loaded, it intercepts the submit, sends a fetch request, updates action
-        and loader stores, and follows redirects through the router. Without
+        and loader stores, and follows redirects through the router. Call{' '}
+        <code>useSubmission()</code> (or its alias <code>useFormStatus()</code>)
+        inside the form to read reactive <code>isSubmitting()</code>,{' '}
+        <code>method()</code>, <code>action()</code>, and{' '}
+        <code>formData()</code> signals while a submission is in flight. Without
         JavaScript, the browser submits the form normally.
       </p>
       <CodeBlock html={methodExample} />

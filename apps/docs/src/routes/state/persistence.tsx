@@ -7,16 +7,16 @@ export const nav = { title: 'Persistence', section: 'State & Data', order: 3 };
 const persistedExample = await highlight(
   `import { persistedSignal } from '@mikata/persist';
 
-const theme = persistedSignal('theme', 'system', {
+const [colorScheme, setColorScheme, controls] = persistedSignal('theme', 'system', {
   storage: 'local',
   version: 2,
+  debounce: 150,
   migrate: (oldValue) => oldValue === 'dark' ? 'dark' : 'system',
+  onError: (err, op) => console.warn('persist failed:', op, err),
 });
 
-const [colorScheme, setColorScheme] = theme;
-
 setColorScheme('dark');
-await theme.ready;`,
+await controls.ready;`,
   'ts',
 );
 
@@ -62,8 +62,9 @@ export default function Persistence() {
       <h2>Persist a signal</h2>
       <p>
         <code>persistedSignal(key, initialValue, options)</code> returns{' '}
-        <code>[get, set]</code>, plus <code>ready</code>, <code>clear()</code>,
-        and <code>dispose()</code>. The default storage is localStorage.
+        <code>[get, set, controls]</code> (and also exposes <code>ready</code>,{' '}
+        <code>clear()</code>, and <code>dispose()</code> directly on the returned
+        tuple). The default storage is localStorage.
       </p>
       <CodeBlock html={persistedExample} />
 
@@ -118,6 +119,20 @@ export default function Persistence() {
             </td>
             <td>Unset.</td>
             <td>Wraps values as versioned payloads and enables migration.</td>
+          </tr>
+          <tr>
+            <td>
+              <code>debounce</code>
+            </td>
+            <td><code>0</code></td>
+            <td>Debounces storage writes and cross-tab broadcasts while keeping the signal synchronous.</td>
+          </tr>
+          <tr>
+            <td>
+              <code>onError</code>
+            </td>
+            <td>Unset.</td>
+            <td>Called with <code>(error, op)</code> when storage read, write, or clear fails.</td>
           </tr>
         </tbody>
       </table>

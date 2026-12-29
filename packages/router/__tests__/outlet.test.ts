@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createScope, flushSync } from '@mikata/reactivity';
+import { createScope, flushSync, signal } from '@mikata/reactivity';
 import { _createComponent, _createFragment, _hotReplace, _registerComponent, _template, hydrate, onCleanup, render } from '@mikata/runtime';
 import { createRouter } from '../src/router';
 import { provideRouter, routeOutlet } from '../src/outlet';
@@ -728,5 +728,52 @@ describe('useRoute()', () => {
     flushSync();
 
     expect(captured).toBeNull();
+  });
+});
+
+describe('Link reactive props', () => {
+  it('reactively updates href, class, and forwarded attributes when getter-backed props change', () => {
+    const container = document.createElement('div');
+    const [dest, setDest] = signal('/one');
+    const [cls, setCls] = signal('nav');
+    const [title, setTitle] = signal<string | undefined>('First');
+
+    const router = createRouter({
+      routes: [
+        { path: '/', component: () => document.createElement('div') },
+        { path: '/one', component: () => document.createElement('div') },
+        { path: '/two', component: () => document.createElement('div') },
+      ],
+      history: 'memory',
+    });
+
+    const props = {
+      get to() { return dest(); },
+      get class() { return cls(); },
+      get title() { return title(); },
+    };
+
+    const dispose = render(() => {
+      provideRouter(router);
+      return Link(props);
+    }, container);
+    flushSync();
+
+    const a = container.querySelector('a')!;
+    expect(a.getAttribute('href')).toBe('/one');
+    expect(a.className).toBe('nav');
+    expect(a.getAttribute('title')).toBe('First');
+
+    setDest('/two');
+    setCls('nav highlighted');
+    setTitle(undefined);
+    flushSync();
+
+    expect(a.getAttribute('href')).toBe('/two');
+    expect(a.className).toBe('nav highlighted');
+    expect(a.hasAttribute('title')).toBe(false);
+
+    dispose();
+    router.dispose();
   });
 });

@@ -39,9 +39,13 @@ import {
   FORM_SUBMIT_HEADER,
   isEnhancedSubmit,
   replyToResponse,
+  type KitMiddleware,
+  type MiddlewareContext,
   type ServerEntryModule,
   type ServerRenderResult,
 } from './render-reply';
+
+export type { KitMiddleware, MiddlewareContext };
 
 export interface EdgeRenderContext {
   /** Full request URL pathname + search + hash (no origin). */
@@ -60,6 +64,8 @@ export interface EdgeRenderContext {
    * against the request snapshot.
    */
   cookieHeader: string | null;
+  /** Per-request locals populated by middleware (`serverEntry.handle` or `options.middleware`). */
+  locals: Record<string, unknown>;
 }
 
 export type EdgeRenderResult = ServerRenderResult;
@@ -90,6 +96,8 @@ export interface CreateFetchHandlerOptions {
    * the handler inserts the tags immediately before `</head>`.
    */
   headMarker?: string;
+  /** Optional request middleware (runs before `serverEntry.handle` if both are provided). */
+  middleware?: KitMiddleware;
 }
 
 /**
@@ -110,8 +118,9 @@ export function createFetchHandler(
     const parsed = new URL(request.url);
     const url = parsed.pathname + parsed.search + parsed.hash;
     const cookieHeader = request.headers.get('cookie');
+    const locals: Record<string, unknown> = {};
 
-    try {
+    const runCore = async (): Promise<Response> => {
       const apiRoutes = options.serverEntry.apiRoutes;
       const hasApi = !!(apiRoutes && apiRoutes.length > 0);
 
@@ -124,11 +133,12 @@ export function createFetchHandler(
           method,
           apiRoutes!,
           request,
+          locals,
         );
         if (apiResponse) return apiResponse;
       }
 
-      const rendered = await options.serverEntry.render({ url, request, cookieHeader });
+      const rendered = await options.serverEntry.render({ url, request, cookieHeader, locals });
       const reply = await buildPageReply(rendered, {
         enhancedSubmit: isEnhancedSubmit(method, request.headers.get(FORM_SUBMIT_HEADER)),
         template: () => template,
@@ -136,6 +146,17 @@ export function createFetchHandler(
         headMarker,
       });
       return replyToResponse(reply);
+    };
+
+    try {
+      const ctx: MiddlewareContext = { request, url, locals };
+      const entryHandle = options.serverEntry.handle;
+      const optMiddleware = options.middleware;
+      const nextAfterOpt = entryHandle ? () => Promise.resolve(entryHandle(ctx, runCore)) : runCore;
+      if (optMiddleware) {
+        return await optMiddleware(ctx, nextAfterOpt);
+      }
+      return await nextAfterOpt();
     } catch (err) {
       // Fail loudly to the platform's log pipeline; respond with a terse
       // 500 so we don't leak stack traces to users. Matches adapter-node.

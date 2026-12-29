@@ -15,6 +15,9 @@ import {
   isMutationMethod,
   replyBody,
   replyHeaders,
+  replyToResponse,
+  type KitMiddleware,
+  type MiddlewareContext,
   type PageReply,
   type ServerEntryModule,
 } from './render-reply';
@@ -42,6 +45,8 @@ export interface NodeRenderContext {
    * actions receive a cookie handle that reads against the same snapshot.
    */
   cookieHeader?: string | null;
+  /** Per-request locals populated by middleware (`entry.handle` or adapter `middleware`). */
+  locals?: Record<string, unknown>;
 }
 
 export class BodyTooLargeError extends Error {
@@ -171,6 +176,8 @@ export interface ServeNodeRequestOptions<Req extends IncomingMessage>
    * `false`, a HEAD that no API route answered is left unhandled.
    */
   renderHead: boolean;
+  /** Optional request middleware wrapping API dispatch and SSR rendering. */
+  middleware?: KitMiddleware;
 }
 
 /**
@@ -190,28 +197,66 @@ export async function serveNodeRequest<Req extends IncomingMessage>(
   const { entry } = options;
   const apiRoutes = entry.apiRoutes;
   const hasApi = !!(apiRoutes && apiRoutes.length > 0);
+  const entryHandle = entry.handle;
+  const optMiddleware = options.middleware;
+  const hasMiddleware = Boolean(entryHandle || optMiddleware);
+  const locals: Record<string, unknown> = {};
 
   try {
-    // Build a fetch `Request` for methods that carry a body so route
-    // actions can read `request.formData()` / `.json()` directly.
-    // GET/HEAD normally skip this — the cost (buffering + Request
-    // construction) isn't worth it on the hot read path. But when
-    // API routes are registered we need a Request for every method
-    // so `dispatchApiRoute()` can hand it to the verb handler.
     const loader = method === 'GET' && req.headers[LOADER_HEADER] === '1';
     const controller = loader ? new AbortController() : undefined;
     if (controller) res.once('close', () => {
       if (!res.writableEnded) controller.abort();
     });
-    const request = mutation || loader || hasApi
+    const request = mutation || loader || hasApi || hasMiddleware
       ? await buildFetchRequest(req, options, controller?.signal)
       : undefined;
+
+    if (hasMiddleware && request) {
+      let unhandledHead = false;
+      const runCore = async (): Promise<Response> => {
+        if (hasApi) {
+          const apiResponse = await dispatchApiRoute(url, method, apiRoutes!, request, locals);
+          if (apiResponse) return apiResponse;
+        }
+        if (method === 'HEAD' && !options.renderHead) {
+          unhandledHead = true;
+          return new Response(null, { status: 404 });
+        }
+        const rawCookieHeader = req.headers.cookie;
+        const cookieHeader = typeof rawCookieHeader === 'string' ? rawCookieHeader : null;
+        const rendered = await entry.render({
+          url,
+          req,
+          request: mutation || loader ? request : undefined,
+          cookieHeader,
+          locals,
+        });
+        const reply = await buildPageReply(rendered, {
+          enhancedSubmit: isEnhancedSubmit(method, req.headers[FORM_SUBMIT_HEADER]),
+          template: options.template,
+          outletMarker: options.outletMarker,
+          headMarker: options.headMarker,
+        });
+        return replyToResponse(reply);
+      };
+
+      const ctx: MiddlewareContext = { request, url, locals };
+      const nextAfterOpt = entryHandle ? () => Promise.resolve(entryHandle(ctx, runCore)) : runCore;
+      const response = optMiddleware
+        ? await optMiddleware(ctx, nextAfterOpt)
+        : await nextAfterOpt();
+      if (unhandledHead) return false;
+      if (controller?.signal.aborted) return true;
+      await sendFetchResponse(res, response);
+      return true;
+    }
 
     // Try API dispatch first. A matching handler short-circuits the
     // SSR path entirely — its `Response` flows straight to the Node
     // socket. A `null` return means no API route matched the URL.
     if (hasApi && request) {
-      const apiResponse = await dispatchApiRoute(url, method, apiRoutes!, request);
+      const apiResponse = await dispatchApiRoute(url, method, apiRoutes!, request, locals);
       if (apiResponse) {
         await sendFetchResponse(res, apiResponse);
         return true;
@@ -232,6 +277,7 @@ export async function serveNodeRequest<Req extends IncomingMessage>(
       req,
       request: mutation || loader ? request : undefined,
       cookieHeader,
+      locals,
     });
 
     if (controller?.signal.aborted) return true;

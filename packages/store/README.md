@@ -2,7 +2,7 @@
 
 # @mikata/store
 
-Structured reactive stores, derived values, keyed selectors, async queries, mutations, invalidation, and SSR query collection.
+Structured reactive stores, keyed selectors, shared-cache async queries, mutations, invalidation, and SSR query collection.
 
 ## Install
 
@@ -13,30 +13,31 @@ pnpm add @mikata/store
 ## When to use
 
 - Object-shaped client state that would be awkward as many signals.
-- Async data with loading, error, retry, and invalidation state.
+- Async data with shared client caching, in-flight deduplication, optimistic updates, retry, and invalidation.
 - SSR routes that need to collect query payloads before hydration.
 
 ## Exports
 
-- `createStore, derived, createSelector`
+- `createStore, createSelector`
 - `createQuery, createMutation`
-- `invalidateTag, collectAll`
+- `createQueryClient, provideQueryClient, useQueryClient`
+- `invalidateTags, collectAll`
 
 ## Core APIs
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `createStore(initial)` | Store | Creates a reactive object and batched setter. |
-| `derived(fn)` | Derived | Computed helper named for store use cases. |
+| `createStore(initial)` | Store | Creates a reactive object and batched setter with deep read-only protection in dev mode. |
 | `createSelector(source)` | Selectors | Efficient keyed boolean checks for selected rows/items. |
-| `createQuery(options)` | Async | Fetch state with cache keys, tags, retry, staleTime, and hydration support. |
-| `createMutation(options)` | Mutations | Async write state with success/error callbacks. |
-| `invalidateTag(tag), invalidateTags(tags)` | Cache | Marks queries with a matching tag stale and refetches them. |
+| `createQuery(options)` | Async | Fetch state with shared client caching, in-flight dedup, tags, retry, staleTime, keepPreviousData, and hydration. |
+| `createQueryClient, provideQueryClient, useQueryClient` | Cache | Create/provide a shared QueryClient with getQueryData, setQueryData, prefetchQuery, and invalidateQueries. |
+| `createMutation(options)` | Mutations | Async write state with mutate, throwing mutateAsync, isError/isSuccess, and tag invalidation. |
+| `invalidateTags(tags)` | Cache | Marks queries matching a tag or list of tags stale and refetches them. |
 
 ## Example
 
 ```ts
-import { createStore, createQuery, invalidateTag } from '@mikata/store';
+import { createStore, createQuery, invalidateTags } from '@mikata/store';
 
 const [filters, setFilters] = createStore({ search: '' });
 
@@ -50,7 +51,7 @@ const users = createQuery({
 });
 
 setFilters({ search: 'ada' });
-invalidateTag('users');
+invalidateTags('users');
 ```
 
 ## Documentation

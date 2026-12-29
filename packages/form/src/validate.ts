@@ -9,8 +9,8 @@ export function isThenable(v: unknown): v is PromiseLike<unknown> {
 
 /**
  * Run the full validator spec against the values, returning a flat FormErrors
- * map. Any fields whose validators return a Promise are skipped here - async
- * validators are handled per-field via `validateSingleFieldMaybeAsync`.
+ * map. Any fields whose validators return a Promise are skipped here - use
+ * `runValidatorAsync()` when async validators should be awaited.
  */
 export function runValidator<Values>(
   spec: ValidatorSpec<Values> | undefined,
@@ -28,6 +28,42 @@ export function runValidator<Values>(
     if (!isThenable(v)) out[key] = raw[key];
   }
   return out;
+}
+
+/**
+ * Run the full validator spec, awaiting any async field validators. Returns
+ * `{ errors, hasAsync }` so callers can stay synchronous when no validator
+ * returned a Promise.
+ */
+export function runValidatorMaybeAsync<Values>(
+  spec: ValidatorSpec<Values> | undefined,
+  values: Values,
+): FormErrors | Promise<FormErrors> {
+  if (!spec) return {};
+  if (typeof spec === 'function') {
+    return spec(values) ?? {};
+  }
+  const raw = runValidatorObject(spec as ValidatorObject<Values>, values);
+  const out: FormErrors = {};
+  const pending: Array<Promise<void>> = [];
+
+  for (const key of Object.keys(raw)) {
+    const v = raw[key] as unknown;
+    if (isThenable(v)) {
+      pending.push(
+        Promise.resolve(v).then((resolved) => {
+          if (resolved != null && resolved !== false) {
+            out[key] = resolved as FormError;
+          }
+        }),
+      );
+    } else {
+      out[key] = raw[key];
+    }
+  }
+
+  if (pending.length === 0) return out;
+  return Promise.all(pending).then(() => out);
 }
 
 /**

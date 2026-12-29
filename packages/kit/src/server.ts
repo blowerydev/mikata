@@ -59,6 +59,7 @@ import { ensureCsrfToken, verifyCsrfFromRequest } from './csrf-server';
 import type { NotFoundModuleLoader, RouteManifestModule } from './client';
 import { resolveManifestArgument } from './client';
 export type { NotFoundModuleLoader, RouteManifestModule };
+export type { KitMiddleware, MiddlewareContext } from './render-reply';
 
 import { _getVerifyHydration } from './verify-flag';
 import { LOADER_HEADER, matchedLoaders, type PageLoader } from './loader-request';
@@ -112,6 +113,8 @@ export interface RenderRouteOptions extends Omit<RouterOptions, 'routes' | 'hist
    * instance must share. See {@link CsrfTokenOptions}.
    */
   csrf?: CsrfTokenOptions;
+  /** Per-request locals populated by server middleware, forwarded to loaders and actions. */
+  locals?: Record<string, unknown>;
 }
 
 export interface RenderRouteResult extends RenderToStringResult {
@@ -131,6 +134,10 @@ export interface RenderRouteResult extends RenderToStringResult {
    * (or before `</head>` when that marker is absent).
    */
   headTags: string;
+  /** Attributes to merge onto `<html>` (from `useMeta({ htmlAttrs })`). */
+  htmlAttrs?: Record<string, string>;
+  /** Attributes to merge onto `<body>` (from `useMeta({ bodyAttrs })`). */
+  bodyAttrs?: Record<string, string>;
   /**
    * Result of every matched route's `load()` — keyed by the route's
    * `fullPath`. Raw map (not serialised); adapters use this for
@@ -209,7 +216,7 @@ export async function renderRoute(
       routes,
       preloadUrl,
     );
-    const { url, request, cookieHeader, notFound: notFoundLoader, csrf, ...routerRest } = options;
+    const { url, request, cookieHeader, notFound: notFoundLoader, csrf, locals = {}, ...routerRest } = options;
     // One cookies handle per render: the action (if any) runs first and
     // can queue Set-Cookies (e.g. session commit); loaders run against
     // the same handle so they read the request snapshot — not what the
@@ -295,6 +302,7 @@ export async function renderRoute(
             params: leaf.params,
             url,
             cookies,
+            locals,
           });
           if (result instanceof Response) {
             const location = result.headers.get('Location');
@@ -346,26 +354,29 @@ export async function renderRoute(
     // reflects that the page had a problem even if the fallback rendered
     // clean HTML.
     const loaderData: Record<string, LoaderEntry> = {};
-    const leaf = matches[matches.length - 1];
-    const serverOnly = leaf && handlers.get(leaf.route.component)?.serverOnly;
+    const serverOnlyMatches = matches.filter(
+      (m) => handlers.get(m.route.component)?.serverOnly,
+    );
+    const anyServerOnly = serverOnlyMatches.length > 0;
     const targets = matchedLoaders(
-      loaderOnly ? (serverOnly ? [leaf] : []) : matches,
-      route => handlers.get(route.component),
+      loaderOnly ? serverOnlyMatches : matches,
+      (route) => handlers.get(route.component),
+      matches,
     );
     let anyLoaderErrored = false;
     await Promise.all(
-      Array.from(targets, async ([fullPath, { load, params }]) => {
+      Array.from(targets, async ([dataKey, { load, params, fullPath }]) => {
         if (!load) return;
         try {
           const value = await load({
-            params, url, cookies,
+            params, url, cookies, locals,
             signal: request?.signal ?? new AbortController().signal,
           });
-          loaderData[fullPath] = { data: value };
+          loaderData[dataKey] = { data: value };
         } catch (err) {
           if (request?.signal.aborted) return;
           anyLoaderErrored = true;
-          loaderData[fullPath] = {
+          loaderData[dataKey] = {
             error: toClientError(err, 'loader', fullPath),
           };
         }
@@ -377,7 +388,7 @@ export async function renderRoute(
     if (loaderOnly) {
       return {
         loaderOnly, html: '', stateScript: '', state: {}, headTags: '',
-        status: serverOnly ? status : 404, loaderData, actionData: {},
+        status: anyServerOnly ? status : 404, loaderData, actionData: {},
         setCookies: [...cookies.outgoing()],
       };
     }
@@ -425,13 +436,17 @@ export async function renderRoute(
     // verifies against the cookie.
     const csrfScript = renderStateScript(csrfToken, CSRF_GLOBAL);
 
+    const htmlAttrs = headRegistry.getHtmlAttrs();
+    const bodyAttrs = headRegistry.getBodyAttrs();
     return {
       ...rendered,
-      ...(serverOnly ? { loaderOnly: false } : {}),
+      ...(anyServerOnly ? { loaderOnly: false } : {}),
       stateScript:
         rendered.stateScript + loaderScript + actionScript + csrfScript,
       status,
       headTags: headRegistry.serialize(),
+      ...(Object.keys(htmlAttrs).length > 0 ? { htmlAttrs } : {}),
+      ...(Object.keys(bodyAttrs).length > 0 ? { bodyAttrs } : {}),
       loaderData,
       actionData,
       setCookies: [...cookies.outgoing()],

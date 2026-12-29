@@ -244,4 +244,32 @@ describe('Suspense scope wiring', () => {
     expect(seenBoundary).not.toBeNull();
     expect(typeof (seenBoundary as SuspenseBoundary).register).toBe('function');
   });
+
+  it('accepts getter-backed JSX children (non-function children prop)', () => {
+    const host = document.createElement('div');
+    const [loading, setLoading] = signal(true);
+
+    const Child = (): Node => {
+      registerWithNearestBoundary(loading);
+      const node = document.createElement('span');
+      node.textContent = 'jsx-child';
+      return node;
+    };
+
+    const props = {
+      fallback: document.createTextNode('loading…'),
+      get children() {
+        return _createComponent(Child, {});
+      },
+    };
+
+    const dispose = render(() => Suspense(props), host);
+    flushSync();
+    expect(host.textContent).toBe('loading…');
+
+    setLoading(false);
+    flushSync();
+    expect(host.textContent).toBe('jsx-child');
+    dispose();
+  });
 });

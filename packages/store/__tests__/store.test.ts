@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { effect, flushSync, computed, signal, createScope } from '@mikata/reactivity';
 import {
   createStore,
-  derived,
   createQuery,
   createMutation,
+  createQueryClient,
+  provideQueryClient,
+  useQueryClient,
   createSelector,
-  invalidateTag,
   invalidateTags,
   readHydratedData,
   setHydrationGlobal,
@@ -69,17 +70,24 @@ describe('createStore', () => {
     const original = { count: 0 };
     const [store, setStore] = createStore(original);
     setStore({ count: 5 });
-    expect(original.count).toBe(0); // structuredClone
+    expect(original.count).toBe(0);
     expect(store.count).toBe(5);
   });
-});
 
-describe('derived', () => {
-  it('derives a value from a store', () => {
-    const [store, setStore] = createStore({ items: [1, 2, 3] });
-    const total = derived(() => store.items.reduce((a: number, b: number) => a + b, 0));
+  it('guards nested object mutations in dev mode and allows non-cloneable values', () => {
+    const callback = () => 'ok';
+    const [store, setStore] = createStore({ nested: { x: 1 }, cb: callback });
+    expect(store.cb()).toBe('ok');
 
-    expect(total()).toBe(6);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => {
+      (store.nested as any).x = 2;
+    }).toThrow();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Direct mutation'));
+    errorSpy.mockRestore();
+
+    setStore((s) => { s.nested.x = 42; });
+    expect(store.nested.x).toBe(42);
   });
 });
 
@@ -415,7 +423,7 @@ describe('invalidateTags', () => {
     await vi.waitFor(() => expect(fetchUser).toHaveBeenCalledTimes(2));
   });
 
-  it('standalone invalidateTag() refetches matching queries', async () => {
+  it('standalone invalidateTags() refetches matching queries', async () => {
     const fetchAuth = vi.fn().mockResolvedValue({ role: 'admin' });
     createQuery({
       key: () => 'me',
@@ -425,7 +433,7 @@ describe('invalidateTags', () => {
     });
     await vi.waitFor(() => expect(fetchAuth).toHaveBeenCalledTimes(1));
 
-    await invalidateTag('auth');
+    await invalidateTags('auth');
     expect(fetchAuth).toHaveBeenCalledTimes(2);
   });
 
@@ -439,7 +447,7 @@ describe('invalidateTags', () => {
       expect(fetchOrders).toHaveBeenCalledTimes(1);
     });
 
-    await invalidateTag('order');
+    await invalidateTags('order');
     expect(fetchUsers).toHaveBeenCalledTimes(1);
     expect(fetchOrders).toHaveBeenCalledTimes(2);
   });
@@ -457,13 +465,103 @@ describe('invalidateTags', () => {
     await vi.waitFor(() => expect(fetchUsers).toHaveBeenCalledTimes(1));
 
     scope.dispose();
-    await invalidateTag('user');
+    await invalidateTags('user');
     // Scope was disposed — the query should not have been refetched.
     expect(fetchUsers).toHaveBeenCalledTimes(1);
   });
 
   it('invalidating an unknown tag is a no-op and resolves', async () => {
-    await expect(invalidateTag('nobody-tagged-this')).resolves.toBeUndefined();
+    await expect(invalidateTags('nobody-tagged-this')).resolves.toBeUndefined();
+  });
+});
+
+describe('QueryClient sharing, deduplication, keepPreviousData & mutateAsync', () => {
+  it('useQueryClient() returns the provided client and throws outside a provider', () => {
+    expect(() => useQueryClient()).toThrow(/provideQueryClient/);
+    const client = createQueryClient();
+    const scope = createScope(() => {
+      provideQueryClient(client);
+      expect(useQueryClient()).toBe(client);
+    });
+    scope.dispose();
+  });
+
+  it('deduplicates concurrent in-flight fetches and shares fresh cache across queries', async () => {
+    const client = createQueryClient();
+    const fn = vi.fn(async (id: string) => {
+      await new Promise((r) => setTimeout(r, 15));
+      return { id, name: `User ${id}` };
+    });
+
+    let q1!: ReturnType<typeof createQuery<{ id: string; name: string }, string>>;
+    let q2!: ReturnType<typeof createQuery<{ id: string; name: string }, string>>;
+    const scope = createScope(() => {
+      provideQueryClient(client);
+      q1 = createQuery({ key: () => '42', fn, staleTime: 60_000, retry: false });
+      q2 = createQuery({ key: () => '42', fn, staleTime: 60_000, retry: false });
+    });
+
+    await vi.waitFor(() => {
+      expect(q1.status()).toBe('success');
+      expect(q2.status()).toBe('success');
+    });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(q1.data()).toEqual({ id: '42', name: 'User 42' });
+    expect(q2.data()).toEqual({ id: '42', name: 'User 42' });
+
+    // Optimistic update via setQueryData updates all subscribed queries immediately
+    client.setQueryData('42', { id: '42', name: 'Updated' });
+    expect(q1.data()).toEqual({ id: '42', name: 'Updated' });
+    expect(q2.data()).toEqual({ id: '42', name: 'Updated' });
+
+    scope.dispose();
+  });
+
+  it('clears previous data on key switch unless keepPreviousData is true', async () => {
+    const [id, setId] = signal('a');
+    const releases: Array<() => void> = [];
+    const fn = vi.fn(async (k: string) => {
+      if (k === 'b') {
+        await new Promise<void>((r) => { releases.push(r); });
+      }
+      return `val:${k}`;
+    });
+
+    const qDefault = createQuery({ key: id, fn, retry: false });
+    const qKeep = createQuery({ key: id, fn, retry: false, keepPreviousData: true });
+    await vi.waitFor(() => {
+      expect(qDefault.data()).toBe('val:a');
+      expect(qKeep.data()).toBe('val:a');
+    });
+
+    setId('b');
+    flushSync();
+    expect(qDefault.data()).toBeUndefined();
+    expect(qKeep.data()).toBe('val:a');
+    for (const r of releases) r();
+    await vi.waitFor(() => {
+      expect(qDefault.data()).toBe('val:b');
+      expect(qKeep.data()).toBe('val:b');
+    });
+  });
+
+  it('createMutation exposes isError, isSuccess, and throwing mutateAsync', async () => {
+    const m = createMutation({
+      fn: async (fail: boolean) => {
+        if (fail) throw new Error('boom');
+        return 'ok';
+      },
+    });
+    expect(m.isSuccess()).toBe(false);
+    expect(m.isError()).toBe(false);
+
+    expect(await m.mutateAsync(false)).toBe('ok');
+    expect(m.isSuccess()).toBe(true);
+    expect(m.isError()).toBe(false);
+
+    await expect(m.mutateAsync(true)).rejects.toThrow('boom');
+    expect(m.isError()).toBe(true);
+    expect(m.isSuccess()).toBe(false);
   });
 });
 

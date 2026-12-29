@@ -20,16 +20,16 @@ export function createToggle<T>(options: readonly [T, T, ...T[]]): ToggleReturn<
 
   const toggle = (next?: T) => {
     if (next !== undefined) {
-      setValue(next);
+      setValue(() => next);
       return;
     }
     const current = value();
     const idx = options.indexOf(current);
     const nextIdx = (idx + 1) % options.length;
-    setValue(options[nextIdx] as T);
+    setValue(() => options[nextIdx] as T);
   };
 
-  const set = (next: T) => setValue(next);
+  const set = (next: T) => setValue(() => next);
 
   return { value, toggle, set };
 }

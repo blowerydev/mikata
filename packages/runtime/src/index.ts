@@ -26,13 +26,14 @@ export {
   disposeComponent,
   onMount,
   onCleanup,
+  onError,
   createRef,
 } from './component';
 export type { Ref } from './component';
 
 // Control flow
 export { show, each, switchMatch, Dynamic } from './control-flow';
-export type { EachOptions } from './control-flow';
+export type { ShowOptions, EachOptions } from './control-flow';
 
 // Raw HTML insertion (sanctioned wrapper for the innerHTML JSX prop -
 // pre-highlighted code, MDX output, sanitised CMS payloads).
@@ -44,7 +45,7 @@ export { createDerivedSignal } from './derived';
 
 // Transitions
 export { transition, transitionGroup } from './transition';
-export type { TransitionOptions } from './transition';
+export type { TransitionOptions, TransitionGroupOptions } from './transition';
 
 // Portal
 export { portal } from './portal';
@@ -106,7 +107,7 @@ export { _latestNode } from './replaced-nodes';
 export { installDevTools } from './devtools';
 
 // SSR env flag (read + toggle — toggle is internal, used by @mikata/server)
-export { isSSR, _setSSR } from './env';
+export { isSSR, _setSSR, _setSSRStore } from './env';
 
 // Hydration cursor introspection (used by @mikata/server tests, advanced
 // integrations, and custom compiler output).

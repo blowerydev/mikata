@@ -150,6 +150,10 @@ function snapshotNode(info: DebugNodeInfo): DebugNodeSnapshot {
     info.updateCount++;
     info.lastChangedAt = performance.now();
   }
+  const sourcesList =
+    node._sources && node._sources.length > 0
+      ? node._sources
+      : node._observedSources;
   return {
     id: info.id,
     kind: info.kind,
@@ -157,10 +161,10 @@ function snapshotNode(info: DebugNodeInfo): DebugNodeSnapshot {
     value: info.getValue ? safeGetValue(info.getValue) : undefined,
     dirty: node._dirty,
     version: node._version,
-    sourceCount: node._sources?.length ?? 0,
+    sourceCount: sourcesList?.length ?? 0,
     subscriberCount: node._subscribers.length,
-    sources: node._sources
-      ? node._sources
+    sources: sourcesList
+      ? sourcesList
           .map((source) => nodeRegistry.get(source)?.id)
           .filter((id): id is number => id !== undefined)
       : [],

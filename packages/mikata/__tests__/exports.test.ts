@@ -37,6 +37,8 @@ const EXCLUDED: Record<string, readonly string[]> = {
     'beginCollect',
     'endCollect',
     'collectAll',
+    'createSSRRegistry',
+    'hasPendingSSRQueries',
     'readHydratedData',
     'setHydrationGlobal',
     'stableStringify',
@@ -104,5 +106,10 @@ describe('mikata umbrella exports', () => {
         }
       }
     }
+  });
+
+  it('does not leak underscore-prefixed compiler internals', () => {
+    const internalKeys = Object.keys(mikata).filter((key) => key.startsWith('_'));
+    expect(internalKeys).toEqual([]);
   });
 });

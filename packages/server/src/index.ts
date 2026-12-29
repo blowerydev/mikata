@@ -12,11 +12,15 @@
  */
 
 import { createScope, flushSync } from '@mikata/reactivity';
-import { _setSSR, hydrate, isSSR as getSSR } from '@mikata/runtime';
+import { _setSSR, _setSSRStore, hydrate, isSSR as getSSR } from '@mikata/runtime';
 import {
   beginCollect,
   endCollect,
   collectAll,
+  createSSRRegistry,
+  hasPendingSSRQueries,
+  _setSSRRegistryStore,
+  type SSRQueryRegistry,
 } from '@mikata/store';
 import {
   installShim,
@@ -24,6 +28,49 @@ import {
   type SElement,
 } from './dom-shim';
 import { serializeNode, renderStateScript, escapeText } from './serialize';
+
+// ---------------------------------------------------------------------------
+// Per-request SSR context (AsyncLocalStorage when available)
+// ---------------------------------------------------------------------------
+
+interface SSRAsyncContext {
+  ssr: boolean;
+  registry: SSRQueryRegistry | null;
+}
+
+interface AsyncLocalStorageLike<T> {
+  getStore(): T | undefined;
+  run<R>(store: T, fn: () => R): R;
+}
+
+let alsPromise: Promise<AsyncLocalStorageLike<SSRAsyncContext> | null> | null = null;
+let alsInstance: AsyncLocalStorageLike<SSRAsyncContext> | null | undefined = undefined;
+
+async function getSSRAsyncStorage(): Promise<AsyncLocalStorageLike<SSRAsyncContext> | null> {
+  if (alsInstance !== undefined) return alsInstance;
+  if (!alsPromise) {
+    alsPromise = (async () => {
+      try {
+        const modName = 'node:async_hooks';
+        const mod = (await import(/* @vite-ignore */ modName)) as {
+          AsyncLocalStorage?: new <T>() => AsyncLocalStorageLike<T>;
+        };
+        if (typeof mod.AsyncLocalStorage === 'function') {
+          const store = new mod.AsyncLocalStorage<SSRAsyncContext>();
+          _setSSRStore(() => store.getStore()?.ssr);
+          _setSSRRegistryStore(() => store.getStore()?.registry);
+          alsInstance = store;
+          return store;
+        }
+      } catch {
+        // Non-Node runtime without async_hooks: fall back to render lock.
+      }
+      alsInstance = null;
+      return null;
+    })();
+  }
+  return alsPromise;
+}
 
 export interface RenderToStringOptions {
   /**
@@ -64,6 +111,19 @@ export interface RenderToStringResult {
   state: Record<string, unknown>;
 }
 
+export interface RenderToStreamOptions {
+  /** Name of the global for the hydration state payload. Default: `__MIKATA_STATE__`. */
+  stateGlobal?: string;
+  /** Skip awaiting `createQuery(...)` calls and close after the shell chunk. */
+  skipQueryCollection?: boolean;
+  /** Called immediately after the synchronous shell chunk is enqueued. */
+  onShellReady?: () => void;
+  /** Called once all async queries and replacement chunks have been flushed. */
+  onAllReady?: () => void;
+  /** Called when an error occurs during streaming. */
+  onError?: (error: unknown) => void;
+}
+
 /**
  * Render a compiled string-only server emitter.
  *
@@ -89,10 +149,8 @@ export function renderToStaticString(component: () => string): RenderToStringRes
 let renderQueue: Promise<void> = Promise.resolve();
 
 /**
- * Run `fn` once every earlier locked render has finished. Renders share
- * process-wide state (the DOM shim, the SSR flag, the query registry), so
- * they cannot overlap. Not reentrant: awaiting this or `renderToString()`
- * inside `fn` deadlocks.
+ * Run `fn` once every earlier locked render has finished. Used as the
+ * fallback serializer when `AsyncLocalStorage` is unavailable.
  */
 export async function runWithRenderLock<T>(fn: () => T | Promise<T>): Promise<T> {
   const prior = renderQueue;
@@ -111,19 +169,82 @@ export async function runWithRenderLock<T>(fn: () => T | Promise<T>): Promise<T>
 /**
  * Render a Mikata component tree to an HTML string + state payload.
  *
- * The returned HTML can be inlined anywhere in a page; the returned
- * `stateScript` should be emitted before `hydrate()` runs so queries
- * auto-read their seed data from `window.__MIKATA_STATE__`.
- *
- * Usage:
- *   const { html, stateScript } = await renderToString(() => <App />);
- *   res.end(`<!doctype html>...<div id="root">${html}</div>${stateScript}...`);
+ * When `AsyncLocalStorage` is available (Node / WinterCG with async_hooks),
+ * concurrent renders run in parallel without holding a global lock across
+ * async `createQuery` I/O. Otherwise falls back to `runWithRenderLock()`.
  */
 export async function renderToString(
   component: () => unknown,
   options: RenderToStringOptions = {},
 ): Promise<RenderToStringResult> {
+  const als = await getSSRAsyncStorage();
+  if (als) {
+    const ctx: SSRAsyncContext = {
+      ssr: true,
+      registry: options.skipQueryCollection ? null : createSSRRegistry(),
+    };
+    return await als.run(ctx, () => renderToStringWithContext(component, options, ctx));
+  }
   return await runWithRenderLock(() => renderToStringUnlocked(component, options));
+}
+
+async function renderToStringWithContext(
+  component: () => unknown,
+  options: RenderToStringOptions,
+  ctx: SSRAsyncContext,
+): Promise<RenderToStringResult> {
+  const shim = installShim();
+  let root: SNode | null = null;
+  let host: SElement | null = null;
+  let html: string | null = null;
+  let scopeDispose: (() => void) | null = null;
+  try {
+    const scope = createScope(() => {
+      const result = component() as unknown;
+      if (typeof result === 'string') {
+        html = escapeText(result);
+      } else {
+        root = coerceToNode(result);
+        if (root) {
+          host = shim.document.createElement('div') as unknown as SElement;
+          host.appendChild(root);
+        }
+      }
+    });
+    scopeDispose = () => scope.dispose();
+    flushSync();
+
+    let state: Record<string, unknown> = {};
+    if (!options.skipQueryCollection) {
+      state = await collectAll();
+      flushSync();
+    }
+
+    html ??= host ? serializeChildren(host) : '';
+    const stateScript = Object.keys(state).length > 0
+      ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
+      : '';
+
+    if (options.verifyHydration && html) {
+      if (scopeDispose) {
+        scopeDispose();
+        scopeDispose = null;
+      }
+      ctx.ssr = false;
+      try {
+        verifyHydrate(html, component);
+      } finally {
+        ctx.ssr = true;
+      }
+    }
+
+    return { html, stateScript, state };
+  } finally {
+    if (scopeDispose) scopeDispose();
+    ctx.registry = null;
+    ctx.ssr = false;
+    shim.restore();
+  }
 }
 
 async function renderToStringUnlocked(
@@ -135,10 +256,6 @@ async function renderToStringUnlocked(
   if (!options.skipQueryCollection) beginCollect();
 
   let root: SNode | null = null;
-  // Host the rendered root in a shim element before any reactive flush,
-  // so a root-level control-flow node (show, Suspense, ErrorBoundary)
-  // that swaps itself via `parentNode.replaceChild` has a parent to swap
-  // in, and the swapped-in node is what gets serialized.
   let host: SElement | null = null;
   let html: string | null = null;
   let scopeDispose: (() => void) | null = null;
@@ -157,15 +274,11 @@ async function renderToStringUnlocked(
     });
     scopeDispose = () => scope.dispose();
 
-    // Drain any synchronous reactive work so text-bakes and `_insert`
-    // effects have populated their target nodes.
     flushSync();
 
     let state: Record<string, unknown> = {};
     if (!options.skipQueryCollection) {
       state = await collectAll();
-      // A second sync flush — queries settling will have fired signals that
-      // schedule more DOM updates.
       flushSync();
     }
 
@@ -175,12 +288,6 @@ async function renderToStringUnlocked(
       : '';
 
     if (options.verifyHydration && html) {
-      // Dispose the SSR scope first: hydrate builds a second reactive
-      // graph over its own copy of the markup, and the old effects would
-      // otherwise keep reacting to shared signals. The shim stays
-      // installed; hydrate's `document.createElement`, template parsing,
-      // and `adoptNext` cursor all work against SDocument just like they
-      // do client-side.
       if (scopeDispose) {
         scopeDispose();
         scopeDispose = null;
@@ -200,6 +307,123 @@ async function renderToStringUnlocked(
     _setSSR(false);
     shim.restore();
   }
+}
+
+let nextStreamId = 1;
+
+/**
+ * Stream a Mikata component tree as UTF-8 HTML chunks via a Web `ReadableStream`.
+ *
+ * The synchronous shell (including `<Suspense>` fallbacks) is enqueued as the
+ * first chunk immediately. When async `createQuery` calls resolve, a follow-up
+ * `<template>` + inline swap `<script>` replaces the shell in-place with the
+ * resolved HTML and emits the hydration state script, leaving zero wrapper
+ * nodes behind so client `hydrate()` matches the final DOM.
+ */
+export function renderToStream(
+  component: () => unknown,
+  options: RenderToStreamOptions = {},
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  const streamId = nextStreamId++;
+
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const execute = async (ctx?: SSRAsyncContext): Promise<void> => {
+        const shim = installShim();
+        if (!ctx) {
+          _setSSR(true);
+          if (!options.skipQueryCollection) beginCollect();
+        }
+        let host: SElement | null = null;
+        let staticHtml: string | null = null;
+        let scopeDispose: (() => void) | null = null;
+
+        try {
+          const scope = createScope(() => {
+            const result = component() as unknown;
+            if (typeof result === 'string') {
+              staticHtml = escapeText(result);
+            } else {
+              const root = coerceToNode(result);
+              if (root) {
+                host = shim.document.createElement('div') as unknown as SElement;
+                host.appendChild(root);
+              }
+            }
+          });
+          scopeDispose = () => scope.dispose();
+          flushSync();
+
+          const shellHtml = staticHtml ?? (host ? serializeChildren(host) : '');
+          const hasAsync = !options.skipQueryCollection && hasPendingSSRQueries();
+
+          if (!hasAsync) {
+            controller.enqueue(encoder.encode(shellHtml));
+            options.onShellReady?.();
+            options.onAllReady?.();
+            controller.close();
+            return;
+          }
+
+          // Stream the initial shell (e.g. Suspense fallbacks) immediately.
+          const slotId = `__mkt_s_${streamId}`;
+          const tmplId = `__mkt_t_${streamId}`;
+          controller.enqueue(
+            encoder.encode(`<div id="${slotId}" style="display:contents">${shellHtml}</div>`),
+          );
+          options.onShellReady?.();
+
+          // Await pending queries and stream the resolved DOM replacement.
+          const state = await collectAll();
+          flushSync();
+
+          const resolvedHtml = staticHtml ?? (host ? serializeChildren(host) : '');
+          const stateScript = Object.keys(state).length > 0
+            ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
+            : '';
+
+          const swapChunk =
+            `<template id="${tmplId}">${resolvedHtml}</template>` +
+            `<script>(function(){` +
+            `var s=document.getElementById(${JSON.stringify(slotId)}),` +
+            `t=document.getElementById(${JSON.stringify(tmplId)});` +
+            `if(s&&t){s.replaceWith(t.content);t.remove();}` +
+            `var c=document.currentScript;if(c)c.remove();` +
+            `})();</script>` +
+            stateScript;
+
+          controller.enqueue(encoder.encode(swapChunk));
+          options.onAllReady?.();
+          controller.close();
+        } catch (err) {
+          options.onError?.(err);
+          controller.error(err);
+        } finally {
+          if (scopeDispose) scopeDispose();
+          if (ctx) {
+            ctx.registry = null;
+            ctx.ssr = false;
+          } else {
+            if (!options.skipQueryCollection) endCollect();
+            _setSSR(false);
+          }
+          shim.restore();
+        }
+      };
+
+      const als = await getSSRAsyncStorage();
+      if (als) {
+        const ctx: SSRAsyncContext = {
+          ssr: true,
+          registry: options.skipQueryCollection ? null : createSSRRegistry(),
+        };
+        await als.run(ctx, () => execute(ctx));
+      } else {
+        await runWithRenderLock(() => execute());
+      }
+    },
+  });
 }
 
 /**

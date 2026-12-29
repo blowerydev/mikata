@@ -13,8 +13,17 @@ export default function ProductPage() {
   useMeta(() => ({
     title: \`\${product().name} - Acme\`,
     description: product().summary,
+    htmlAttrs: { lang: 'en' },
+    bodyAttrs: { 'data-page': 'product' },
     meta: [{ property: 'og:type', content: 'product' }],
     link: [{ rel: 'canonical', href: \`/products/\${product().slug}\` }],
+    script: [
+      {
+        id: 'product-ld',
+        type: 'application/ld+json',
+        children: JSON.stringify({ '@type': 'Product', name: product().name }),
+      },
+    ],
   }));
 
   return <h1>{product().name}</h1>;
@@ -99,6 +108,18 @@ export default function Metadata() {
               <code>link</code>
             </td>
             <td>Writes link tags such as canonical, preload, or alternate.</td>
+          </tr>
+          <tr>
+            <td>
+              <code>script</code>
+            </td>
+            <td>Writes script tags (such as JSON-LD structured data, safely escaping <code>&lt;/script&gt;</code>; deduplicated by <code>id</code>).</td>
+          </tr>
+          <tr>
+            <td>
+              <code>htmlAttrs</code> / <code>bodyAttrs</code>
+            </td>
+            <td>Merges attributes onto <code>&lt;html&gt;</code> and <code>&lt;body&gt;</code> during SSR and restores previous values on client navigation cleanup.</td>
           </tr>
         </tbody>
       </table>

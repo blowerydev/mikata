@@ -131,15 +131,23 @@ export default function Loaders() {
             </td>
             <td>A request cookie snapshot with queued writes for server responses.</td>
           </tr>
+          <tr>
+            <td>
+              <code>locals</code>
+            </td>
+            <td>Per-request locals populated by server middleware (empty object on the client).</td>
+          </tr>
         </tbody>
       </table>
 
       <h2>Reading loader data</h2>
       <p>
         <code>useLoaderData&lt;typeof load&gt;()</code> returns a read signal
-        for the current route module. During client navigation, Kit fetches the
-        new route state and updates loader stores without remounting the whole
-        app shell.
+        for the current route module. Even when a layout and its index page share
+        the same URL path (such as <code>/</code>), each receives its own
+        isolated loader data. During client navigation, Kit fetches the new
+        route state and updates loader stores without remounting the whole app
+        shell.
       </p>
 
       <h2>Errors</h2>

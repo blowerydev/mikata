@@ -11,7 +11,8 @@
 `createStore()` returns a read-only reactive object and a setter. The setter accepts a partial object or a draft callback, and updates are batched so dependent computations run once.
 
 ```ts
-import { createStore, derived } from '@mikata/store';
+import { computed } from '@mikata/reactivity';
+import { createStore } from '@mikata/store';
 
 const [cart, setCart] = createStore({
   items: [
@@ -20,7 +21,7 @@ const [cart, setCart] = createStore({
   coupon: '',
 });
 
-const subtotal = derived(() =>
+const subtotal = computed(() =>
   cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0),
 );
 
@@ -36,7 +37,6 @@ setCart({ coupon: 'WELCOME' });
 | `createStore(initial)` | Creates a reactive object and `setStore` function. |
 | `setStore(partial)` | Assigns one or more top-level fields. |
 | `setStore(draft =>...)` | Mutates the internal reactive draft inside a batch. |
-| `derived(fn)` | Alias for `computed()` named for store use cases. |
 
 ### Selectors
 
@@ -80,7 +80,7 @@ export function TodoList() {
 
 ### Mutation rules
 
-Update stores through the setter. In development, writing to a top-level field of the returned store reports an error. Writes to nested objects and arrays are not caught, so keep those in the setter too. Arrays are supported inside a store object, but creating a store from an array root is discouraged.
+Update stores through the setter. In development, direct writes and deletions at any nesting depth on the returned store log an error and throw. Non-cloneable values such as callbacks or class instances are preserved safely by reference. Arrays are supported inside a store object, but creating a store from an array root is discouraged.
 
 ### SSR registry
 
@@ -143,12 +143,18 @@ Keys are deterministically stringified for hydration. During server rendering, q
 
 On the client, matching keys read from `window.__MIKATA_STATE__` instead of fetching. That payload only describes the page as served, so each key is dropped after the hydration pass: a query created later, after a client-side navigation, fetches fresh data. If the server uses a custom `stateGlobal`, call `setHydrationGlobal()` with the same name on the client.
 
+### Shared cache and QueryClient
+
+Standalone `createQuery()` calls keep a private cache so unrelated queries cannot collide on short keys or leak across SSR requests. To share cache and deduplicate concurrent in-flight fetches across components, create a client with `createQueryClient()` and provide it via `provideQueryClient()` (or pass `client` directly). Read the active client from descendants with `useQueryClient()`, call `client.setQueryData(key, value)` for optimistic updates, `client.getQueryData(key)` to inspect cached entries, or `client.prefetchQuery(...)` to warm the cache ahead of time.
+
 ### Mutations and tags
 
-Mutations track their own status and can invalidate query tags after a successful write. Invalidations refetch matching queries once even when several tags point to the same query.
+Mutations expose `status`, `isLoading`, `isError`, `isSuccess`, non-throwing `mutate()`, and throwing `mutateAsync()`. Tag invalidations via `invalidateTags()` refetch matching queries once even when several tags overlap.
 
 ```ts
-import { createMutation, invalidateTag } from '@mikata/store';
+import { createMutation, invalidateTags, useQueryClient } from '@mikata/store';
+
+const client = useQueryClient();
 
 const saveUser = createMutation({
   fn: async (input: UserPatch) => {
@@ -159,11 +165,15 @@ const saveUser = createMutation({
     if (!res.ok) throw new Error('Could not save user');
     return res.json() as Promise<User>;
   },
+  onSuccess: (user) => {
+    client.setQueryData(['user', user.id], user);
+  },
   invalidates: (user) => ['user', `user:${user.id}`],
 });
 
 await saveUser.mutate({ id: '42', name: 'Ada' });
-await invalidateTag('user');
+await saveUser.mutateAsync({ id: '42', name: 'Ada' }); // throws on error
+await invalidateTags('user');
 ```
 
 ### Loading strategies
@@ -171,9 +181,10 @@ await invalidateTag('user');
 - Use `initialData` when a parent route already loaded the first value.
 - Use `enabled` to wait for required params or auth state.
 - Use `suspend: true` inside a Mikata `<Suspense>` boundary for the first fetch only.
+- Use `keepPreviousData: true` when switching keys should keep the previous key's data visible while the new key loads (by default, data clears on an uncached key switch to avoid stale-data bleed).
 - Use `retry: false` for validation-style requests that should fail immediately.
 - Use `staleTime` to reuse data when a key comes back while it is still fresh, such as switching tabs back and forth. Explicit `refetch()` and tag invalidation always fetch.
-- Each query retains up to 100 keys by default. Set `maxCacheEntries` to a smaller number for large responses or zero to disable reuse. The least recently used key is evicted first, even if it is fresh. Reading a cached value keeps its original expiration time.
+- Set `maxCacheEntries` to give a query its own bounded LRU cache (default 100 entries on the shared client, or zero to disable reuse).
 
 ### Where next
 
@@ -188,21 +199,21 @@ await invalidateTag('user');
 
 ### Persist a signal
 
-`persistedSignal(key, initialValue, options)` returns `[get, set]`, plus `ready`, `clear()`, and `dispose()`. The default storage is localStorage.
+`persistedSignal(key, initialValue, options)` returns `[get, set, controls]` (and also exposes `ready`, `clear()`, and `dispose()` directly on the returned tuple). The default storage is localStorage.
 
 ```ts
 import { persistedSignal } from '@mikata/persist';
 
-const theme = persistedSignal('theme', 'system', {
+const [colorScheme, setColorScheme, controls] = persistedSignal('theme', 'system', {
   storage: 'local',
   version: 2,
+  debounce: 150,
   migrate: (oldValue) => oldValue === 'dark' ? 'dark' : 'system',
+  onError: (err, op) => console.warn('persist failed:', op, err),
 });
 
-const [colorScheme, setColorScheme] = theme;
-
 setColorScheme('dark');
-await theme.ready;
+await controls.ready;
 ```
 
 | Option | Default | Use |
@@ -212,6 +223,8 @@ await theme.ready;
 | `serialize` | `JSON.stringify` | Converts values before writing storage. |
 | `deserialize` | `JSON.parse` | Converts stored strings back into app values. |
 | `version` | Unset. | Wraps values as versioned payloads and enables migration. |
+| `debounce` | `0` | Debounces storage writes and cross-tab broadcasts while keeping the signal synchronous. |
+| `onError` | Unset. | Called with `(error, op)` when storage read, write, or clear fails. |
 
 ### Storage adapters
 
@@ -421,9 +434,9 @@ const { error, ...nameProps } = form.getInputProps('name');
 
 `validate` is an object of field validators, or one function that receives all values and returns errors keyed by path. A field validator gets the value (typed `unknown`), all values, and the path. Call `validate()` or `validateField(path)` to run them yourself.
 
-### Async validation
+### Async validation & submission
 
-A field validator can return a promise. It runs on change or blur when those options are on. **Submitting does not wait for it**: `validate()` and `onSubmit()` only use synchronous results. Check `isValidating()` and validate again on the server.
+A field validator can return a promise. It runs on change or blur when those options are on, and pending debounce timers are cleaned up automatically when the component scope disposes. Call `validateAsync()` to await all sync and async field validators. `onSubmit()` awaits async validators and async `onValid` handlers while exposing `form.isSubmitting()`.
 
 ```ts
 import { createForm } from '@mikata/form';
@@ -439,11 +452,12 @@ const form = createForm({
 });
 
 const submit = form.onSubmit(async (values) => {
-  if (form.isValidating()) return; // a check is still running
   const result = await createAccount(values);
   // The server has the final say.
   if (result.error) form.setFieldError('username', result.error);
 });
+
+// Check form.isSubmitting() to disable the submit button while pending.
 ```
 
 ### Schema libraries
@@ -478,7 +492,7 @@ const form = createForm({
 
 ### Lists and nested fields
 
-`fieldArray(path)` gives every item a stable key, so inputs keep their focus when items are added, removed or moved. `scope(path)` returns the same field methods relative to that path.
+`fieldArray(path)` is memoized per path and gives every item a stable key (updated atomically inside a batch), so inputs keep their focus when items are added, removed or moved. `scope(path)` returns the same field methods and a reactive `errors` getter relative to that path.
 
 ```tsx
 import { each } from 'mikata';
@@ -512,8 +526,8 @@ The list also has `prepend`, `insert`, `move`, `swap`, `replace` and `clear`. `c
 
 ### Read and change state
 
-- `values`, `getValue(path)`, `setFieldValue(path, value)` and `setValues()` read and write values.
-- `isDirty(path?)`, `isTouched(path?)` and `isValid()` report status.
+- `values`, `getValue(path)`, `setFieldValue(path, value)` and `setValues()` read and write values with typed dot-path inference (`FieldPath` / `FieldPathValue`) and per-field reactivity.
+- `isDirty(path?)`, `isTouched(path?)`, `isValid()` and `isSubmitting()` report reactive status.
 - `watch(path, callback)` calls back when a field changes and returns a function that stops it.
 - `reset()` returns to the initial values; `initialize(values)` sets new ones, for example after loading a record.
 - `setErrors()` and `setFieldError()` show errors from the server.

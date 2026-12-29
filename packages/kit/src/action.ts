@@ -54,6 +54,8 @@ export interface ActionContext {
    * headers on both the redirect and the non-redirect response.
    */
   cookies: Cookies;
+  /** Per-request locals populated by server middleware. */
+  locals?: Record<string, unknown>;
 }
 
 /**

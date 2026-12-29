@@ -63,15 +63,14 @@ function Status() {
 );
 
 const observer = await highlight(
-  `import { createRef, onMount, signal, useResizeObserver } from 'mikata';
+  `import { createRef, signal, useResizeObserver } from 'mikata';
 
 function Panel() {
   const panel = createRef<HTMLDivElement>();
   const [width, setWidth] = signal(0);
 
-  onMount(() => {
-    useResizeObserver(() => panel.current, ([entry]) => setWidth(entry.contentRect.width));
-  });
+  // Accepts a Ref directly (defers until mount) or a reactive getter.
+  useResizeObserver(panel, ([entry]) => setWidth(entry.contentRect.width));
 
   return <div ref={panel}>{width()} px wide</div>;
 }`,
@@ -144,23 +143,25 @@ export default function PropsLifecycle() {
 
       <h2>Timers, events and subscriptions</h2>
       <p>
-        Each helper cleans up when the component or effect that called it is
-        disposed. Start them in <code>onMount()</code>, which does not run on the
-        server.
+        Each helper is SSR-safe and cleans up automatically when the component or
+        effect that called it is disposed. <code>onMount()</code> runs inside the
+        component&apos;s owning scope and also registers any cleanup function you
+        return from its callback.
       </p>
       <CodeBlock html={subscriptions} />
       <p>
         <code>useTimeout()</code> is the one-shot version of{' '}
-        <code>useInterval()</code>. Both return the timer id.
+        <code>useInterval()</code>. Both return the timer id (or <code>0</code>{' '}
+        during SSR).
       </p>
 
       <h2>Observe elements</h2>
       <CodeBlock html={observer} />
       <p>
-        <code>useMutationObserver()</code> and{' '}
-        <code>useIntersectionObserver()</code> take a target and callback the same
-        way. A target function is called once, immediately, so the element must
-        already exist.
+        <code>useResizeObserver()</code>, <code>useMutationObserver()</code>,
+        and <code>useIntersectionObserver()</code> accept an element, a{' '}
+        <code>Ref</code>, or a reactive getter, wait until mount when a ref is
+        not yet attached, and return <code>null</code> during SSR.
       </p>
 
       <h2>Scopes and async code</h2>

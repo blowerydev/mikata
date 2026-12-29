@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { flushSync } from '@mikata/reactivity';
+import { createScope, effect, flushSync } from '@mikata/reactivity';
 import { createForm } from '../src/create-form';
 
 describe('createForm - values', () => {
   it('starts with a deep clone of initialValues', () => {
     const initial = { a: { b: 1 }, items: [{ n: 1 }] };
     const form = createForm({ initialValues: initial });
-    expect(form.getValues()).toEqual(initial);
-    expect(form.getValues()).not.toBe(initial);
+    expect(form.values).toEqual(initial);
+    expect(form.values).not.toBe(initial);
   });
 
   it('setFieldValue updates nested paths', () => {
@@ -19,7 +19,7 @@ describe('createForm - values', () => {
   it('setValues merges top-level', () => {
     const form = createForm({ initialValues: { a: 1, b: 2 } });
     form.setValues({ a: 10 });
-    expect(form.getValues()).toEqual({ a: 10, b: 2 });
+    expect(form.values).toEqual({ a: 10, b: 2 });
   });
 
   it('setValues accepts an updater function', () => {
@@ -388,5 +388,89 @@ describe('stale field errors', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(form.errors).toEqual({});
+  });
+
+  it('tracks fine-grained per-field reads without notifying unrelated fields', () => {
+    const form = createForm({ initialValues: { a: '1', b: '2' } });
+    let aRuns = 0;
+    let bRuns = 0;
+    const scope = createScope(() => {
+      effect(() => {
+        form.getValue('a');
+        aRuns++;
+      });
+      effect(() => {
+        form.getValue('b');
+        bRuns++;
+      });
+    });
+
+    expect(aRuns).toBe(1);
+    expect(bRuns).toBe(1);
+
+    form.setFieldValue('a', '10');
+    flushSync();
+    expect(aRuns).toBe(2);
+    expect(bRuns).toBe(1);
+    scope.dispose();
+  });
+
+  it('validateAsync and async onSubmit await async validators and track isSubmitting', async () => {
+    const onValid = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+    });
+    const onInvalid = vi.fn();
+
+    const form = createForm({
+      initialValues: { username: 'taken' },
+      validate: {
+        username: async (val) => {
+          await new Promise((r) => setTimeout(r, 5));
+          return val === 'taken' ? 'Already taken' : null;
+        },
+      },
+    });
+
+    const res = await form.validateAsync();
+    expect(res.hasErrors).toBe(true);
+    expect(res.errors).toEqual({ username: 'Already taken' });
+
+    const submit = form.onSubmit(onValid, onInvalid);
+    submit(new Event('submit'));
+    expect(form.isSubmitting()).toBe(true);
+    await vi.waitFor(() => expect(form.isSubmitting()).toBe(false));
+    expect(onInvalid).toHaveBeenCalledTimes(1);
+    expect(onValid).not.toHaveBeenCalled();
+
+    form.setFieldValue('username', 'alice');
+    submit(new Event('submit'));
+    expect(form.isSubmitting()).toBe(true);
+    await vi.waitFor(() => expect(form.isSubmitting()).toBe(false));
+    expect(onValid).toHaveBeenCalledTimes(1);
+  });
+
+  it('memoizes fieldArray handles per path and updates keys atomically inside reactive effects', () => {
+    const form = createForm({ initialValues: { tags: ['a', 'b'] as string[] } });
+    const arr1 = form.fieldArray<string>('tags');
+    const arr2 = form.fieldArray<string>('tags');
+    expect(arr1).toBe(arr2);
+
+    const observedKeys: string[][] = [];
+    const scope = createScope(() => {
+      effect(() => {
+        observedKeys.push(arr1.entries().map((e) => `${e.key}:${e.value}`));
+      });
+    });
+
+    const initialKeys = arr1.keys();
+    arr1.prepend('z');
+    flushSync();
+
+    // The reactive effect must see the prepended key immediately, preserving original keys for 'a' and 'b'.
+    const latest = observedKeys.at(-1)!;
+    expect(latest).toHaveLength(3);
+    expect(latest[1]).toBe(`${initialKeys[0]}:a`);
+    expect(latest[2]).toBe(`${initialKeys[1]}:b`);
+    scope.dispose();
   });
 });

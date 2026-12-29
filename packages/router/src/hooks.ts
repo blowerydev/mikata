@@ -12,6 +12,7 @@ import type {
   RouteMatch,
   ReadSignal,
   PathParams,
+  SetSearchParams,
 } from './types';
 
 /**
@@ -45,10 +46,10 @@ export function useParams<T = Record<string, string>>(): ReadSignal<
  */
 export function useSearchParams<T extends Record<string, unknown> = Record<string, unknown>>(): [
   ReadSignal<T>,
-  Router['setSearchParams'],
+  SetSearchParams<T>,
 ] {
   const router = useRouter();
-  return [router.searchParams as ReadSignal<T>, router.setSearchParams];
+  return [router.searchParams as ReadSignal<T>, router.setSearchParams as SetSearchParams<T>];
 }
 
 /**
@@ -101,12 +102,23 @@ export function useRoute(): ReadSignal<RouteMatch | null> {
  */
 export function useMatch(path: string | (() => string)): ReadSignal<boolean> {
   const router = useRouter();
-  const getPath = typeof path === 'function' ? path : () => path;
 
+  if (typeof path === 'string') {
+    if (path === '/') return computed(() => router.path() === '/');
+    const regex = compilePattern(path, { prefix: true }).regex;
+    return computed(() => regex.test(router.path()));
+  }
+
+  let cachedTarget: string | undefined;
+  let cachedRegex: RegExp | null = null;
   return computed(() => {
-    const target = getPath();
+    const target = path();
     // Every path is under `/`, so it only matches itself.
     if (target === '/') return router.path() === '/';
-    return compilePattern(target, { prefix: true }).regex.test(router.path());
+    if (target !== cachedTarget) {
+      cachedTarget = target;
+      cachedRegex = compilePattern(target, { prefix: true }).regex;
+    }
+    return cachedRegex!.test(router.path());
   });
 }

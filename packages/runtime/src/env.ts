@@ -8,12 +8,22 @@
  */
 
 let ssr = false;
+let ssrStoreGetter: (() => boolean | undefined) | null = null;
 
 export function isSSR(): boolean {
-  return ssr;
+  const scoped = ssrStoreGetter?.();
+  return scoped !== undefined ? scoped : ssr;
 }
 
 /** Called by `@mikata/server` before running a component tree. */
 export function _setSSR(active: boolean): void {
   ssr = active;
+}
+
+/**
+ * Install a per-async-context SSR flag reader (used by `@mikata/server` with
+ * `AsyncLocalStorage` so concurrent SSR requests don't stomp on a shared boolean).
+ */
+export function _setSSRStore(getter: (() => boolean | undefined) | null): void {
+  ssrStoreGetter = getter;
 }

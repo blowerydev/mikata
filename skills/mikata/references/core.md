@@ -8,7 +8,7 @@
 
 ### Signals
 
-A signal holds a value and tracks every read. Call the getter to read; call the setter to write.
+A signal holds a value and tracks every read. Call the getter to read; call the setter to write. Pass an optional label or `{ label, equals }` options object (use `equals: false` to notify on every write, or a custom comparator). When storing a function value in a signal, pass an updater `setFn(() => nextFn)`.
 
 ```tsx
 import { signal } from '@mikata/reactivity';
@@ -24,7 +24,7 @@ count();          // 2
 
 ### Computed
 
-`computed` returns a read-only getter whose value is derived from other signals. It only re-runs when a read dependency changes, and it's memoized - reading a computed twice in a row doesn't recompute.
+`computed` returns a read-only getter whose value is derived from other signals. It only re-runs when a read dependency changes, supports optional `{ label, equals }`, and automatically unlinks from upstream signals when unobserved so component-local computeds never leak memory.
 
 ```tsx
 import { signal, computed } from '@mikata/reactivity';
@@ -58,7 +58,7 @@ setName('mikata');
 
 ### Direct subscriptions
 
-`subscribe(signal, fn)` is a lightweight observer for one signal. It calls the callback immediately, calls it again each time the value changes, and returns an unsubscribe function. Notifications are synchronous, even inside `batch()`, and only signal getters are accepted, not computeds. Use it for store-style fanout; use `effect()` when the callback needs dynamic dependency tracking, cleanup, or component scope disposal.
+`subscribe(source, fn)` is a lightweight observer for a signal or computed getter. It calls the callback immediately, calls it again synchronously each time the value changes (glitch-free across computed diamonds, even inside `batch()`), and returns an unsubscribe function. Use `effect()` when the callback needs dynamic dependency tracking, cleanup, or component scope disposal.
 
 ```tsx
 import { signal, subscribe } from '@mikata/reactivity';
@@ -75,7 +75,7 @@ stop();
 
 ### Batching
 
-Multiple writes inside `batch()` collapse into a single notification, so effects run once with the final state. The effects run synchronously when the outermost batch ends, so code on the next line sees the updated DOM.
+Multiple writes inside `batch()` collapse into a single notification, so effects run once with the final state. The effects run synchronously when the outermost batch ends, and `batch()` returns the callback's return value.
 
 ```tsx
 import { signal, effect, batch } from '@mikata/reactivity';
@@ -93,9 +93,9 @@ batch(() => {
 // logs once: 30 - not twice
 ```
 
-### Cleanup and scopes
+### Cleanup, scopes, and error handling
 
-Components and control-flow branches create reactive scopes. Effects created inside a scope are disposed with it. An effect may return a cleanup function, and `onCleanup()` registers teardown on the current scope. Called with no scope, `onCleanup()` warns in development and never runs.
+Components and control-flow branches create reactive scopes. Effects created inside a scope are disposed with it. An effect may return a cleanup function, and `onCleanup()` registers teardown on the current scope. Use `createRoot((dispose) => value)` to create a detached scope and return a value directly, and `onError((err) =>...)` to attach chained scope error handlers.
 
 ```tsx
 import { createScope, effect, onCleanup } from '@mikata/reactivity';
@@ -389,7 +389,7 @@ import { show } from 'mikata';
 
 Branches may return fragments: a multi-root branch is wrapped in a layout-invisible `<mkt-slot>` element (`display: contents`) so it can be swapped as one node.
 
-Pass `{ keepAlive: true }` when you want visited branches to stay mounted and toggle visibility instead of remounting.
+Pass `{ keepAlive: true }` (as the 3rd argument when no fallback is needed, or 4th with a fallback) when you want visited branches to stay mounted and toggle visibility instead of remounting.
 
 The compiler automatically applies the static branch path for plain native JSX branches it can prove are static. Pass `{ static: true }` manually only for hot runtime helper branches that return plain static DOM with no components, effects, or cleanup. Static branches still remount on each swap, but skip branch cleanup scopes.
 
@@ -501,7 +501,7 @@ function Toolbar() {
 }
 ```
 
-`provide()` must run inside a component or reactive scope. `inject()` returns the nearest provided value, or the default passed to `createContext()`.
+`provide()` must run inside a component or reactive scope. `inject()` returns the nearest provided value, an optional call-site fallback `inject(ctx, fallback)`, or the default passed to `createContext()` (including an explicit `createContext<User | undefined>(undefined)`).
 
 ### Reactive values
 
@@ -708,7 +708,7 @@ function SaveButton(props: { id: string }) {
 }
 ```
 
-`navigate()` accepts the same targets as `Link`, plus `replace`, `state` and `scroll` options. The router also has `back()`, `forward()`, `go(delta)`, `preload(to)`, and `resolve(to)`, which returns the final `href` without navigating.
+`navigate()` accepts the same targets as `Link`, plus `replace`, `state` and `scroll` options, and resolves to `{ status: 'committed' | 'blocked' | 'aborted' | 'redirected' }`. The router also has `back()`, `forward()`, `go(delta)`, `preload(to)`, and `resolve(to)`, which returns the final `href` without navigating. All `<Link>` props (`to`, `class`, `activeClass`, and forwarded attributes) update reactively when signal-backed.
 
 ### Read the current route
 
@@ -763,7 +763,7 @@ function Products() {
 }
 ```
 
-The setter replaces the current history entry and does not run guards. An object is merged into the current params; the result of an updater function replaces them. Only keys in the schema are written.
+The setter replaces the current history entry by default (pass `{ replace: false }` as a second argument to push a new history entry instead) and does not run guards. An object is merged into the current params; the result of an updater function replaces them. Only keys in the schema are written.
 
 ### Guards
 
@@ -792,7 +792,7 @@ function EditForm() {
 }
 ```
 
-> **Guards run on client navigations only:** Guards also run for the browser's back and forward buttons, and a blocked move is undone. They **do not run for the URL the app starts on**, and they run in the browser, so check access on the server too. `afterNavigate` is likewise skipped for the first route and for search param updates.
+> **Guards run on initial load and client navigations:** Guards run for the initial URL on startup (opt out with `runInitialGuards: false`), for programmatic `navigate()` calls, and for the browser's back and forward buttons (a blocked move is undone). Because client guards still run in the browser, enforce authorization on the server as well. `afterNavigate` is skipped for the first route and for search param updates.
 
 ### Loading and errors
 
@@ -854,7 +854,7 @@ import { ErrorBoundary } from 'mikata';
 </ErrorBoundary>
 ```
 
-`ErrorBoundary` catches errors thrown while its children are set up and, later, by effects they own. `reset()` builds the children again. Errors in event handlers and in promises you start yourself do not reach it, so catch those where they happen.
+`ErrorBoundary` catches errors thrown while its children are set up and, later, by effects they own. `reset()` builds the children again. For custom boundaries or telemetry, use `onError((err) =>...)` inside a component scope. Errors in event handlers and in promises you start yourself do not reach it, so catch those where they happen.
 
 ### Load components on demand
 
@@ -900,13 +900,13 @@ function Profile() {
 function Page() {
   return (
     <Suspense fallback={() => <p>Loading...</p>}>
-      {() => <Profile />}
+      <Profile />
     </Suspense>
   );
 }
 ```
 
-`Suspense` waits for queries created inside it with `suspend: true`. Its child must be a function: components run as soon as they are created, so a plain element would run outside the boundary. Once the children have been shown, later refetches do not bring the fallback back; use the query's `isFetching()` for that.
+`Suspense` waits for queries created inside it with `suspend: true`. In JSX, pass children directly (the compiler wraps JSX children in a lazy getter so they run inside the boundary's scope); when calling `Suspense()` outside JSX, pass a factory function `() =>...`. Once the children have been shown, later refetches do not bring the fallback back; use the query's `isFetching()` for that.
 
 ### Render somewhere else
 
@@ -950,10 +950,9 @@ const [items, setItems] = signal([{ id: 1, name: 'First' }]);
   <ul>
     {transitionGroup(
       items,
-      (item) => <li>{item.name}</li>,
+      (item, index) => <li>{index() + 1}. {item.name}</li>,
       () => <li>Nothing here</li>,
-      { key: (item) => item.id },
-      { name: 'fade', duration: 200 },
+      { key: (item) => item.id, name: 'fade', duration: 200 },
     )}
   </ul>
 </>
@@ -1037,7 +1036,7 @@ The result is read-only. The second argument is used while the getter returns `n
 
 ### Timers, events and subscriptions
 
-Each helper cleans up when the component or effect that called it is disposed. Start them in `onMount()`, which does not run on the server.
+Each helper is SSR-safe and cleans up automatically when the component or effect that called it is disposed. `onMount()` runs inside the component's owning scope and also registers any cleanup function you return from its callback.
 
 ```tsx
 import { onMount, signal, useEventListener, useInterval, useSubscription } from 'mikata';
@@ -1057,26 +1056,25 @@ function Status() {
 }
 ```
 
-`useTimeout()` is the one-shot version of `useInterval()`. Both return the timer id.
+`useTimeout()` is the one-shot version of `useInterval()`. Both return the timer id (or `0` during SSR).
 
 ### Observe elements
 
 ```tsx
-import { createRef, onMount, signal, useResizeObserver } from 'mikata';
+import { createRef, signal, useResizeObserver } from 'mikata';
 
 function Panel() {
   const panel = createRef<HTMLDivElement>();
   const [width, setWidth] = signal(0);
 
-  onMount(() => {
-    useResizeObserver(() => panel.current, ([entry]) => setWidth(entry.contentRect.width));
-  });
+  // Accepts a Ref directly (defers until mount) or a reactive getter.
+  useResizeObserver(panel, ([entry]) => setWidth(entry.contentRect.width));
 
   return <div ref={panel}>{width()} px wide</div>;
 }
 ```
 
-`useMutationObserver()` and `useIntersectionObserver()` take a target and callback the same way. A target function is called once, immediately, so the element must already exist.
+`useResizeObserver()`, `useMutationObserver()`, and `useIntersectionObserver()` accept an element, a `Ref`, or a reactive getter, wait until mount when a ref is not yet attached, and return `null` during SSR.
 
 ### Scopes and async code
 

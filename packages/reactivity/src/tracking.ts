@@ -39,8 +39,49 @@ export interface ReactiveNode {
    * scheduleDirty is called.
    */
   _priority?: 'render' | 'user';
+  /** Called when `_subscribers` transitions from 0 to 1 (lazy activation). */
+  _onSubscribed?(): void;
+  /** Called when `_subscribers` transitions from 1 to 0 (lazy deactivation). */
+  _onUnsubscribed?(): void;
+  /** Forward-only source list retained by inactive computeds for version checks. */
+  _observedSources?: ReactiveNode[];
   /** Clean up this node */
   _dispose(): void;
+}
+
+// ---------------------------------------------------------------------------
+// Synchronous notification queue (for glitch-free `subscribe(computed, fn)`)
+// ---------------------------------------------------------------------------
+
+let notifyDepth = 0;
+const syncListeners: Array<() => void> = [];
+
+export function beginNotify(): void {
+  notifyDepth++;
+}
+
+export function enqueueSyncListener(fn: () => void): void {
+  if (notifyDepth > 0) {
+    syncListeners.push(fn);
+  } else {
+    fn();
+  }
+}
+
+export function endNotify(): void {
+  notifyDepth--;
+  if (notifyDepth === 0 && syncListeners.length > 0) {
+    // Drain in FIFO order; listeners that trigger further writes append to
+    // the queue and are drained in the same turn.
+    let i = 0;
+    try {
+      while (i < syncListeners.length) {
+        syncListeners[i++]!();
+      }
+    } finally {
+      syncListeners.length = 0;
+    }
+  }
 }
 
 let currentSubscriber: ReactiveNode | null = null;
@@ -143,6 +184,10 @@ export function subscribe(source: ReactiveNode, subscriber: ReactiveNode): void 
     subscriber._sourceSlots!.push(sourceIndex);
     subscriber._sourceMarks!.push(currentTrackEpoch);
   }
+
+  if (sourceIndex === 0 && source._onSubscribed) {
+    source._onSubscribed();
+  }
 }
 
 export function beginDependencyTracking(): number {
@@ -241,6 +286,10 @@ function removeSourceAt(node: ReactiveNode, sourceListIndex: number): void {
   sources.pop();
   sourceSlots.pop();
   sourceMarks?.pop();
+
+  if (source._subscribers.length === 0 && source._onUnsubscribed) {
+    source._onUnsubscribed();
+  }
 }
 
 /**

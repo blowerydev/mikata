@@ -70,8 +70,10 @@ export default function Context() {
       <CodeBlock html={contextExample} />
       <p>
         <code>provide()</code> must run inside a component or reactive scope.{' '}
-        <code>inject()</code> returns the nearest provided value, or the default
-        passed to <code>createContext()</code>.
+        <code>inject()</code> returns the nearest provided value, an optional
+        call-site fallback <code>inject(ctx, fallback)</code>, or the default
+        passed to <code>createContext()</code> (including an explicit{' '}
+        <code>createContext&lt;User | undefined&gt;(undefined)</code>).
       </p>
 
       <h2>Reactive values</h2>

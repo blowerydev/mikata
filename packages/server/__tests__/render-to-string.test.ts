@@ -326,3 +326,89 @@ describe('createQuery enabled option during SSR', () => {
     expect(Object.values(state)).toEqual([{ id: 7 }, 'posts of 7']);
   });
 });
+
+describe('concurrent SSR and renderToStream', () => {
+  it('runs concurrent renderToString calls in parallel without cross-request state leaks', async () => {
+    const { createQuery } = await import('@mikata/store');
+    let started = 0;
+    let bothStarted!: () => void;
+    const gate = new Promise<void>((r) => { bothStarted = r; });
+
+    const renderReq = (id: string) =>
+      renderToString(() => {
+        const q = createQuery({
+          key: () => `req:${id}`,
+          fn: async () => {
+            started++;
+            if (started === 2) bothStarted();
+            await gate;
+            return `payload:${id}`;
+          },
+        });
+        const div = document.createElement('div');
+        // Reactive text node via effect
+        return div;
+      });
+
+    const [a, b] = await Promise.all([renderReq('A'), renderReq('B')]);
+    expect(started).toBe(2);
+    expect(Object.values(a.state)).toEqual(['payload:A']);
+    expect(Object.values(b.state)).toEqual(['payload:B']);
+  });
+
+  it('renderToStream flushes Suspense shell first, then streams resolved replacement and state script', async () => {
+    const { renderToStream } = await import('../src/index');
+    const { Suspense } = await import('@mikata/runtime');
+    const { createQuery } = await import('@mikata/store');
+
+    let resolveFetch!: (val: string) => void;
+    const onShellReady = vi.fn();
+    const onAllReady = vi.fn();
+
+    const stream = renderToStream(
+      () =>
+        Suspense({
+          fallback: () => {
+            const p = document.createElement('p');
+            p.textContent = 'Loading...';
+            return p;
+          },
+          children: () => {
+            const q = createQuery({
+              key: () => 'stream-user',
+              fn: () => new Promise<string>((r) => { resolveFetch = r; }),
+              suspend: true,
+            });
+            const span = document.createElement('span');
+            span.textContent = q.data() ?? 'pending';
+            return span;
+          },
+        }),
+      { onShellReady, onAllReady },
+    );
+
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+
+    // First chunk arrives BEFORE fetch resolves and contains the Suspense fallback
+    const chunk1 = await reader.read();
+    expect(chunk1.done).toBe(false);
+    const html1 = decoder.decode(chunk1.value);
+    expect(html1).toContain('Loading...');
+    expect(onShellReady).toHaveBeenCalledTimes(1);
+    expect(onAllReady).not.toHaveBeenCalled();
+
+    // Resolve the query and read the replacement + state script chunk
+    resolveFetch('Ada');
+    const chunk2 = await reader.read();
+    expect(chunk2.done).toBe(false);
+    const html2 = decoder.decode(chunk2.value);
+    expect(html2).toContain('<template id="__mkt_t_');
+    expect(html2).toContain('__MIKATA_STATE__');
+    expect(html2).toContain('Ada');
+
+    const end = await reader.read();
+    expect(end.done).toBe(true);
+    expect(onAllReady).toHaveBeenCalledTimes(1);
+  });
+});

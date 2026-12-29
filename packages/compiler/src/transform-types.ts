@@ -38,6 +38,10 @@ export interface TemplateDecl {
 export interface PluginOptions {
   /** Label signals and computeds with their binding name (default: true). */
   labels?: boolean;
+  /** Module specifier for compiled runtime helpers (default: '@mikata/runtime'). */
+  runtimeImportSource?: string;
+  /** Module specifier for compiled reactivity helpers (default: '@mikata/reactivity'). */
+  reactivityImportSource?: string;
 }
 
 export interface PluginState {

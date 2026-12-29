@@ -58,6 +58,19 @@ export interface LinkEntry {
   [attr: string]: string | undefined;
 }
 
+export interface ScriptEntry {
+  /** Script MIME type (e.g. `'application/ld+json'` for structured data). */
+  type?: string;
+  /** External script URL. */
+  src?: string;
+  /** Inline script body (e.g. `JSON.stringify(jsonLd)`). */
+  children?: string;
+  /** Optional dedup key so nested routes can override a script entry. */
+  id?: string;
+  /** Additional attributes: `async`, `defer`, `crossorigin`, `nonce`, … */
+  [attr: string]: string | undefined;
+}
+
 export interface MetaDescriptor {
   /** Document `<title>`. Last-writer-wins across nested scopes. */
   title?: string;
@@ -73,6 +86,12 @@ export interface MetaDescriptor {
    * last-writer-wins.
    */
   link?: readonly LinkEntry[];
+  /** `<script>` tags (e.g. JSON-LD structured data). Dedup by `id` if provided. */
+  script?: readonly ScriptEntry[];
+  /** Attributes applied to `<html>` (e.g. `{ lang: 'en', dir: 'ltr' }`). Last-writer-wins per key. */
+  htmlAttrs?: Record<string, string>;
+  /** Attributes applied to `<body>` (e.g. `{ class: 'dark' }`). Last-writer-wins per key. */
+  bodyAttrs?: Record<string, string>;
 }
 
 type MetaInput = MetaDescriptor | (() => MetaDescriptor);
@@ -84,7 +103,8 @@ type MetaInput = MetaDescriptor | (() => MetaDescriptor);
 type Tag =
   | { kind: 'title'; value: string }
   | { kind: 'meta'; attrs: Record<string, string> }
-  | { kind: 'link'; attrs: Record<string, string> };
+  | { kind: 'link'; attrs: Record<string, string> }
+  | { kind: 'script'; attrs: Record<string, string>; children?: string };
 
 function dedupKey(tag: Tag): string | null {
   if (tag.kind === 'title') return 'title';
@@ -93,6 +113,9 @@ function dedupKey(tag: Tag): string | null {
     if (tag.attrs.property) return `meta:property:${tag.attrs.property}`;
     if (tag.attrs['http-equiv']) return `meta:http-equiv:${tag.attrs['http-equiv']}`;
     return null;
+  }
+  if (tag.kind === 'script') {
+    return tag.attrs.id ? `script:id:${tag.attrs.id}` : null;
   }
   // <link>: only canonical dedupes.
   if (tag.attrs.rel === 'canonical') return 'link:canonical';
@@ -116,7 +139,25 @@ function descriptorToTags(d: MetaDescriptor): Tag[] {
   if (d.link) {
     for (const l of d.link) tags.push({ kind: 'link', attrs: linkAttrs(l) });
   }
+  if (d.script) {
+    for (const s of d.script) {
+      tags.push({ kind: 'script', attrs: scriptAttrs(s), children: s.children });
+    }
+  }
   return tags;
+}
+
+function scriptAttrs(entry: ScriptEntry): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (entry.id !== undefined) out.id = entry.id;
+  if (entry.type !== undefined) out.type = entry.type;
+  if (entry.src !== undefined) out.src = entry.src;
+  for (const [k, v] of Object.entries(entry)) {
+    if (k === 'id' || k === 'type' || k === 'src' || k === 'children') continue;
+    if (v === undefined) continue;
+    out[k] = v;
+  }
+  return out;
 }
 
 function metaAttrs(entry: MetaEntry): Record<string, string> {
@@ -172,9 +213,18 @@ function renderAttrs(attrs: Record<string, string>): string {
   return parts.length ? ' ' + parts.join(' ') : '';
 }
 
+function escapeScriptBody(value: string): string {
+  // Prevent breaking out of `<script>...</script>` (e.g. JSON-LD containing "</script>").
+  return value.replace(/<\/(script)/gi, '<\\/$1');
+}
+
 function renderTag(tag: Tag): string {
   const marker = ` ${MANAGED_ATTR}="ssr"`;
   if (tag.kind === 'title') return `<title${marker}>${escapeText(tag.value)}</title>`;
+  if (tag.kind === 'script') {
+    const body = tag.children ? escapeScriptBody(tag.children) : '';
+    return `<script${renderAttrs(tag.attrs)}${marker}>${body}</script>`;
+  }
   return `<${tag.kind}${renderAttrs(tag.attrs)}${marker}>`;
 }
 
@@ -198,6 +248,8 @@ export interface MetaRegistry {
 interface CollectEntry {
   id: number;
   tags: Tag[];
+  htmlAttrs?: Record<string, string>;
+  bodyAttrs?: Record<string, string>;
 }
 
 /**
@@ -209,17 +261,38 @@ interface CollectEntry {
  */
 export function createCollectMetaRegistry(): MetaRegistry & {
   serialize(): string;
+  getHtmlAttrs(): Record<string, string>;
+  getBodyAttrs(): Record<string, string>;
 } {
   const entries: CollectEntry[] = [];
   let nextId = 1;
   return {
     register(descriptor) {
       const id = nextId++;
-      entries.push({ id, tags: descriptorToTags(descriptor) });
+      entries.push({
+        id,
+        tags: descriptorToTags(descriptor),
+        htmlAttrs: descriptor.htmlAttrs ? { ...descriptor.htmlAttrs } : undefined,
+        bodyAttrs: descriptor.bodyAttrs ? { ...descriptor.bodyAttrs } : undefined,
+      });
       return () => {
         const idx = entries.findIndex((e) => e.id === id);
         if (idx >= 0) entries.splice(idx, 1);
       };
+    },
+    getHtmlAttrs() {
+      const out: Record<string, string> = {};
+      for (const entry of entries) {
+        if (entry.htmlAttrs) Object.assign(out, entry.htmlAttrs);
+      }
+      return out;
+    },
+    getBodyAttrs() {
+      const out: Record<string, string> = {};
+      for (const entry of entries) {
+        if (entry.bodyAttrs) Object.assign(out, entry.bodyAttrs);
+      }
+      return out;
     },
     serialize() {
       const flat: Tag[] = [];
@@ -275,6 +348,29 @@ export function createDomMetaRegistry(target: HTMLElement): MetaRegistry & {
   // one, the prior element is detached but retained in `keyStacks` so
   // we can re-attach it when the supersede's cleanup fires.
   const keyStacks = new Map<string, HTMLElement[]>();
+  const attrStacks = new Map<string, Array<{ token: symbol; value: string }>>();
+  const attrOriginals = new Map<string, string | null>();
+
+  function applyElementAttrs(
+    el: HTMLElement | null,
+    prefix: 'html' | 'body',
+    attrs: Record<string, string> | undefined,
+    applied: Array<{ el: HTMLElement; name: string; stackKey: string; token: symbol }>,
+  ): void {
+    if (!el || !attrs) return;
+    for (const [name, value] of Object.entries(attrs)) {
+      const stackKey = `${prefix}:${name}`;
+      if (!attrOriginals.has(stackKey)) {
+        attrOriginals.set(stackKey, el.getAttribute(name));
+      }
+      const token = Symbol();
+      const stack = attrStacks.get(stackKey) ?? [];
+      stack.push({ token, value });
+      attrStacks.set(stackKey, stack);
+      el.setAttribute(name, value);
+      applied.push({ el, name, stackKey, token });
+    }
+  }
 
   // Only claim server-owned tags. Other apps' live registrations and
   // document template tags must survive hydration and subsequent disposal.
@@ -282,8 +378,14 @@ export function createDomMetaRegistry(target: HTMLElement): MetaRegistry & {
 
   function buildEl(tag: Tag): HTMLElement {
     const el = doc.createElement(tag.kind);
-    if (tag.kind === 'title') el.textContent = tag.value;
-    else for (const [k, v] of Object.entries(tag.attrs)) el.setAttribute(k, v);
+    if (tag.kind === 'title') {
+      el.textContent = tag.value;
+    } else if (tag.kind === 'script') {
+      for (const [k, v] of Object.entries(tag.attrs)) el.setAttribute(k, v);
+      if (tag.children) el.textContent = tag.children;
+    } else {
+      for (const [k, v] of Object.entries(tag.attrs)) el.setAttribute(k, v);
+    }
 
     // Claim only exact matches. A layout and its child may both declare a
     // title but SSR only emits the winning descriptor. Keep the other one
@@ -309,6 +411,10 @@ export function createDomMetaRegistry(target: HTMLElement): MetaRegistry & {
     register(descriptor) {
       const tags = descriptorToTags(descriptor);
       const owned: StackEntry[] = [];
+      const appliedAttrs: Array<{ el: HTMLElement; name: string; stackKey: string; token: symbol }> = [];
+
+      applyElementAttrs(doc.documentElement, 'html', descriptor.htmlAttrs, appliedAttrs);
+      applyElementAttrs(doc.body, 'body', descriptor.bodyAttrs, appliedAttrs);
 
       for (const tag of tags) {
         const key = dedupKey(tag);
@@ -349,6 +455,22 @@ export function createDomMetaRegistry(target: HTMLElement): MetaRegistry & {
               }
               if (stack.length === 0) keyStacks.delete(key);
             }
+          }
+        }
+        for (let i = appliedAttrs.length - 1; i >= 0; i--) {
+          const { el, name, stackKey, token } = appliedAttrs[i]!;
+          const stack = attrStacks.get(stackKey);
+          if (!stack) continue;
+          const idx = stack.findIndex((s) => s.token === token);
+          if (idx >= 0) stack.splice(idx, 1);
+          if (stack.length > 0) {
+            el.setAttribute(name, stack[stack.length - 1]!.value);
+          } else {
+            attrStacks.delete(stackKey);
+            const orig = attrOriginals.get(stackKey);
+            attrOriginals.delete(stackKey);
+            if (orig == null) el.removeAttribute(name);
+            else el.setAttribute(name, orig);
           }
         }
       };

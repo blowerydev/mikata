@@ -18,3 +18,51 @@ export function spliceHead(template: string, headTags: string, marker: string): 
   }
   return template;
 }
+
+function escapeAttrValue(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function applyTagAttrs(
+  html: string,
+  tagName: 'html' | 'body',
+  attrs: Record<string, string> | undefined,
+): string {
+  if (!attrs) return html;
+  const entries = Object.entries(attrs);
+  if (entries.length === 0) return html;
+
+  const openRe = new RegExp(`<${tagName}(\\s[^>]*)?>`, 'i');
+  return html.replace(openRe, (match, existingAttrs = '') => {
+    let updated = existingAttrs as string;
+    for (const [k, v] of entries) {
+      const safeVal = escapeAttrValue(v);
+      const attrRe = new RegExp(`(\\s)${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?`, 'i');
+      if (attrRe.test(updated)) {
+        updated = updated.replace(attrRe, `$1${k}="${safeVal}"`);
+      } else {
+        updated += ` ${k}="${safeVal}"`;
+      }
+    }
+    return `<${tagName}${updated}>`;
+  });
+}
+
+/**
+ * Merge `htmlAttrs` onto the opening `<html>` tag and `bodyAttrs` onto the
+ * opening `<body>` tag in an HTML template.
+ */
+export function spliceDocumentAttrs(
+  template: string,
+  htmlAttrs?: Record<string, string>,
+  bodyAttrs?: Record<string, string>,
+): string {
+  let out = applyTagAttrs(template, 'html', htmlAttrs);
+  out = applyTagAttrs(out, 'body', bodyAttrs);
+  return out;
+}

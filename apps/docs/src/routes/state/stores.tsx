@@ -5,7 +5,8 @@ import { CodeBlock, highlight } from '../../components/CodeBlock';
 export const nav = { title: 'Stores', section: 'State & Data', order: 1 };
 
 const storeExample = await highlight(
-  `import { createStore, derived } from '@mikata/store';
+  `import { computed } from '@mikata/reactivity';
+import { createStore } from '@mikata/store';
 
 const [cart, setCart] = createStore({
   items: [
@@ -14,7 +15,7 @@ const [cart, setCart] = createStore({
   coupon: '',
 });
 
-const subtotal = derived(() =>
+const subtotal = computed(() =>
   cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0),
 );
 
@@ -112,12 +113,6 @@ export default function Stores() {
             </td>
             <td>Mutates the internal reactive draft inside a batch.</td>
           </tr>
-          <tr>
-            <td>
-              <code>derived(fn)</code>
-            </td>
-            <td>Alias for <code>computed()</code> named for store use cases.</td>
-          </tr>
         </tbody>
       </table>
 
@@ -131,10 +126,11 @@ export default function Stores() {
 
       <h2>Mutation rules</h2>
       <p>
-        Update stores through the setter. In development, writing to a top-level
-        field of the returned store reports an error. Writes to nested objects
-        and arrays are not caught, so keep those in the setter too. Arrays are supported inside a
-        store object, but creating a store from an array root is discouraged.
+        Update stores through the setter. In development, direct writes and
+        deletions at any nesting depth on the returned store log an error and
+        throw. Non-cloneable values such as callbacks or class instances are
+        preserved safely by reference. Arrays are supported inside a store
+        object, but creating a store from an array root is discouraged.
       </p>
 
       <h2>SSR registry</h2>

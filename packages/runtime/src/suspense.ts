@@ -40,12 +40,12 @@ export interface SuspenseProps {
   /** Node (or a factory that returns one) shown while any registered query is in initial load. */
   fallback: Node | (() => Node);
   /**
-   * Factory that returns the child nodes. Pass a function - not an already-
-   * rendered node - so queries created inside run within the boundary's
-   * scope and can auto-register. Components are eagerly evaluated in Mikata,
-   * so a bare `_createComponent(Child, {})` would run outside the boundary.
+   * Child nodes (from JSX, where the compiler wraps `children` in a lazy
+   * getter so child components run inside the boundary's scope) or a factory
+   * function `() => Node | Node[]` when calling `Suspense(...)` directly
+   * outside JSX.
    */
-  children: () => Node | Node[];
+  children: Node | Node[] | (() => Node | Node[]);
 }
 
 /**
@@ -78,7 +78,10 @@ export function Suspense(props: SuspenseProps): Node {
   let childNode!: Node;
   createScope(() => {
     getCurrentScope()!.setContext(SUSPENSE_CONTEXT_KEY, boundary);
-    childNode = renderBranch(() => resolveChildren(props.children()));
+    childNode = renderBranch(() => {
+      const raw = props.children;
+      return resolveChildren(typeof raw === 'function' ? raw() : raw);
+    });
   });
 
   // Flip to ready the first time every registered query has cleared.

@@ -304,4 +304,34 @@ describe('createI18n', () => {
     // Locale should not have changed
     expect(i18n.locale()).toBe('en');
   });
+
+  it('ignores out-of-order async locale loads and keeps loading accurate', async () => {
+    let resolveSlow!: (v: any) => void;
+    let resolveFast!: (v: any) => void;
+    const loader = vi.fn((loc: string) => {
+      if (loc === 'fr') return new Promise<any>((r) => { resolveSlow = r; });
+      return new Promise<any>((r) => { resolveFast = r; });
+    });
+
+    const i18n = createI18n({
+      locale: 'en',
+      fallbackLocale: 'en',
+      messages: { en },
+      loader,
+    });
+
+    const pSlow = i18n.setLocale('fr');
+    const pFast = i18n.setLocale('de');
+    expect(i18n.loading()).toBe(true);
+
+    resolveFast({ ...en, farewell: 'Tschuss' });
+    await pFast;
+    expect(i18n.locale()).toBe('de');
+    expect(i18n.loading()).toBe(false);
+
+    // Late resolution of 'fr' must NOT overwrite 'de'
+    resolveSlow(fr);
+    await pSlow;
+    expect(i18n.locale()).toBe('de');
+  });
 });

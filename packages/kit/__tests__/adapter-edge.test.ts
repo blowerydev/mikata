@@ -405,4 +405,45 @@ describe('createFetchHandler — API routes', () => {
     const res = await handler(makeReq('/api/users/42'));
     expect(await res.json()).toEqual({ id: '42' });
   });
+
+  it('runs serverEntry.handle middleware with locals shared into API routes and page renders', async () => {
+    const handler = createFetchHandler({
+      template: '<html><body><!--ssr-outlet--></body></html>',
+      serverEntry: {
+        async handle(ctx, next) {
+          ctx.locals.user = 'ada';
+          const res = await next();
+          const out = new Response(res.body, res);
+          out.headers.set('x-middleware', 'applied');
+          return out;
+        },
+        apiRoutes: [
+          {
+            path: '/api/me',
+            lazy: async () => ({
+              GET: (ctx) => Response.json({ user: ctx.locals?.user }),
+            }),
+          },
+        ],
+        render(ctx) {
+          return {
+            html: `<p>hi ${String(ctx.locals.user)}</p>`,
+            htmlAttrs: { lang: 'en' },
+            bodyAttrs: { class: 'app' },
+          };
+        },
+      },
+    });
+
+    const apiRes = await handler(makeReq('/api/me'));
+    expect(apiRes.headers.get('x-middleware')).toBe('applied');
+    expect(await apiRes.json()).toEqual({ user: 'ada' });
+
+    const pageRes = await handler(makeReq('/'));
+    expect(pageRes.headers.get('x-middleware')).toBe('applied');
+    const html = await pageRes.text();
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<body class="app">');
+    expect(html).toContain('<p>hi ada</p>');
+  });
 });

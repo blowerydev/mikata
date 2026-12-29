@@ -10,11 +10,15 @@ import { flushSync } from '../src/scheduler';
 import { createSelector } from '../src/selector';
 import {
   createScope,
+  createRoot,
   getCurrentScope,
   onCleanup,
+  onError,
   runWithOwner,
   type Scope,
 } from '../src/scope';
+import { reactive } from '../src/reactive';
+import { getPropertySubscribers } from '../src/tracking';
 
 describe('effect run scope', () => {
   it('runs onCleanup registered in an effect before each re-run', () => {
@@ -182,5 +186,69 @@ describe('createSelector with rotating keys', () => {
       expect(states.get(page * 25 + 4)).toBe(false);
       scope.dispose();
     }
+  });
+
+  it('cleans up reactive proxy property deps on re-run and disposal', () => {
+    const raw = { active: 'a' };
+    const state = reactive(raw);
+    const scope = createScope(() => {
+      const isSelected = createSelector(() => state.active);
+      renderEffect(() => {
+        isSelected('a');
+      });
+    });
+
+    expect(getPropertySubscribers(raw, 'active')?.size).toBe(1);
+    state.active = 'b';
+    flushSync();
+    expect(getPropertySubscribers(raw, 'active')?.size).toBe(1);
+
+    scope.dispose();
+    expect(getPropertySubscribers(raw, 'active')).toBeUndefined();
+  });
+});
+
+describe('createRoot and onError', () => {
+  it('createRoot returns the callback result and provides a dispose handle', () => {
+    const [n, setN] = signal(0);
+    const seen: number[] = [];
+    const { value, dispose } = createRoot((d) => {
+      effect(() => { seen.push(n()); });
+      return { value: 42, dispose: d };
+    });
+    expect(value).toBe(42);
+    setN(1);
+    flushSync();
+    expect(seen).toEqual([0, 1]);
+
+    dispose();
+    setN(2);
+    flushSync();
+    expect(seen).toEqual([0, 1]);
+  });
+
+  it('onError catches descendant effect errors and chains rethrows', () => {
+    const [boom, setBoom] = signal(false);
+    const caught: string[] = [];
+
+    const scope = createScope(() => {
+      onError((err) => {
+        caught.push(`outer:${(err as Error).message}`);
+      });
+      createScope(() => {
+        onError((err) => {
+          caught.push(`inner:${(err as Error).message}`);
+          throw new Error('wrapped');
+        });
+        effect(() => {
+          if (boom()) throw new Error('kaboom');
+        });
+      });
+    });
+
+    setBoom(true);
+    flushSync();
+    expect(caught).toEqual(['inner:kaboom', 'outer:wrapped']);
+    scope.dispose();
   });
 });

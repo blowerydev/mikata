@@ -31,6 +31,7 @@ import {
   getCurrentSubscriber,
   cleanupSources,
   cleanupStaleSources,
+  cleanupPropertySources,
   beginDependencyTracking,
   subscribe,
   pushSubscriber,
@@ -96,6 +97,8 @@ export function createSelector<T, U = T>(
     _owner: owner,
     _run() {
       const trackEpoch = beginDependencyTracking();
+      cleanupPropertySources(watcher);
+      watcher._hasPropertyDeps = false;
       pushSubscriber(watcher, trackEpoch);
       let nextValue: T;
       try {
@@ -132,6 +135,7 @@ export function createSelector<T, U = T>(
       watcher._run = undefined;
       watcher._dirty = false;
       cleanupSources(watcher);
+      cleanupPropertySources(watcher);
       buckets.clear();
     },
   };

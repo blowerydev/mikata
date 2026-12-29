@@ -28,14 +28,14 @@ pnpm add @mikata/runtime
 | --- | --- | --- |
 | `render(fn, container)` | Rendering | Mounts a component tree into a container and returns a disposer. |
 | `hydrate(fn, container, options?)` | Hydration | Adopts existing SSR DOM instead of recreating it. |
-| `onMount(fn), onCleanup(fn)` | Lifecycle | Run browser work after insertion and teardown on disposal. |
-| `show, each, switchMatch, Dynamic` | Control flow | Render conditional, list, branch, and dynamic component regions. show() and each() include static options for plain hot paths; the compiler auto-marks obvious static show() JSX. |
-| `createContext, provide, inject` | Context | Pass dependencies through the component tree. |
-| `Suspense, lazy, ErrorBoundary` | Boundaries | Handle async components and rendering failures. |
-| `portal, transition, transitionGroup` | Placement | Render into another element, and animate content as it enters and leaves. |
+| `onMount(fn), onCleanup(fn), onError(fn)` | Lifecycle | Run browser work after insertion (inside the owning scope, supporting returned cleanups), teardown on disposal, and handle descendant errors. |
+| `show, each, switchMatch, Dynamic` | Control flow | Render conditional, list, branch, and dynamic component regions. show() and each() accept options as the 3rd argument when no fallback is needed. |
+| `createContext, provide, inject` | Context | Pass dependencies through the component tree; supports explicit undefined defaults and inject(ctx, fallback). |
+| `Suspense, lazy, ErrorBoundary` | Boundaries | Handle async queries/components (Suspense accepts plain JSX children or function children) and rendering failures. |
+| `portal, transition, transitionGroup` | Placement | Render into another element, and animate content as it enters and leaves with unified options and reactive list indices. |
 | `mergeProps, splitProps, reactiveProps, createDerivedSignal` | Props | Add defaults, forward props and build them in code without losing reactivity. |
-| `useEventListener, useInterval, useTimeout, useSubscription` | Lifecycle | Listeners, timers and subscriptions that end with their component. |
-| `useResizeObserver, useMutationObserver, useIntersectionObserver` | Lifecycle | Browser observers that disconnect with their component. |
+| `useEventListener, useInterval, useTimeout, useSubscription` | Lifecycle | SSR-safe listeners, timers and subscriptions that end with their component. |
+| `useResizeObserver, useMutationObserver, useIntersectionObserver` | Lifecycle | SSR-safe browser observers accepting Elements, Refs, or reactive getters that disconnect with their component. |
 | `installDevTools, installErrorOverlay, reportOverlayError` | Development | Set up the DevTools panel and error overlay when not using render() or hydrate(). |
 
 ## Example

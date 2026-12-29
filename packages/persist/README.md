@@ -26,7 +26,7 @@ pnpm add @mikata/persist
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `persistedSignal(key, initial, options?)` | State | Creates a signal synchronized to a storage adapter. |
+| `persistedSignal(key, initial, options?)` | State | Creates a [get, set, controls] signal synchronized to a storage adapter with optional debounce and onError. |
 | `localStorageAdapter` | Storage | Default browser localStorage adapter. |
 | `sessionStorageAdapter` | Storage | Per-tab storage adapter. |
 | `indexedDBStorage({ dbName?, storeName? })` | Storage | Creates an async IndexedDB-backed storage adapter. |

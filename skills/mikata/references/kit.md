@@ -334,10 +334,11 @@ export default function UserPage() {
 | `params` | Dynamic route values such as `id` or `params['*']`. |
 | `url` | The full request URL, including search params. |
 | `cookies` | A request cookie snapshot with queued writes for server responses. |
+| `locals` | Per-request locals populated by server middleware (empty object on the client). |
 
 ### Reading loader data
 
-`useLoaderData<typeof load>()` returns a read signal for the current route module. During client navigation, Kit fetches the new route state and updates loader stores without remounting the whole app shell.
+`useLoaderData<typeof load>()` returns a read signal for the current route module. Even when a layout and its index page share the same URL path (such as `/`), each receives its own isolated loader data. During client navigation, Kit fetches the new route state and updates loader stores without remounting the whole app shell.
 
 ### Errors
 
@@ -380,7 +381,7 @@ Actions handle mutating route requests. A page route can export `action()`, and 
 ```tsx
 // src/routes/contact.tsx
 import { redirect, useActionData, type ActionContext } from '@mikata/kit/action';
-import { Form } from '@mikata/kit/form';
+import { Form, useSubmission } from '@mikata/kit/form';
 
 export async function action({ request }: ActionContext) {
   const data = await request.formData();
@@ -394,6 +395,15 @@ export async function action({ request }: ActionContext) {
   return redirect('/contact?sent=1');
 }
 
+function SubmitButton() {
+  const submission = useSubmission();
+  return (
+    <button type="submit" disabled={submission.isSubmitting()}>
+      {submission.isSubmitting() ? 'Sending...' : 'Send'}
+    </button>
+  );
+}
+
 export default function Contact() {
   const result = useActionData<typeof action>();
 
@@ -401,7 +411,7 @@ export default function Contact() {
     <Form method="post">
       <input name="email" aria-invalid={!!result()?.fieldErrors?.email} />
       <textarea name="body" />
-      <button type="submit">Send</button>
+      <SubmitButton />
     </Form>
   );
 }
@@ -409,9 +419,9 @@ export default function Contact() {
 
 An action only runs on the server, but its code and imports are part of the page module and are included in the browser bundle. Don’t write secrets in it. Put database code that can’t be bundled for a browser in an [API route](https://blowerydev.github.io/mikata/app/api-routes.md), which is never sent to the browser.
 
-### Progressive forms
+### Progressive forms & submission status
 
-`<Form>` renders a real HTML form. With JavaScript loaded, it intercepts the submit, sends a fetch request, updates action and loader stores, and follows redirects through the router. Without JavaScript, the browser submits the form normally.
+`<Form>` renders a real HTML form. With JavaScript loaded, it intercepts the submit, sends a fetch request, updates action and loader stores, and follows redirects through the router. Call `useSubmission()` (or its alias `useFormStatus()`) inside the form to read reactive `isSubmitting()`, `method()`, `action()`, and `formData()` signals while a submission is in flight. Without JavaScript, the browser submits the form normally.
 
 ```tsx
 <Form method="delete" action="/projects/123">
@@ -533,8 +543,17 @@ export default function ProductPage() {
   useMeta(() => ({
     title: `${product().name} - Acme`,
     description: product().summary,
+    htmlAttrs: { lang: 'en' },
+    bodyAttrs: { 'data-page': 'product' },
     meta: [{ property: 'og:type', content: 'product' }],
     link: [{ rel: 'canonical', href: `/products/${product().slug}` }],
+    script: [
+      {
+        id: 'product-ld',
+        type: 'application/ld+json',
+        children: JSON.stringify({ '@type': 'Product', name: product().name }),
+      },
+    ],
   }));
 
   return <h1>{product().name}</h1>;
@@ -549,6 +568,8 @@ export default function ProductPage() {
 | `description` | Writes a `name="description"` meta tag. |
 | `meta` | Writes custom meta tags such as Open Graph or robots. |
 | `link` | Writes link tags such as canonical, preload, or alternate. |
+| `script` | Writes script tags (such as JSON-LD structured data, safely escaping `</script>`; deduplicated by `id`). |
+| `htmlAttrs` / `bodyAttrs` | Merges attributes onto `<html>` and `<body>` during SSR and restores previous values on client navigation cleanup. |
 
 ### Deduplication
 
@@ -715,10 +736,24 @@ Kit can render routes per request, prerender them to static HTML during build, o
 
 ```tsx
 // src/entry-server.tsx
-import { renderRoute } from '@mikata/kit/server';
+import { renderRoute, type KitMiddleware } from '@mikata/kit/server';
 import * as manifest from 'virtual:mikata-routes';
 
-export function render(ctx: { url: string; request?: Request; cookieHeader?: string | null }) {
+// Optional middleware wraps API dispatch and SSR page rendering.
+export const handle: KitMiddleware = async (ctx, next) => {
+  ctx.locals.requestId = crypto.randomUUID();
+  const res = await next();
+  const headers = new Headers(res.headers);
+  headers.set('x-request-id', String(ctx.locals.requestId));
+  return new Response(res.body, { status: res.status, headers });
+};
+
+export function render(ctx: {
+  url: string;
+  request?: Request;
+  cookieHeader?: string | null;
+  locals?: Record<string, unknown>;
+}) {
   return renderRoute(manifest, ctx);
 }
 
@@ -743,6 +778,14 @@ Pass the whole manifest, not just its `routes`. It also carries the not-found pa
   </body>
 </html>
 ```
+
+### Streaming SSR & concurrent requests
+
+`renderToString()` uses `AsyncLocalStorage` when available so concurrent SSR requests resolve async queries in parallel without blocking one another. For streaming responses, `renderToStream(component, options?)` returns a Web `ReadableStream<Uint8Array>` that flushes the initial `<Suspense>` shell immediately and streams resolved replacement markup plus the hydration state script as queries complete.
+
+### Server middleware
+
+Export an optional `handle` function (typed `KitMiddleware`) from `entry-server.tsx` — or pass `middleware` to `createRequestHandler()` / `createFetchHandler()` — to inspect requests, populate `ctx.locals` (forwarded to loaders, actions, and API routes), short-circuit auth redirects, or add response headers across Node, Edge, and dev servers. Both CSRF and signed cookie sessions use runtime-agnostic crypto with no `node:crypto` dependency.
 
 ### String emitters
 

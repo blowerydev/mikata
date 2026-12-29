@@ -8,6 +8,7 @@
 import {
   type ReactiveNode,
   track,
+  subscribe as linkSource,
   cleanupSources,
   cleanupStaleSources,
   cleanupPropertySources,
@@ -21,14 +22,28 @@ import {
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
-import type { ReadSignal } from './signal';
+import { getCurrentScope } from './scope';
+import { SIGNAL_NODE, type ReadSignal, type SignalOptions } from './signal';
 import { SIGNAL_BRAND } from './brand';
+
+export type ComputedOptions<T> = SignalOptions<T>;
 
 /**
  * State and behavior of one computed. Methods live on the prototype rather
  * than as per-instance closures: a chain of computeds revalidates through
  * `_revalidate`/`_update` recursively, and shared methods keep those call
  * sites monomorphic (and each computed cheaper to create).
+ *
+ * Subscription lifecycle (zero-leak pull/push):
+ * - While `_subscribers.length === 0`, the computed is NOT linked into its
+ *   sources' `_subscribers` lists, so longer-lived signals do not retain it.
+ *   It still caches its last value and checks `_observedSources` versions on
+ *   standalone reads so repeated reads don't recompute unnecessarily.
+ * - When the first subscriber links (`_onSubscribed`), the computed links
+ *   itself into its observed sources so changes push dirty flags downstream.
+ * - When the last subscriber unlinks (`_onUnsubscribed`), it unlinks from
+ *   every source (cascading up to upstream computeds), releasing all back-
+ *   references immediately.
  */
 class ComputedNode<T> implements ReactiveNode {
   // Edge lists start shared and empty; the first link allocates them.
@@ -43,17 +58,21 @@ class ComputedNode<T> implements ReactiveNode {
   _value: T | undefined = undefined;
   _initialized = false;
   _computing = false;
+  _linked = false;
   // If fn() throws, cache the error and re-throw on every read until sources
   // change - otherwise subsequent reads would silently return the stale value.
   _error: unknown = undefined;
   _hasError = false;
-  // Source versions observed by the last evaluation, parallel to
-  // `_sources`. Lets a dirty computed skip re-running `fn` when every
-  // source revalidated to the version it already saw (e.g. an upstream
-  // computed recomputed to the same value).
+  // Forward-only list of sources and their observed versions from the last
+  // evaluation. Kept even when unlinked so standalone reads can cache-hit
+  // without holding back-references from sources to this node.
+  _observedSources: ReactiveNode[] = [];
   _sourceVersions: number[] = [];
 
-  constructor(readonly _fn: () => T) {}
+  constructor(
+    readonly _fn: () => T,
+    readonly _equals?: false | ((prev: T, next: T) => boolean),
+  ) {}
 
   _recompute(): boolean {
     if (__DEV__ && this._computing) {
@@ -75,7 +94,15 @@ class ComputedNode<T> implements ReactiveNode {
       const newValue = this._fn();
       this._hasError = false;
       this._error = undefined;
-      if (!this._initialized || recovering || !Object.is(this._value, newValue)) {
+      const same =
+        !this._initialized || recovering
+          ? false
+          : this._equals === false
+            ? false
+            : this._equals
+              ? this._equals(this._value as T, newValue)
+              : Object.is(this._value, newValue);
+      if (!same) {
         this._value = newValue;
         this._version++;
         this._initialized = true;
@@ -98,10 +125,26 @@ class ComputedNode<T> implements ReactiveNode {
       cleanupStaleSources(this, trackEpoch);
       this._computing = false;
       const sources = this._sources;
+      const observed = this._observedSources;
       const versions = this._sourceVersions;
+      observed.length = sources.length;
       versions.length = sources.length;
       for (let i = 0; i < sources.length; i++) {
-        versions[i] = sources[i]!._version;
+        const src = sources[i]!;
+        observed[i] = src;
+        versions[i] = src._version;
+      }
+      if (this._subscribers.length === 0) {
+        // No downstream observers: drop back-references from sources so
+        // this computed cannot leak memory. Preserve `_hasPropertyDeps` so
+        // subsequent unobserved reads know to re-evaluate.
+        const hadPropDeps = this._hasPropertyDeps;
+        cleanupSources(this);
+        cleanupPropertySources(this);
+        this._hasPropertyDeps = hadPropDeps;
+        this._linked = false;
+      } else {
+        this._linked = true;
       }
     }
   }
@@ -111,13 +154,11 @@ class ComputedNode<T> implements ReactiveNode {
    * re-runs `fn` only if one of them actually changed. Reactive-proxy
    * property deps aren't versioned, so their presence forces a re-run.
    */
-  _update(): boolean {
-    // In the error state, always re-run `fn` instead of relying on the
-    // version check below.
-    if (!this._initialized || this._hasPropertyDeps || this._hasError) {
+  _update(forceOnError = true): boolean {
+    if (!this._initialized || this._hasPropertyDeps || (forceOnError && this._hasError)) {
       return this._recompute();
     }
-    const sources = this._sources;
+    const sources = this._linked ? this._sources : this._observedSources;
     const versions = this._sourceVersions;
     for (let i = 0; i < sources.length; i++) {
       try {
@@ -136,6 +177,35 @@ class ComputedNode<T> implements ReactiveNode {
     return false;
   }
 
+  _onSubscribed(): void {
+    if (this._linked) return;
+    if (!this._initialized) {
+      this._dirty = true;
+      return;
+    }
+    // Re-link into our observed sources so push notifications flow again.
+    // Mark dirty so the next read/revalidation catches any change that
+    // occurred while unlinked (including reactive proxy property deps).
+    const observed = this._observedSources;
+    if (!this._hasPropertyDeps && observed.length > 0) {
+      for (let i = 0; i < observed.length; i++) {
+        linkSource(observed[i]!, this);
+      }
+      this._linked = true;
+    }
+    this._dirty = true;
+  }
+
+  _onUnsubscribed(): void {
+    if (!this._linked) return;
+    this._linked = false;
+    this._dirty = true;
+    const hadPropDeps = this._hasPropertyDeps;
+    cleanupSources(this);
+    cleanupPropertySources(this);
+    this._hasPropertyDeps = hadPropDeps;
+  }
+
   _markDirty(): void {
     if (this._dirty) return;
     this._dirty = true;
@@ -151,9 +221,9 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   _revalidate(): boolean {
-    if (this._dirty || !this._initialized) {
+    if (!this._initialized || this._dirty || !this._linked) {
       try {
-        return this._update();
+        return this._update(this._linked);
       } finally {
         this._dirty = false;
       }
@@ -163,9 +233,9 @@ class ComputedNode<T> implements ReactiveNode {
 
   _read(): T {
     track(this);
-    if (this._dirty || !this._initialized) {
+    if (!this._initialized || this._dirty || !this._linked) {
       try {
-        this._update();
+        this._update(this._linked);
       } finally {
         this._dirty = false;
       }
@@ -176,21 +246,34 @@ class ComputedNode<T> implements ReactiveNode {
 
   _dispose(): void {
     unregisterNode(this);
+    this._linked = false;
+    this._observedSources.length = 0;
+    this._sourceVersions.length = 0;
     cleanupSources(this);
     cleanupPropertySources(this);
     clearSubscribers(this);
   }
 }
 
-export function computed<T>(fn: () => T, label?: string): ReadSignal<T> {
-  const node = new ComputedNode(fn);
+export function computed<T>(
+  fn: () => T,
+  labelOrOptions?: string | ComputedOptions<T>,
+): ReadSignal<T> {
+  const label = typeof labelOrOptions === 'string' ? labelOrOptions : labelOrOptions?.label;
+  const equals = typeof labelOrOptions === 'object' ? labelOrOptions?.equals : undefined;
+  const node = new ComputedNode(fn, equals);
 
   if (__DEV__) {
     registerNode(node, 'computed', label, () => node._value);
+    const owner = getCurrentScope();
+    if (owner) {
+      owner.addCleanup(() => unregisterNode(node));
+    }
   }
 
   const get = (() => node._read()) as ReadSignal<T>;
   (get as any)[SIGNAL_BRAND] = true;
+  (get as any)[SIGNAL_NODE] = node;
 
   return get;
 }

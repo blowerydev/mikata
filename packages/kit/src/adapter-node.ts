@@ -41,9 +41,13 @@ import {
 import {
   DEFAULT_HEAD_MARKER,
   DEFAULT_OUTLET,
+  type KitMiddleware,
+  type MiddlewareContext,
   type ServerEntryModule,
   type ServerRenderResult,
 } from './render-reply';
+
+export type { KitMiddleware, MiddlewareContext };
 
 export type AdapterRenderContext = NodeRenderContext;
 
@@ -88,6 +92,8 @@ export interface CreateRequestHandlerOptions {
    * handlers. Defaults to 1 MiB. Set to `Infinity` to opt out.
    */
   maxBodyBytes?: number;
+  /** Optional request middleware (runs before `serverEntry.handle` if both are set). */
+  middleware?: KitMiddleware;
 }
 
 export type RequestHandler = (
@@ -163,6 +169,7 @@ export function createRequestHandler(
         headMarker,
         template: readTemplate,
         renderHead: true,
+        middleware: options.middleware,
       });
     } catch (err) {
       // Fail loudly to stderr so the deploy's log pipeline catches it;

@@ -160,12 +160,38 @@ function anchorHydratedMarker(marker: Comment): void {
  *     () => <LoginPage />
  *   )
  */
+export interface ShowOptions {
+  /** Keep each branch mounted once shown and toggle visibility instead of unmounting. */
+  keepAlive?: boolean;
+  /** Give branches no scope of their own (compiler hint for plain static DOM). */
+  static?: boolean;
+}
+
+export function show<T>(
+  when: () => T | null | undefined | false | 0 | '',
+  render: (value: NonNullable<T>) => Node,
+  options?: ShowOptions,
+): Node;
 export function show<T>(
   when: () => T | null | undefined | false | 0 | '',
   render: (value: NonNullable<T>) => Node,
   fallback?: () => Node,
-  options?: { keepAlive?: boolean; static?: boolean },
+  options?: ShowOptions,
+): Node;
+export function show<T>(
+  when: () => T | null | undefined | false | 0 | '',
+  render: (value: NonNullable<T>) => Node,
+  fallbackOrOptions?: (() => Node) | ShowOptions,
+  maybeOptions?: ShowOptions,
 ): Node {
+  let fallback: (() => Node) | undefined;
+  let options: ShowOptions | undefined;
+  if (typeof fallbackOrOptions === 'function') {
+    fallback = fallbackOrOptions;
+    options = maybeOptions;
+  } else {
+    options = fallbackOrOptions ?? maybeOptions;
+  }
   if (options?.keepAlive) {
     return showKeepAlive(when, render, fallback);
   }

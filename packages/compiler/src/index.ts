@@ -20,6 +20,10 @@ export interface MikataPluginOptions {
   dev?: boolean;
   /** Enable Hot Module Replacement (default: true in dev) */
   hmr?: boolean;
+  /** Module specifier for compiled runtime helpers (default: '@mikata/runtime'). */
+  runtimeImportSource?: string;
+  /** Module specifier for compiled reactivity helpers (default: '@mikata/reactivity'). */
+  reactivityImportSource?: string;
 }
 
 export default function mikata(options: MikataPluginOptions = {}): Plugin {
@@ -56,7 +60,11 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
           // Passed by reference: Babel resolves names from the working
           // directory, where a strict install doesn't expose this package.
           [syntaxTypeScript, { isTSX: true }],
-          [mikataJSXPlugin, { labels: isDev }],
+          [mikataJSXPlugin, {
+            labels: isDev,
+            runtimeImportSource: options.runtimeImportSource,
+            reactivityImportSource: options.reactivityImportSource,
+          }],
         ],
         sourceMaps: true,
       });

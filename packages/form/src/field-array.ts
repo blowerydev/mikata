@@ -1,3 +1,4 @@
+import { batch } from '@mikata/reactivity';
 import type { MikataForm, FieldArrayHandle, FieldArrayEntry } from './types';
 import { getPath } from './utils/get-path';
 
@@ -9,9 +10,9 @@ const makeKey = (): string => `fa_${++counter}`;
  * stable key per item so each-iteration in the UI does not rebuild focused
  * inputs when items are inserted, removed, or reordered.
  *
- * When the array changes outside the handle's mutators (e.g. `form.reset()`
- * or `form.setFieldValue(path, newArr)`), keys stay with their index; the key
- * list is only truncated or padded to the new length.
+ * Mutators update the key array and the form values inside the same `batch()`
+ * so subscribers (`each(arr.entries, ...)`) observe the updated keys and
+ * items atomically when the batch flushes.
  */
 export function createFieldArray<T = unknown, Values extends object = object>(
   form: MikataForm<Values>,
@@ -20,7 +21,7 @@ export function createFieldArray<T = unknown, Values extends object = object>(
   const keys: string[] = [];
 
   function currentList(): T[] {
-    return ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []);
+    return ((form.getValue(path as never) as T[] | undefined) ?? []);
   }
 
   function ensureKeys(len: number): void {
@@ -58,65 +59,85 @@ export function createFieldArray<T = unknown, Values extends object = object>(
   }
 
   function append(item: T): void {
-    form.insertListItem(path, item);
-    keys.push(makeKey());
+    batch(() => {
+      const len = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).length;
+      ensureKeys(len);
+      keys.push(makeKey());
+      form.insertListItem(path as never, item);
+    });
   }
 
   function prepend(item: T): void {
-    form.insertListItem(path, item, 0);
-    keys.unshift(makeKey());
+    batch(() => {
+      const len = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).length;
+      ensureKeys(len);
+      keys.unshift(makeKey());
+      form.insertListItem(path as never, item, 0);
+    });
   }
 
   function insert(index: number, item: T): void {
-    const len = currentList().length;
-    const i = Math.max(0, Math.min(index, len));
-    form.insertListItem(path, item, i);
-    // Ensure we have keys up to at least the old length before splicing in the new one.
-    ensureKeys(len);
-    keys.splice(i, 0, makeKey());
+    batch(() => {
+      const len = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).length;
+      const i = Math.max(0, Math.min(index, len));
+      ensureKeys(len);
+      keys.splice(i, 0, makeKey());
+      form.insertListItem(path as never, item, i);
+    });
   }
 
   function remove(index: number): void {
-    const len = currentList().length;
-    if (index < 0 || index >= len) return;
-    form.removeListItem(path, index);
-    ensureKeys(len);
-    keys.splice(index, 1);
+    batch(() => {
+      const len = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).length;
+      if (index < 0 || index >= len) return;
+      ensureKeys(len);
+      keys.splice(index, 1);
+      form.removeListItem(path as never, index);
+    });
   }
 
   function move(from: number, to: number): void {
-    const len = currentList().length;
-    if (from === to) return;
-    if (from < 0 || from >= len || to < 0 || to >= len) return;
-    form.reorderListItem(path, { from, to });
-    ensureKeys(len);
-    const [k] = keys.splice(from, 1);
-    keys.splice(to, 0, k);
+    batch(() => {
+      const len = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).length;
+      if (from === to) return;
+      if (from < 0 || from >= len || to < 0 || to >= len) return;
+      ensureKeys(len);
+      const [k] = keys.splice(from, 1);
+      keys.splice(to, 0, k);
+      form.reorderListItem(path as never, { from, to });
+    });
   }
 
   function swap(a: number, b: number): void {
-    if (a === b) return;
-    const list = currentList().slice();
-    if (a < 0 || a >= list.length || b < 0 || b >= list.length) return;
-    const tmp = list[a];
-    list[a] = list[b];
-    list[b] = tmp;
-    form.setFieldValue(path, list);
-    ensureKeys(list.length);
-    const kt = keys[a];
-    keys[a] = keys[b];
-    keys[b] = kt;
+    batch(() => {
+      const list = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).slice();
+      if (a === b) return;
+      if (a < 0 || a >= list.length || b < 0 || b >= list.length) return;
+      ensureKeys(list.length);
+      const kt = keys[a];
+      keys[a] = keys[b];
+      keys[b] = kt;
+      const tmp = list[a];
+      list[a] = list[b];
+      list[b] = tmp;
+      form.setFieldValue(path as never, list as never);
+    });
   }
 
   function replace(index: number, item: T): void {
-    form.replaceListItem(path, index, item);
-    ensureKeys(currentList().length);
-    if (index >= 0 && index < keys.length) keys[index] = makeKey();
+    batch(() => {
+      const len = ((getPath(form.values as unknown as object, path) as T[] | undefined) ?? []).length;
+      ensureKeys(len);
+      if (index >= 0 && index < keys.length) keys[index] = makeKey();
+      form.replaceListItem(path as never, index, item);
+    });
   }
 
   function clear(): void {
-    form.setFieldValue(path, []);
-    keys.length = 0;
+    batch(() => {
+      keys.length = 0;
+      form.setFieldValue(path as never, [] as never);
+    });
   }
 
   return {

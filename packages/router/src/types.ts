@@ -79,9 +79,8 @@ export interface RouteDefinition<
   search?: TSearch;
 
   /**
-   * Navigation guard for this route (inherits to children). Not run for the
-   * URL the router starts on, so access on first load must be enforced
-   * separately.
+   * Navigation guard for this route (inherits to children). Runs on initial
+   * load (unless `runInitialGuards: false`) and on every subsequent navigation.
    */
   guard?: RouteGuard;
 
@@ -201,6 +200,25 @@ export interface NavigateOptions {
   scroll?: boolean | { x: number; y: number };
 }
 
+export type NavigationStatus = 'committed' | 'blocked' | 'aborted' | 'redirected';
+
+export interface NavigationResult {
+  status: NavigationStatus;
+}
+
+export interface SearchParamsOptions {
+  /**
+   * Replace the current history entry (`true`, default) or push a new entry
+   * (`false`, so the browser Back button restores the previous query state).
+   */
+  replace?: boolean;
+}
+
+export type SetSearchParams<T extends Record<string, unknown> = Record<string, unknown>> = (
+  updater: Partial<T> | ((prev: T) => T),
+  options?: SearchParamsOptions,
+) => void;
+
 // ---------------------------------------------------------------------------
 // Scroll Behavior
 // ---------------------------------------------------------------------------
@@ -226,10 +244,15 @@ export interface RouterOptions {
   scrollBehavior?: ScrollBehaviorOption | false;
   notFound?: () => Node;
   /**
-   * Guards run before the route-level ones on every navigation. Not run for
-   * the URL the router starts on.
+   * Guards run before the route-level ones on every navigation (and on the
+   * initial URL unless `runInitialGuards: false`).
    */
   beforeNavigate?: RouteGuard | RouteGuard[];
+  /**
+   * Whether to run `beforeNavigate` and matched route `guard`s for the
+   * initial URL on router startup. Default: `true`.
+   */
+  runInitialGuards?: boolean;
   /**
    * Called once the new route is committed, without waiting for lazy modules
    * or async `prepare` work. Not called for the initial route or for
@@ -305,11 +328,11 @@ export interface Router {
   /** Whether a navigation is in progress (reactive). */
   isNavigating: ReadSignal<boolean>;
 
-  /** Navigate to a new route. */
+  /** Navigate to a new route. Resolves with the navigation outcome. */
   navigate<P extends string = string>(
     to: NavigateTarget<P>,
     options?: NavigateOptions,
-  ): Promise<void>;
+  ): Promise<NavigationResult>;
 
   /** Go back in history. */
   back(): void;
@@ -321,14 +344,12 @@ export interface Router {
   go(delta: number): void;
 
   /**
-   * Replace the current history entry with new search params. Skips guards but
-   * re-runs `prepare`. An object is merged into the current params; a
-   * function's result replaces them. Only keys in the leaf route's `search`
-   * schema are written to the URL.
+   * Update the current URL's search params. Skips guards but re-runs `prepare`.
+   * An object is merged into the current params; a function's result replaces
+   * them. Only keys in the leaf route's `search` schema are written to the URL.
+   * Replaces the history entry by default; pass `{ replace: false }` to push.
    */
-  setSearchParams(
-    updater: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>)
-  ): void;
+  setSearchParams: SetSearchParams<Record<string, unknown>>;
 
   /** Dispose the router and all listeners. */
   dispose(): void;

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createScope } from '@mikata/reactivity';
+import { createScope, onCleanup } from '@mikata/reactivity';
+import { createRef, onMount } from '../src/component';
+import { _setSSR } from '../src/env';
 import {
   useEventListener,
   useInterval,
@@ -185,5 +187,69 @@ describe('useIntersectionObserver', () => {
     expect(disconnect).toHaveBeenCalledTimes(1);
 
     (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = Original;
+  });
+});
+
+describe('onMount scope ownership & observer ref deferral', () => {
+  it('runs onMount inside the owning scope and registers returned cleanup', async () => {
+    const cleaned = vi.fn();
+    const innerCleanup = vi.fn();
+    const scope = createScope(() => {
+      onMount(() => {
+        onCleanup(innerCleanup);
+        return cleaned;
+      });
+    });
+
+    await new Promise<void>((r) => queueMicrotask(r));
+    expect(cleaned).not.toHaveBeenCalled();
+    expect(innerCleanup).not.toHaveBeenCalled();
+
+    scope.dispose();
+    expect(cleaned).toHaveBeenCalledTimes(1);
+    expect(innerCleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('observes a Ref attached during JSX setup after mount and disconnects on dispose', async () => {
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    const Original = (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver;
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
+      class {
+        observe = observe;
+        disconnect = disconnect;
+        unobserve = vi.fn();
+      };
+
+    const ref = createRef<HTMLDivElement>();
+    const scope = createScope(() => {
+      // Called before ref.current is set (mimics component setup before JSX return)
+      useResizeObserver(ref, () => {});
+      const el = document.createElement('div');
+      ref(el);
+    });
+
+    await new Promise<void>((r) => queueMicrotask(r));
+    expect(observe).toHaveBeenCalledTimes(1);
+    scope.dispose();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = Original;
+  });
+
+  it('no-ops cleanly during SSR', () => {
+    _setSSR(true);
+    try {
+      const scope = createScope(() => {
+        expect(useInterval(() => {}, 10)).toBe(0);
+        expect(useTimeout(() => {}, 10)).toBe(0);
+        expect(useResizeObserver(document.createElement('div'), () => {})).toBeNull();
+        expect(useMutationObserver(document.createElement('div'), () => {})).toBeNull();
+        expect(useIntersectionObserver(document.createElement('div'), () => {})).toBeNull();
+      });
+      scope.dispose();
+    } finally {
+      _setSSR(false);
+    }
   });
 });

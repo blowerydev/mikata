@@ -203,14 +203,14 @@ export function mount(
     const url = location.pathname + location.search + location.hash;
     const tasks: Promise<void>[] = [];
     const targets = matchedLoaders(route.matches, match => match.module as PageLoader | undefined);
-    for (const [fullPath, { load, serverOnly, params }] of targets) {
-      if (initial && wantsHydrate && embeddedLoader && Object.hasOwn(embeddedLoader, fullPath)) continue;
+    for (const [dataKey, { load, serverOnly, params }] of targets) {
+      if (initial && wantsHydrate && embeddedLoader && Object.hasOwn(embeddedLoader, dataKey)) continue;
       tasks.push(Promise.resolve().then(async () => {
         if (signal.aborted) return;
         const value = serverOnly
-          ? await requestLoaderData(requestUrl, fullPath, signal)
-          : await load!({ params, url, signal, cookies: createBrowserCookies() });
-        if (!signal.aborted) loaderStore.set(fullPath, value);
+          ? await requestLoaderData(requestUrl, dataKey, signal)
+          : await load!({ params, url, signal, cookies: createBrowserCookies(), locals: {} });
+        if (!signal.aborted) loaderStore.set(dataKey, value);
       }));
     }
     if (tasks.length) return Promise.all(tasks).then(() => {});

@@ -366,3 +366,83 @@ describe('useMatch', () => {
     expect(matches('/files/*', '/files/a/b')).toBe(true);
   });
 });
+
+describe('initial guards, navigate result, and push search params', () => {
+  const page = () => document.createElement('div');
+
+  it('runs guards on the initial route and redirects when requested', async () => {
+    const router = createRouter({
+      routes: [
+        { path: '/login', component: page },
+        { path: '/admin', component: page, guard: () => '/login' },
+      ],
+      history: createTestRouter([], '/admin') ? 'memory' : 'memory',
+    });
+    router.dispose();
+
+    const { createMemoryHistory } = await import('../src/history');
+    const guarded = createRouter({
+      routes: [
+        { path: '/login', component: page },
+        { path: '/admin', component: page, guard: () => '/login' },
+      ],
+      history: createMemoryHistory('/admin'),
+    });
+    await guarded.whenReady();
+    expect(guarded.path()).toBe('/login');
+    guarded.dispose();
+  });
+
+  it('skips initial guards when runInitialGuards is false', async () => {
+    const { createMemoryHistory } = await import('../src/history');
+    const guard = vi.fn(() => '/login');
+    const router = createRouter({
+      routes: [
+        { path: '/login', component: page },
+        { path: '/admin', component: page, guard },
+      ],
+      history: createMemoryHistory('/admin'),
+      runInitialGuards: false,
+    });
+    await router.whenReady();
+    expect(guard).not.toHaveBeenCalled();
+    expect(router.path()).toBe('/admin');
+    router.dispose();
+  });
+
+  it('returns NavigationResult status from navigate()', async () => {
+    const router = createRouter({
+      routes: [
+        { path: '/', component: page },
+        { path: '/open', component: page },
+        { path: '/blocked', component: page, guard: () => false },
+        { path: '/old', component: page, guard: () => '/open' },
+      ],
+      history: 'memory',
+    });
+
+    expect(await router.navigate('/open')).toEqual({ status: 'committed' });
+    expect(await router.navigate('/blocked')).toEqual({ status: 'blocked' });
+    expect(await router.navigate('/old')).toEqual({ status: 'redirected' });
+    router.dispose();
+  });
+
+  it('supports pushing history entries with setSearchParams(..., { replace: false })', async () => {
+    const router = createRouter({
+      routes: [
+        {
+          path: '/items',
+          component: page,
+          search: { page: searchParam.number(1) },
+        },
+      ],
+      history: 'memory',
+    });
+    await router.navigate('/items');
+    router.setSearchParams({ page: 2 }, { replace: false });
+    expect(router.searchParams()).toEqual({ page: 2 });
+    router.back();
+    expect(router.searchParams()).toEqual({ page: 1 });
+    router.dispose();
+  });
+});

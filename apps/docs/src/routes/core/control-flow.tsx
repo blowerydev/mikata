@@ -111,8 +111,9 @@ export default function ControlFlow() {
         <code>display: contents</code>) so it can be swapped as one node.
       </p>
       <p>
-        Pass <code>{'{ keepAlive: true }'}</code> when you want visited branches
-        to stay mounted and toggle visibility instead of remounting.
+        Pass <code>{'{ keepAlive: true }'}</code> (as the 3rd argument when no
+        fallback is needed, or 4th with a fallback) when you want visited
+        branches to stay mounted and toggle visibility instead of remounting.
       </p>
       <p>
         The compiler automatically applies the static branch path for plain

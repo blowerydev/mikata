@@ -208,4 +208,14 @@ describe('Debug Registry', () => {
     dispose2();
     expect(getStats().effects).toBe(0);
   });
+
+  it('unlinks computed back-references from signals when effects dispose', () => {
+    const [count] = signal(1, 'count');
+    const doubled = computed(() => count() * 2, 'doubled');
+    const dispose = effect(() => { doubled(); }, 'fx');
+
+    expect(getGraphSnapshot().signals[0].subscriberCount).toBe(1);
+    dispose();
+    expect(getGraphSnapshot().signals[0].subscriberCount).toBe(0);
+  });
 });

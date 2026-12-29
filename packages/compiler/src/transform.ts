@@ -548,14 +548,25 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     addRuntimeImport(state, '_createComponent');
 
-    const propsProperties: BabelTypes.ObjectProperty[] = [];
+    // Preserve left-to-right JSX attribute order across spreads:
+    // `<Comp a="1" {...rest} b="2" />` compiles to
+    // `_mergeProps({ a: "1" }, rest, { b: "2" })`.
+    const mergeChunks: BabelTypes.Expression[] = [];
+    let propsProperties: BabelTypes.ObjectProperty[] = [];
     let hasSpread = false;
-    const spreadArgs: BabelTypes.Expression[] = [];
+
+    const flushPropsChunk = (): void => {
+      if (propsProperties.length > 0) {
+        mergeChunks.push(t.objectExpression(propsProperties as any[]));
+        propsProperties = [];
+      }
+    };
 
     for (const attr of opening.attributes) {
       if (t.isJSXSpreadAttribute(attr)) {
         hasSpread = true;
-        spreadArgs.push(attr.argument);
+        flushPropsChunk();
+        mergeChunks.push(attr.argument);
         continue;
       }
 
@@ -636,18 +647,16 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       }
     }
 
-    const propsObj = t.objectExpression(propsProperties as any[]);
-
     if (hasSpread) {
+      flushPropsChunk();
       addRuntimeImport(state, '_mergeProps');
-      // Later sources win in `_mergeProps`, so explicit attributes override
-      // every spread regardless of their order in the JSX.
       return t.callExpression(t.identifier('_createComponent'), [
         componentExpr,
-        t.callExpression(t.identifier('_mergeProps'), [...spreadArgs, propsObj]),
+        t.callExpression(t.identifier('_mergeProps'), mergeChunks),
       ]);
     }
 
+    const propsObj = t.objectExpression(propsProperties as any[]);
     return t.callExpression(t.identifier('_createComponent'), [
       componentExpr,
       propsObj,
@@ -782,6 +791,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     post(state) {
       const program = state.ast.program;
+      const runtimeSource = this.opts.runtimeImportSource ?? RUNTIME_MODULE;
+      const reactivitySource = this.opts.reactivityImportSource ?? REACTIVITY_MODULE;
 
       // Template declarations — emit after imports so `_template` is bound.
       if (this.templateDeclarations.length > 0) {
@@ -801,7 +812,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           t.importSpecifier(t.identifier(name), t.identifier(name))
         );
         program.body.unshift(
-          t.importDeclaration(specifiers, t.stringLiteral(RUNTIME_MODULE))
+          t.importDeclaration(
+            specifiers,
+            t.stringLiteral(runtimeSource),
+          )
         );
       }
 
@@ -810,7 +824,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           t.importSpecifier(t.identifier(name), t.identifier(name))
         );
         program.body.unshift(
-          t.importDeclaration(specifiers, t.stringLiteral(REACTIVITY_MODULE))
+          t.importDeclaration(
+            specifiers,
+            t.stringLiteral(reactivitySource),
+          )
         );
       }
     },

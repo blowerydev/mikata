@@ -15,6 +15,11 @@ import {
   type ReadSignal,
 } from '@mikata/reactivity';
 import { registerSSRQuery, readHydratedData, stableStringify } from './ssr-registry';
+import {
+  createQueryClient,
+  findProvidedQueryClient,
+  type QueryClient,
+} from './query-client';
 
 /**
  * Wire-compatible with `@mikata/runtime`'s `SUSPENSE_CONTEXT_KEY`. Uses
@@ -91,9 +96,6 @@ export function invalidateTags(tags: string | readonly string[]): Promise<void> 
   ).then(() => undefined);
 }
 
-/** Alias for callers invalidating a single tag. */
-export const invalidateTag = invalidateTags;
-
 /** Test-only: drop the tag registry. */
 export function _resetTagRegistry(): void {
   tagRegistry.clear();
@@ -142,6 +144,18 @@ export interface QueryOptions<T, K = unknown> {
    * hierarchy themselves (e.g. `['user', 'user:' + id]`).
    */
   tags?: readonly string[] | (() => readonly string[]);
+  /**
+   * Explicit `QueryClient` to share cache and in-flight requests with.
+   * Defaults to the nearest `provideQueryClient()` ancestor, or a private
+   * cache scoped to this query when no client is provided.
+   */
+  client?: QueryClient;
+  /**
+   * Keep the previous key's data visible while fetching a newly-selected
+   * uncached key. Default: `false` (clears `data` to `undefined` and sets
+   * `status` to `'loading'` so stale data from another key does not bleed).
+   */
+  keepPreviousData?: boolean;
 }
 
 export interface QueryResult<T> {
@@ -206,20 +220,12 @@ export function createQuery<T, K = unknown>(
   let abortController: AbortController | null = null;
   // Set once registered with an active SSR collection (see below).
   let collectingOnServer = false;
-  const capacity = options.maxCacheEntries ?? 100;
-  if (!Number.isSafeInteger(capacity) || capacity < 0) {
-    throw new RangeError('maxCacheEntries must be a non-negative safe integer');
-  }
-  const staleTime = capacity ? options.staleTime ?? 0 : 0;
-  // Per-key freshness for `staleTime`; only populated when it's positive.
-  const fresh = new Map<string, { data: T; at: number }>();
-
-  function remember(key: K, data: T) {
-    const id = stableStringify(key);
-    fresh.delete(id);
-    fresh.set(id, { data, at: Date.now() });
-    if (fresh.size > capacity) fresh.delete(fresh.keys().next().value!);
-  }
+  const sharedClient = options.client ?? findProvidedQueryClient();
+  const privateCache = !sharedClient;
+  const queryClient: QueryClient =
+    sharedClient ??
+    createQueryClient({ maxCacheEntries: options.maxCacheEntries });
+  const staleTime = queryClient._capacity ? options.staleTime ?? 0 : 0;
 
   function maxRetries(): number {
     if (options.retry === false) return 0;
@@ -228,17 +234,40 @@ export function createQuery<T, K = unknown>(
 
   // `attempt` counts retries of this one call, so every refetch (manual,
   // tag invalidation, key change) starts with the full retry budget.
-  async function execute(key: K, attempt = 0): Promise<T | undefined> {
+  async function execute(key: K, attempt = 0, forceNetwork = false): Promise<T | undefined> {
     // Abort previous request
     abortController?.abort();
     abortController = new AbortController();
     const currentController = abortController;
+    const keyId = stableStringify(key);
 
     setIsFetching(true);
     if (untrack(data) === undefined) setStatus('loading');
 
     try {
-      const result = await options.fn(key, { signal: currentController.signal });
+      // Deduplicate concurrent client fetches for the same key on the shared
+      // client (skipped for explicit refetches and retries).
+      const sharedInFlight =
+        !forceNetwork && attempt === 0 && !collectingOnServer
+          ? queryClient._getInFlight(keyId)
+          : undefined;
+
+      let result: T;
+      if (sharedInFlight) {
+        result = (await sharedInFlight) as T;
+      } else {
+        const promise = options.fn(key, { signal: currentController.signal });
+        if (!collectingOnServer) {
+          queryClient._setInFlight(keyId, promise);
+        }
+        try {
+          result = await promise;
+        } finally {
+          if (!collectingOnServer && queryClient._getInFlight(keyId) === promise) {
+            queryClient._setInFlight(keyId, null);
+          }
+        }
+      }
 
       // Check if this request was aborted (another one started)
       if (currentController.signal.aborted) return undefined;
@@ -246,7 +275,7 @@ export function createQuery<T, K = unknown>(
       setData(() => result);
       setError(null);
       setStatus('success');
-      if (staleTime > 0) remember(key, result);
+      if (!collectingOnServer && staleTime > 0) queryClient._remember(keyId, result);
       return result;
     } catch (err) {
       if ((err as Error).name === 'AbortError') return undefined;
@@ -262,7 +291,7 @@ export function createQuery<T, K = unknown>(
         // The key may have changed while this attempt was waiting. Its
         // failure no longer belongs to the live query either.
         if (currentController.signal.aborted) return undefined;
-        return execute(key, retry);
+        return execute(key, retry, true);
       }
 
       setError(err instanceof Error ? err : new Error(String(err)));
@@ -281,12 +310,12 @@ export function createQuery<T, K = unknown>(
   // exactly once, so suppress the effect's initial fetch below.
   let skipInitialFetch = seed !== undefined;
   if (seed !== undefined && staleTime > 0) {
-    remember(untrack(options.key), seed);
+    queryClient._remember(stableStringify(untrack(options.key)), seed);
   }
   // A second query with the same key doesn't fetch on the server; it
   // follows the first one's result so both render the same data.
   function collectOnServer(key: K): boolean {
-    const registered = registerSSRQuery(key, () => execute(key), (result) => {
+    const registered = registerSSRQuery(key, () => execute(key, 0, true), (result) => {
       if (result === undefined) return;
       setData(() => result as T);
       setError(null);
@@ -299,6 +328,8 @@ export function createQuery<T, K = unknown>(
   if (untrack(isEnabled) && collectOnServer(untrack(options.key))) {
     skipInitialFetch = true;
   }
+
+  let activeKeyId: string | undefined;
 
   // Watch the key reactively - re-fetch when key changes. `execute()` reads
   // signals like `data()` before its first await, which would otherwise make
@@ -313,33 +344,53 @@ export function createQuery<T, K = unknown>(
     if (!isEnabled()) return;
 
     const key = options.key();
+    const keyId = stableStringify(key);
+    const keyChanged = activeKeyId !== undefined && activeKeyId !== keyId;
+    activeKeyId = keyId;
+
+    const unsubscribeClient = !collectingOnServer
+      ? queryClient._subscribe(
+          keyId,
+          (nextData) => {
+            setData(() => nextData as T);
+            setError(null);
+            setStatus('success');
+          },
+          () => execute(key, 0, true),
+        )
+      : undefined;
+
     if (skipInitialFetch) {
       skipInitialFetch = false;
     } else if (untrack(() => collectOnServer(key))) {
       // Enabled, or given a new key, by another query's result during SSR:
       // the renderer awaits it in its next wave.
     } else {
-      const id = staleTime > 0 ? stableStringify(key) : undefined;
-      const cached = id !== undefined ? fresh.get(id) : undefined;
-      if (cached && id !== undefined && Date.now() - cached.at < staleTime) {
-        // Touch the LRU order without extending the freshness window.
-        fresh.delete(id);
-        fresh.set(id, cached);
+      const cached = staleTime > 0 ? queryClient._getFresh(keyId, staleTime) : undefined;
+      if (cached) {
         untrack(() => {
           // Drop any in-flight fetch for the previous key; its `finally`
           // skips `setIsFetching(false)` once aborted, so reset it here.
           abortController?.abort();
           setIsFetching(false);
-          setData(() => cached.data);
+          setData(() => cached.data as T);
           setError(null);
           setStatus('success');
         });
       } else {
+        if (keyChanged && !options.keepPreviousData) {
+          untrack(() => {
+            setData(() => undefined);
+            setError(null);
+            setStatus('loading');
+          });
+        }
         untrack(() => execute(key));
       }
     }
 
     return () => {
+      unsubscribeClient?.();
       abortController?.abort();
     };
   });
@@ -347,14 +398,14 @@ export function createQuery<T, K = unknown>(
   // Abort on cleanup (scope disposal)
   onCleanup(() => {
     abortController?.abort();
-    fresh.clear();
+    if (privateCache) queryClient.clear();
   });
 
   // Tag registration. Static tag arrays register once synchronously; function
   // tags register reactively via an effect so they re-register on change.
   if (options.tags) {
     const refetchEntry: Invalidatable = {
-      refetch: () => execute(untrack(options.key)),
+      refetch: () => execute(untrack(options.key), 0, true),
     };
     if (typeof options.tags === 'function') {
       const tagsFn = options.tags;
@@ -392,7 +443,7 @@ export function createQuery<T, K = unknown>(
     isLoading,
     isError: computed(() => status() === 'error'),
     isSuccess: computed(() => status() === 'success'),
-    refetch: () => execute(untrack(options.key)),
+    refetch: () => execute(untrack(options.key), 0, true),
   };
 }
 
@@ -420,7 +471,12 @@ export interface MutationResult<T, V> {
   error: ReadSignal<Error | null>;
   status: ReadSignal<'idle' | 'loading' | 'error' | 'success'>;
   isLoading: ReadSignal<boolean>;
+  isError: ReadSignal<boolean>;
+  isSuccess: ReadSignal<boolean>;
+  /** Run the mutation; resolves to `undefined` on error (check `error()`). */
   mutate: (variables: V) => Promise<T | undefined>;
+  /** Run the mutation; rejects with the thrown `Error` on failure. */
+  mutateAsync: (variables: V) => Promise<T>;
   reset: () => void;
 }
 
@@ -431,7 +487,7 @@ export function createMutation<T, V = void>(
   const [error, setError] = signal<Error | null>(null);
   const [status, setStatus] = signal<'idle' | 'loading' | 'error' | 'success'>('idle');
 
-  async function mutate(variables: V): Promise<T | undefined> {
+  async function mutateAsync(variables: V): Promise<T> {
     setStatus('loading');
     setError(null);
 
@@ -459,12 +515,20 @@ export function createMutation<T, V = void>(
       setStatus('error');
       options.onError?.(error, variables);
       options.onSettled?.(undefined, error, variables);
+      throw error;
+    }
+  }
+
+  async function mutate(variables: V): Promise<T | undefined> {
+    try {
+      return await mutateAsync(variables);
+    } catch {
       return undefined;
     }
   }
 
   function reset() {
-    setData(undefined as any);
+    setData(() => undefined);
     setError(null);
     setStatus('idle');
   }
@@ -474,7 +538,10 @@ export function createMutation<T, V = void>(
     error,
     status,
     isLoading: computed(() => status() === 'loading'),
+    isError: computed(() => status() === 'error'),
+    isSuccess: computed(() => status() === 'success'),
     mutate,
+    mutateAsync,
     reset,
   };
 }

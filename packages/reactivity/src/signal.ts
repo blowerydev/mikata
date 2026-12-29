@@ -12,31 +12,57 @@ import {
   clearSubscribers,
   cleanupSources,
   subscribe as linkSource,
-  getCurrentSubscriber,
   isInsideComputed,
+  beginNotify,
+  endNotify,
+  enqueueSyncListener,
+  pushSubscriber,
+  popSubscriber,
   NO_NODES,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 import { registerNode, unregisterNode } from './debug';
 import { SIGNAL_BRAND } from './brand';
 
-// The getter carries its node under a module-private symbol so subscribe()
-// can find it. A WeakMap keyed by getter would make signals more expensive
-// to create and add ephemeron work to every GC.
-const SIGNAL_NODE = Symbol('mikata.signalNode');
+// The getter carries its node under a module-shared symbol so subscribe()
+// can find it on both signal and computed getters. A WeakMap keyed by getter
+// would make signals more expensive to create and add ephemeron work to GC.
+export const SIGNAL_NODE = Symbol('mikata.signalNode');
+
+export interface SignalOptions<T> {
+  /** Optional human-readable label for devtools. */
+  label?: string;
+  /**
+   * Custom equality comparator. Return `true` to treat values as equal and
+   * skip notifying subscribers. Pass `false` to notify on every write.
+   * Default: `Object.is`.
+   */
+  equals?: false | ((prev: T, next: T) => boolean);
+}
 
 export type ReadSignal<T> = (() => T) & { [SIGNAL_BRAND]: true };
 export type WriteSignal<T> = {
-  (value: T): void;
+  (value: Exclude<T, Function>): void;
   (updater: (prev: T) => T): void;
 };
 export type Signal<T> = [get: ReadSignal<T>, set: WriteSignal<T>];
 
-interface SignalNode<T> extends ReactiveNode {
+export interface SubscribableNode<T> extends ReactiveNode {
+  _value: T | undefined;
+  _read?(): T;
+}
+
+interface SignalNode<T> extends SubscribableNode<T> {
   _value: T;
 }
 
-export function signal<T>(initialValue: T, label?: string): Signal<T> {
+export function signal<T>(
+  initialValue: T,
+  labelOrOptions?: string | SignalOptions<T>,
+): Signal<T> {
+  const label = typeof labelOrOptions === 'string' ? labelOrOptions : labelOrOptions?.label;
+  const equals = typeof labelOrOptions === 'object' ? labelOrOptions?.equals : undefined;
+
   const node: SignalNode<T> = {
     _value: initialValue,
     // `_sources` omitted — signals are sources only, never subscribers.
@@ -76,7 +102,14 @@ export function signal<T>(initialValue: T, label?: string): Signal<T> {
         ? (valueOrUpdater as (prev: T) => T)(node._value)
         : valueOrUpdater;
 
-    if (!Object.is(node._value, newValue)) {
+    const same =
+      equals === false
+        ? false
+        : equals
+          ? equals(node._value, newValue)
+          : Object.is(node._value, newValue);
+
+    if (!same) {
       node._value = newValue;
       node._version++;
       // Snapshot before notifying so subscribers can unsubscribe during
@@ -85,13 +118,18 @@ export function signal<T>(initialValue: T, label?: string): Signal<T> {
       // no-op: disposed effects have no `_run` (scheduleDirty ignores
       // them) and `subscribe()` listeners check their own `disposed` flag.
       const subscribers = node._subscribers.slice();
-      for (let i = 0; i < subscribers.length; i++) {
-        const sub = subscribers[i]!;
-        if (sub._markDirty) {
-          sub._markDirty();
-        } else {
-          scheduleDirty(sub);
+      beginNotify();
+      try {
+        for (let i = 0; i < subscribers.length; i++) {
+          const sub = subscribers[i]!;
+          if (sub._markDirty) {
+            sub._markDirty();
+          } else {
+            scheduleDirty(sub);
+          }
         }
+      } finally {
+        endNotify();
       }
     }
   }) as WriteSignal<T>;
@@ -99,31 +137,46 @@ export function signal<T>(initialValue: T, label?: string): Signal<T> {
   return [get, set];
 }
 
+function readUntracked<T>(node: SubscribableNode<T>): T {
+  if (!node._read) return node._value as T;
+  pushSubscriber(null);
+  try {
+    return node._read();
+  } finally {
+    popSubscriber();
+  }
+}
+
 /**
- * Subscribe directly to a signal without creating an effect node.
+ * Subscribe directly to a signal or computed getter without creating an
+ * effect node.
  *
  * This is useful for store-style fanout where the callback only needs the
- * changed signal value and does not need dependency tracking, cleanup scopes,
- * or scheduler ordering. Use effect() when the callback reads dynamic
- * dependencies or participates in component lifecycle cleanup.
+ * changed value and does not need dynamic dependency tracking, cleanup
+ * scopes, or microtask scheduler ordering. Use effect() when the callback
+ * reads dynamic dependencies or participates in component lifecycle cleanup.
  *
  * `fn` is called immediately with the current value, then synchronously each
- * time the value changes, even inside `batch()`. Only signal getters are
- * accepted; passing a computed throws.
+ * time the value changes, even inside `batch()`. Accepts both `signal()` and
+ * `computed()` getters.
  */
 export function subscribe<T>(
   source: ReadSignal<T>,
   fn: (value: T) => void,
 ): () => void {
-  const sourceNode = (source as any)?.[SIGNAL_NODE] as SignalNode<T> | undefined;
+  const sourceNode = (source as any)?.[SIGNAL_NODE] as SubscribableNode<T> | undefined;
   if (!sourceNode) {
-    throw new TypeError('[mikata] subscribe() expects a signal getter.');
+    throw new TypeError('[mikata] subscribe() expects a signal or computed getter.');
   }
 
   let disposed = false;
+  const isComputed = typeof sourceNode._revalidate === 'function';
+  let queued = false;
+  let lastVersion = 0;
+
   // Linked through the same indexed edge helpers as effects so the
   // source's parallel `_subscriberSlots` stay aligned when tracked
-  // subscribers and plain listeners share one signal.
+  // subscribers and plain listeners share one source.
   const subscriber: ReactiveNode = {
     _sources: [],
     _sourceSlots: [],
@@ -132,7 +185,28 @@ export function subscribe<T>(
     _version: 0,
     _dirty: false,
     _markDirty() {
-      if (!disposed) fn(sourceNode._value);
+      if (disposed) return;
+      if (!isComputed) {
+        fn(sourceNode._value as T);
+        return;
+      }
+      if (queued) return;
+      queued = true;
+      enqueueSyncListener(() => {
+        queued = false;
+        if (disposed) return;
+        pushSubscriber(null);
+        let nextValue: T;
+        try {
+          nextValue = sourceNode._read!();
+        } finally {
+          popSubscriber();
+        }
+        if (sourceNode._version !== lastVersion) {
+          lastVersion = sourceNode._version;
+          if (!disposed) fn(nextValue);
+        }
+      });
     },
     _dispose() {
       if (disposed) return;
@@ -141,8 +215,11 @@ export function subscribe<T>(
     },
   };
 
+  // Link before initial read so computed sources activate and stay linked.
   linkSource(sourceNode, subscriber);
-  fn(sourceNode._value);
+  const initialValue = readUntracked(sourceNode);
+  lastVersion = sourceNode._version;
+  fn(initialValue);
   return () => subscriber._dispose();
 }
 

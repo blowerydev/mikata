@@ -26,16 +26,16 @@ pnpm add @mikata/reactivity
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `signal(initial)` | State | Creates a read signal and setter pair. |
-| `subscribe(signal, fn)` | State | Calls fn immediately, then synchronously on every change to one signal, even inside batch(). |
-| `computed(fn)` | Derived | Caches a derived value and tracks dependencies automatically. |
+| `signal(initial, options?)` | State | Creates a read signal and setter pair. Supports optional `{ label, equals }` options (or a label string). |
+| `subscribe(source, fn)` | State | Calls fn immediately, then synchronously on every change to a signal or computed getter, even inside batch(). |
+| `computed(fn, options?)` | Derived | Caches a derived value, unlinks automatically when unobserved to prevent leaks, and supports `{ label, equals }`. |
 | `effect(fn), renderEffect(fn)` | Effects | Runs side effects when tracked reads change. |
 | `reactive(object)` | Objects | Wraps object properties in fine-grained reactive tracking. |
-| `batch(fn), untrack(fn), on(source, fn)` | Control | Tune dependency tracking and update scheduling. |
-| `createScope(fn), onCleanup(fn)` | Lifecycle | Group effects and teardown work. |
+| `batch(fn), untrack(fn), on(source, fn)` | Control | Tune dependency tracking and update scheduling; batch() returns the callback result. |
+| `createScope(fn), createRoot(fn), onCleanup(fn)` | Lifecycle | Group effects and teardown work; createRoot() returns the callback result directly. |
+| `onError(handler), handleError(scope, error)` | Lifecycle | Register chained scope error handlers or forward an error to the nearest boundary. |
 | `getCurrentScope(), runWithOwner(scope, fn)` | Lifecycle | Save the active scope and return to it, for example after an await. |
 | `createLazyScope(fn)` | Lifecycle | Like createScope(fn), but returns null when fn registered nothing to clean up. |
-| `handleError(scope, error)` | Lifecycle | Pass an error to the nearest error boundary above a scope. |
 | `Scope` | Type | The scope class: owns effects, cleanup and context, and has dispose(). |
 | `isSignal(value), isReactive(value)` | Objects | Test for a signal getter or a reactive object. |
 | `getGraphSnapshot(), getStats(), getNodesByKind(kind)` | Debugging | Read the reactive graph. This and the next row are what DevTools uses, and only return data in development builds. |

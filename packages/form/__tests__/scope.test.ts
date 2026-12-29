@@ -31,7 +31,7 @@ describe('form.scope()', () => {
     expect(form.getValue('user.name')).toBe('Ada');
   });
 
-  it('errors() returns only keys under the scope, with prefix stripped', () => {
+  it('errors returns only keys under the scope, with prefix stripped', () => {
     const form = createForm({
       initialValues: { a: { b: 1 }, c: 2 },
     });
@@ -42,10 +42,10 @@ describe('form.scope()', () => {
     });
 
     const a = form.scope('a');
-    expect(a.errors()).toEqual({ '': 'group-level error', b: 'nested error' });
+    expect(a.errors).toEqual({ '': 'group-level error', b: 'nested error' });
 
     // Root (empty path) returns all errors.
-    expect(form.scope('').errors()).toEqual({
+    expect(form.scope('').errors).toEqual({
       'a.b': 'nested error',
       a: 'group-level error',
       c: 'other',

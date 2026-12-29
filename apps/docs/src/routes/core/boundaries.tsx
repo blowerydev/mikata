@@ -58,7 +58,7 @@ function Profile() {
 function Page() {
   return (
     <Suspense fallback={() => <p>Loading...</p>}>
-      {() => <Profile />}
+      <Profile />
     </Suspense>
   );
 }`,
@@ -100,10 +100,9 @@ const [items, setItems] = signal([{ id: 1, name: 'First' }]);
   <ul>
     {transitionGroup(
       items,
-      (item) => <li>{item.name}</li>,
+      (item, index) => <li>{index() + 1}. {item.name}</li>,
       () => <li>Nothing here</li>,
-      { key: (item) => item.id },
-      { name: 'fade', duration: 200 },
+      { key: (item) => item.id, name: 'fade', duration: 200 },
     )}
   </ul>
 </>`,
@@ -138,8 +137,10 @@ export default function Boundaries() {
       <p>
         <code>ErrorBoundary</code> catches errors thrown while its children are
         set up and, later, by effects they own. <code>reset()</code> builds the
-        children again. Errors in event handlers and in promises you start
-        yourself do not reach it, so catch those where they happen.
+        children again. For custom boundaries or telemetry, use{' '}
+        <code>onError((err) =&gt; ...)</code> inside a component scope. Errors in
+        event handlers and in promises you start yourself do not reach it, so
+        catch those where they happen.
       </p>
 
       <h2>Load components on demand</h2>
@@ -154,10 +155,12 @@ export default function Boundaries() {
       <CodeBlock html={suspense} />
       <p>
         <code>Suspense</code> waits for queries created inside it with{' '}
-        <code>suspend: true</code>. Its child must be a function: components run
-        as soon as they are created, so a plain element would run outside the
-        boundary. Once the children have been shown, later refetches do not bring
-        the fallback back; use the query's <code>isFetching()</code> for that.
+        <code>suspend: true</code>. In JSX, pass children directly (the compiler
+        wraps JSX children in a lazy getter so they run inside the boundary&apos;s
+        scope); when calling <code>Suspense()</code> outside JSX, pass a factory
+        function <code>() =&gt; ...</code>. Once the children have been shown,
+        later refetches do not bring the fallback back; use the query&apos;s{' '}
+        <code>isFetching()</code> for that.
       </p>
 
       <h2>Render somewhere else</h2>

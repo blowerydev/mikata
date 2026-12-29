@@ -1,6 +1,8 @@
 export { createForm } from './create-form';
 export { createFieldArray } from './field-array';
 export type {
+  FieldPath,
+  FieldPathValue,
   FormOptions,
   FormError,
   FormErrors,

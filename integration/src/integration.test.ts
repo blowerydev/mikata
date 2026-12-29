@@ -87,7 +87,6 @@ import {
 } from '@mikata/ui';
 import {
   createStore,
-  derived,
   createSelector,
   createQuery,
   createMutation,
@@ -742,10 +741,10 @@ describe('Store - managed reactive state', () => {
       ],
     });
 
-    const totalCost = derived(() =>
+    const totalCost = computed(() =>
       store.items.reduce((sum, item) => sum + item.price * item.qty, 0)
     );
-    const itemCount = derived(() => store.items.length);
+    const itemCount = computed(() => store.items.length);
 
     expect(totalCost()).toBe(55); // 20 + 20 + 15
     expect(itemCount()).toBe(3);
@@ -995,13 +994,13 @@ describe('Full app simulation - all features together', () => {
     });
 
     // --- Derived State ---
-    const adminCount = derived(() => {
+    const adminCount = computed(() => {
       const users = usersQuery.data();
       if (!users) return 0;
       return users.filter((u) => u.role === 'admin').length;
     });
 
-    const postCount = derived(() => userPostsQuery.data()?.length ?? 0);
+    const postCount = computed(() => userPostsQuery.data()?.length ?? 0);
 
     // --- Wait for initial data ---
     await vi.waitFor(() => {

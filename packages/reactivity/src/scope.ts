@@ -49,9 +49,12 @@ export class Scope {
   contexts: Map<symbol, unknown> | null = null;
   /**
    * Receives errors thrown by effects owned by this scope or any
-   * descendant (see `handleError`). Set by error boundaries.
+   * descendant (see `handleError`). Set by error boundaries or chained
+   * via `onError()`.
    */
   errorHandler: ((error: unknown) => void) | null = null;
+  /** Additional handlers registered via `onError()`, tried newest-first. */
+  errorHandlers: Array<(error: unknown) => void> | null = null;
   /** Position in `parent.children`, for O(1) detach. */
   _index = -1;
   private _holes = 0;
@@ -106,6 +109,7 @@ export class Scope {
     }
     this.parent = null;
     this.errorHandler = null;
+    this.errorHandlers = null;
 
     if (error) throw error.value;
   }
@@ -199,18 +203,51 @@ export function handleError(scope: Scope | null, error: unknown): void {
   let current = scope;
   let pending = error;
   while (current) {
-    const handler = current.disposed ? null : current.errorHandler;
-    if (handler) {
-      try {
-        handler(pending);
-        return;
-      } catch (next) {
-        pending = next;
+    if (!current.disposed) {
+      const handlers = current.errorHandlers;
+      if (handlers && handlers.length > 0) {
+        for (let i = handlers.length - 1; i >= 0; i--) {
+          try {
+            handlers[i]!(pending);
+            return;
+          } catch (next) {
+            pending = next;
+          }
+        }
+      }
+      const handler = current.errorHandler;
+      if (handler) {
+        try {
+          handler(pending);
+          return;
+        } catch (next) {
+          pending = next;
+        }
       }
     }
     current = current.parent;
   }
   throw pending;
+}
+
+/**
+ * Register an error handler on the current reactive scope.
+ *
+ * Catches errors thrown by effects owned by this scope or any descendant
+ * scope. Multiple `onError` handlers on the same scope are tried in
+ * reverse registration order; rethrowing inside a handler forwards the
+ * error to the next handler or ancestor scope.
+ */
+export function onError(handler: (error: unknown) => void): void {
+  const scope = resolveCurrentScope();
+  if (scope) {
+    (scope.errorHandlers ??= []).push(handler);
+  } else if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.warn(
+      '[mikata] onError() was called outside a reactive scope. ' +
+      'The handler will not run; call it during component setup, effect(), or createScope().'
+    );
+  }
 }
 
 let currentScope: Scope | null = null;
@@ -324,6 +361,30 @@ function disposeQuietly(scope: Scope): void {
 }
 
 /**
+ * Create a new reactive root scope and return the callback's value directly.
+ *
+ * Unlike `createScope()`, the callback receives a `dispose` function and
+ * returns a value, avoiding `let result!; const scope = createScope(...)`.
+ * The root is detached from any enclosing scope so its lifetime is
+ * controlled solely by `dispose`.
+ */
+export function createRoot<T>(fn: (dispose: () => void) => T): T {
+  const prev = resolveCurrentScope();
+  const scope = new Scope(null, false);
+  currentScope = scope;
+  const dispose = () => scope.dispose();
+  try {
+    return fn(dispose);
+  } catch (err) {
+    currentScope = prev;
+    disposeQuietly(scope);
+    throw err;
+  } finally {
+    currentScope = prev;
+  }
+}
+
+/**
  * Create a scope only if work inside actually registers disposable state.
  *
  * Runtime control-flow helpers use this for branches that are often just
@@ -350,7 +411,8 @@ export function createLazyScope(fn: () => void): Scope | null {
     scope.children.length === 0 &&
     scope.cleanups.length === 0 &&
     scope.contexts === null &&
-    scope.errorHandler === null
+    scope.errorHandler === null &&
+    scope.errorHandlers === null
   ) {
     scope.parent = null;
     return null;

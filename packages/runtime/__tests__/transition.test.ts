@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { transition, transitionGroup } from '../src/transition';
-import { signal, flushSync } from '@mikata/reactivity';
+import { signal, renderEffect, flushSync } from '@mikata/reactivity';
 
 // @ts-expect-error - define __DEV__ for tests
 globalThis.__DEV__ = true;
@@ -544,5 +544,34 @@ describe('transition() changes during an animation', () => {
     flushSync();
     await vi.waitFor(() => expect(host.innerHTML).toBe('<p class="">on</p>'));
     host.remove();
+  });
+
+  it('transitionGroup accepts unified options as 3rd arg and updates index() on reorder', () => {
+    const host = document.createElement('div');
+    const [items, setItems] = signal([
+      { id: 1, name: 'A' },
+      { id: 2, name: 'B' },
+    ]);
+
+    host.appendChild(transitionGroup(
+      items,
+      (item, index) => {
+        const el = document.createElement('span');
+        renderEffect(() => {
+          el.textContent = `${index()}:${item.name}`;
+        });
+        return el;
+      },
+      { key: (item) => item.id, duration: 0 },
+    ));
+    flushSync();
+    expect(host.textContent).toBe('0:A1:B');
+
+    setItems([
+      { id: 2, name: 'B' },
+      { id: 1, name: 'A' },
+    ]);
+    flushSync();
+    expect(host.textContent).toBe('0:B1:A');
   });
 });

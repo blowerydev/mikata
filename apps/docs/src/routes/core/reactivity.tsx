@@ -140,7 +140,11 @@ export default function Reactivity() {
       <h2>Signals</h2>
       <p>
         A signal holds a value and tracks every read. Call the getter to
-        read; call the setter to write.
+        read; call the setter to write. Pass an optional label or{' '}
+        <code>{`{ label, equals }`}</code> options object (use{' '}
+        <code>equals: false</code> to notify on every write, or a custom
+        comparator). When storing a function value in a signal, pass an updater{' '}
+        <code>setFn(() =&gt; nextFn)</code>.
       </p>
       <CodeBlock html={signalExample} />
 
@@ -148,8 +152,9 @@ export default function Reactivity() {
       <p>
         <code>computed</code> returns a read-only getter whose value is
         derived from other signals. It only re-runs when a read
-        dependency changes, and it's memoized - reading a computed twice
-        in a row doesn't recompute.
+        dependency changes, supports optional <code>{`{ label, equals }`}</code>,
+        and automatically unlinks from upstream signals when unobserved so
+        component-local computeds never leak memory.
       </p>
       <CodeBlock html={computedExample} />
 
@@ -163,13 +168,12 @@ export default function Reactivity() {
 
       <h2>Direct subscriptions</h2>
       <p>
-        <code>subscribe(signal, fn)</code> is a lightweight observer for one
-        signal. It calls the callback immediately, calls it again each time
-        the value changes, and returns an unsubscribe function. Notifications
-        are synchronous, even inside <code>batch()</code>, and only signal
-        getters are accepted, not computeds. Use it for store-style
-        fanout; use <code>effect()</code> when the callback needs dynamic
-        dependency tracking, cleanup, or component scope disposal.
+        <code>subscribe(source, fn)</code> is a lightweight observer for a
+        signal or computed getter. It calls the callback immediately, calls it
+        again synchronously each time the value changes (glitch-free across
+        computed diamonds, even inside <code>batch()</code>), and returns an
+        unsubscribe function. Use <code>effect()</code> when the callback needs
+        dynamic dependency tracking, cleanup, or component scope disposal.
       </p>
       <CodeBlock html={subscribeExample} />
 
@@ -177,18 +181,20 @@ export default function Reactivity() {
       <p>
         Multiple writes inside <code>batch()</code> collapse into a single
         notification, so effects run once with the final state. The effects
-        run synchronously when the outermost batch ends, so code on the next
-        line sees the updated DOM.
+        run synchronously when the outermost batch ends, and <code>batch()</code>{' '}
+        returns the callback&apos;s return value.
       </p>
       <CodeBlock html={batchExample} />
 
-      <h2>Cleanup and scopes</h2>
+      <h2>Cleanup, scopes, and error handling</h2>
       <p>
         Components and control-flow branches create reactive scopes. Effects
         created inside a scope are disposed with it. An effect may return a
         cleanup function, and <code>onCleanup()</code> registers teardown on the
-        current scope. Called with no scope, <code>onCleanup()</code> warns in
-        development and never runs.
+        current scope. Use <code>createRoot((dispose) =&gt; value)</code> to
+        create a detached scope and return a value directly, and{' '}
+        <code>onError((err) =&gt; ...)</code> to attach chained scope error
+        handlers.
       </p>
       <CodeBlock html={cleanupExample} />
 

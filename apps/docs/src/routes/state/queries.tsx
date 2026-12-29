@@ -34,7 +34,9 @@ export function UserPanel() {
 );
 
 const mutationExample = await highlight(
-  `import { createMutation, invalidateTag } from '@mikata/store';
+  `import { createMutation, invalidateTags, useQueryClient } from '@mikata/store';
+
+const client = useQueryClient();
 
 const saveUser = createMutation({
   fn: async (input: UserPatch) => {
@@ -45,11 +47,15 @@ const saveUser = createMutation({
     if (!res.ok) throw new Error('Could not save user');
     return res.json() as Promise<User>;
   },
+  onSuccess: (user) => {
+    client.setQueryData(['user', user.id], user);
+  },
   invalidates: (user) => ['user', \`user:\${user.id}\`],
 });
 
 await saveUser.mutate({ id: '42', name: 'Ada' });
-await invalidateTag('user');`,
+await saveUser.mutateAsync({ id: '42', name: 'Ada' }); // throws on error
+await invalidateTags('user');`,
   'ts',
 );
 
@@ -139,11 +145,27 @@ export default function Queries() {
         the same name on the client.
       </p>
 
+      <h2>Shared cache and QueryClient</h2>
+      <p>
+        Standalone <code>createQuery()</code> calls keep a private cache so
+        unrelated queries cannot collide on short keys or leak across SSR
+        requests. To share cache and deduplicate concurrent in-flight fetches
+        across components, create a client with <code>createQueryClient()</code>{' '}
+        and provide it via <code>provideQueryClient()</code> (or pass{' '}
+        <code>client</code> directly). Read the active client from descendants
+        with <code>useQueryClient()</code>, call{' '}
+        <code>client.setQueryData(key, value)</code> for optimistic updates,{' '}
+        <code>client.getQueryData(key)</code> to inspect cached entries, or{' '}
+        <code>client.prefetchQuery(...)</code> to warm the cache ahead of time.
+      </p>
+
       <h2>Mutations and tags</h2>
       <p>
-        Mutations track their own status and can invalidate query tags after a
-        successful write. Invalidations refetch matching queries once even when
-        several tags point to the same query.
+        Mutations expose <code>status</code>, <code>isLoading</code>,{' '}
+        <code>isError</code>, <code>isSuccess</code>, non-throwing{' '}
+        <code>mutate()</code>, and throwing <code>mutateAsync()</code>. Tag
+        invalidations via <code>invalidateTags()</code> refetch matching queries
+        once even when several tags overlap.
       </p>
       <CodeBlock html={mutationExample} />
 
@@ -161,6 +183,11 @@ export default function Queries() {
           boundary for the first fetch only.
         </li>
         <li>
+          Use <code>keepPreviousData: true</code> when switching keys should keep
+          the previous key&apos;s data visible while the new key loads (by default,
+          data clears on an uncached key switch to avoid stale-data bleed).
+        </li>
+        <li>
           Use <code>retry: false</code> for validation-style requests that should
           fail immediately.
         </li>
@@ -170,11 +197,9 @@ export default function Queries() {
           <code>refetch()</code> and tag invalidation always fetch.
         </li>
         <li>
-          Each query retains up to 100 keys by default. Set{' '}
-          <code>maxCacheEntries</code> to a smaller number for large responses
-          or zero to disable reuse. The least recently used key is evicted
-          first, even if it is fresh. Reading a cached value keeps its original
-          expiration time.
+          Set <code>maxCacheEntries</code> to give a query its own bounded LRU
+          cache (default 100 entries on the shared client, or zero to disable
+          reuse).
         </li>
       </ul>
 

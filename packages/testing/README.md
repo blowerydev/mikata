@@ -12,24 +12,25 @@ pnpm add -D @mikata/testing vitest jsdom
 
 ## When to use
 
-- Component tests that need a DOM container and cleanup.
+- Component tests that need a DOM container, accessible queries, and automatic cleanup.
 - Event tests that should mirror browser input and focus behavior.
-- Reactive assertions that need updates flushed predictably.
+- Reactive and async assertions that need deterministic flushing.
 
 ## Exports
 
-- `renderComponent, renderContent`
-- `fireEvent, waitForUpdate, flush`
+- `renderComponent, renderContent, cleanup`
+- `fireEvent, waitFor, waitForUpdate, flush`
 - `flushSync`
 
 ## Core APIs
 
 | API | Kind | Use |
 | --- | --- | --- |
-| `renderComponent(Component, props?)` | Render | Mounts a component into a new container in document.body and returns query helpers. |
+| `renderComponent(Component, props?)` | Render | Mounts a component into document.body and returns DOM + accessible query helpers (getByRole, getByLabelText, getByTestId). |
 | `renderContent(fn)` | Render | Mounts arbitrary DOM-producing content. |
+| `cleanup()` | Lifecycle | Disposes all mounted test trees (ideal for afterEach(cleanup)). |
 | `fireEvent` | Events | Dispatches click, input, change, key, focus, blur, and submit events. |
-| `waitForUpdate()` | Async | Flushes synchronous updates, then awaits one microtask. |
+| `waitFor(assertion, options?), waitForUpdate()` | Async | Polls an assertion across reactive flushes, or flushes and awaits one microtask. |
 | `flush()` | Sync | Flushes pending reactive work immediately. |
 
 ## Example

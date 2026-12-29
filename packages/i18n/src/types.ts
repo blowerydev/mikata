@@ -4,19 +4,28 @@ import type { ReadSignal } from '@mikata/reactivity';
 
 type Prev = [never, 0, 1, 2, 3];
 
-type Join<K, P> = K extends string | number
-  ? P extends string | number
-    ? `${K}${'extends' extends '' ? '' : '.'}${P}`
-    : never
-  : never;
+// --- Plural categories ---
+
+export type PluralCategory = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other';
+export type PluralMessages = Partial<Record<PluralCategory, string>>;
+
+type IsPluralDict<T> = T extends Record<string, unknown>
+  ? keyof T extends never
+    ? false
+    : Exclude<keyof T, PluralCategory> extends never
+      ? true
+      : false
+  : false;
 
 /**
- * Extract all dot-path keys from a nested object type.
+ * Extract all leaf dot-path keys from a nested translation dictionary.
+ * Intermediate namespace objects are excluded (except plural dicts such as
+ * `{ one: '...', other: '...' }`, which are leaf keys for `t.plural()`).
  * Limits recursion depth to 4 levels.
  *
  * Example:
  *   { nav: { home: 'Home', about: 'About' }, greeting: 'Hi' }
- *   → 'nav' | 'nav.home' | 'nav.about' | 'greeting'
+ *   → 'nav.home' | 'nav.about' | 'greeting'
  */
 export type TranslationKeys<T, D extends number = 4> = [D] extends [never]
   ? never
@@ -24,16 +33,13 @@ export type TranslationKeys<T, D extends number = 4> = [D] extends [never]
     ? {
         [K in keyof T]-?: K extends string | number
           ? T[K] extends Record<string, unknown>
-            ? `${K}` | `${K}.${TranslationKeys<T[K], Prev[D]>}`
+            ? IsPluralDict<T[K]> extends true
+              ? `${K}`
+              : `${K}.${TranslationKeys<T[K], Prev[D]>}`
             : `${K}`
           : never;
       }[keyof T]
     : '';
-
-// --- Plural categories ---
-
-export type PluralCategory = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other';
-export type PluralMessages = Partial<Record<PluralCategory, string>>;
 
 // --- Options ---
 

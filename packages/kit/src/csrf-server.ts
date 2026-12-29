@@ -1,12 +1,17 @@
 /**
  * Server-side CSRF helpers — token minting + verification.
  *
- * Split from `csrf.ts` so the browser bundle of `<Form>` doesn't pull
- * in `node:crypto`. Importers here are server-only: `server.ts` and
- * user code that wants to guard a custom route.
+ * Uses runtime-agnostic Web/pure-JS crypto (`./crypto`) so `renderRoute`
+ * works identically on Node and Edge runtimes without `node:crypto`.
  */
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  constantTimeEqual,
+  hmacSha256,
+  randomBytes,
+  toBase64Url,
+  utf8Encode,
+} from './crypto';
 import type { Cookies, CookieOptions } from './cookies';
 import {
   CSRF_COOKIE_NAME,
@@ -16,12 +21,10 @@ import {
 } from './csrf';
 
 /**
- * Generate a fresh 32-byte random token, base64url-encoded. `randomBytes`
- * is cryptographically strong; 32 bytes gives 256 bits of entropy, well
- * past any practical guess attack.
+ * Generate a fresh 32-byte random token, base64url-encoded (256 bits of entropy).
  */
 export function generateCsrfToken(): string {
-  return randomBytes(32).toString('base64url');
+  return toBase64Url(randomBytes(32));
 }
 
 /**
@@ -29,10 +32,10 @@ export function generateCsrfToken(): string {
  * `MIKATA_CSRF_SECRET` is set. Only valid while every request hits this
  * one process, so production gets a one-time warning.
  */
-let processSecret: Buffer | null = null;
+let processSecret: Uint8Array | null = null;
 let warnedProcessSecret = false;
 
-function resolveSigningSecret(options: CsrfTokenOptions): string | Buffer {
+function resolveSigningSecret(options: CsrfTokenOptions): string | Uint8Array {
   if (options.secret) return options.secret;
   const env =
     typeof process !== 'undefined' ? process.env?.MIKATA_CSRF_SECRET : undefined;
@@ -133,25 +136,16 @@ async function extractSubmittedToken(
   }
 }
 
-/**
- * Constant-time string comparison. Length check first (cheap), then
- * `timingSafeEqual` on equal-length buffers. Wrapping in try/catch
- * handles exotic inputs that `Buffer.from` might choke on.
- */
 function safeCompare(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
-  try {
-    return timingSafeEqual(Buffer.from(a), Buffer.from(b));
-  } catch {
-    return false;
-  }
+  return constantTimeEqual(utf8Encode(a), utf8Encode(b));
 }
 
-function signToken(token: string, secret: string | Buffer): string {
-  return `${token}.${createHmac('sha256', secret).update(token).digest('base64url')}`;
+function signToken(token: string, secret: string | Uint8Array): string {
+  return `${token}.${toBase64Url(hmacSha256(secret, token))}`;
 }
 
-function verifySignedToken(value: string, secret: string | Buffer): string | null {
+function verifySignedToken(value: string, secret: string | Uint8Array): string | null {
   const dot = value.lastIndexOf('.');
   if (dot <= 0) return null;
   const token = value.slice(0, dot);

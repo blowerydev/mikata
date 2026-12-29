@@ -37,7 +37,8 @@
 
 import { computed, signal, type ReadSignal } from '@mikata/reactivity';
 import { createContext, provide, inject } from '@mikata/runtime';
-import { useRoute } from '@mikata/router';
+import { useRoute, useRouter } from '@mikata/router';
+import { loaderDataKey } from './loader-request';
 import type { Cookies } from './cookies';
 
 export interface LoadContext {
@@ -53,6 +54,8 @@ export interface LoadContext {
    * queue `Set-Cookie` headers the adapter will flush on the response.
    */
   cookies: Cookies;
+  /** Per-request locals populated by server middleware (empty object on client). */
+  locals?: Record<string, unknown>;
 }
 
 export type Loader<T = unknown> = (ctx: LoadContext) => T | Promise<T>;
@@ -169,11 +172,19 @@ export function useLoaderData<
   L extends Loader<unknown> = Loader<unknown>,
 >(): ReadSignal<Awaited<ReturnType<L>> | undefined> {
   const store = inject(LoaderDataContext);
+  const router = useRouter();
   const match = useRoute();
   return computed(() => {
     const current = match();
     if (!current) return undefined;
-    const entry = store.data()[current.route.fullPath];
+    const matches = router.route().matches;
+    const depth = matches.indexOf(current);
+    const key =
+      depth >= 0
+        ? loaderDataKey(current.route.fullPath, depth, matches)
+        : current.route.fullPath;
+    const map = store.data();
+    const entry = map[key] ?? map[current.route.fullPath];
     if (!entry) return undefined;
     if ('error' in entry) {
       const err = new Error(entry.error.message);

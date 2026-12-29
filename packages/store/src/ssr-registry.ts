@@ -23,20 +23,41 @@ interface QueryEntry {
   followers: Array<(data: unknown) => void>;
 }
 
-interface Registry {
+export interface SSRQueryRegistry {
   entries: Map<string, QueryEntry>;
   /** Registered queries that collectAll has not started fetching yet. */
   pending: Set<QueryEntry>;
 }
 
-let active: Registry | null = null;
+let active: SSRQueryRegistry | null = null;
+let registryStoreGetter: (() => SSRQueryRegistry | null | undefined) | null = null;
+
+function getActiveRegistry(): SSRQueryRegistry | null {
+  const scoped = registryStoreGetter?.();
+  return scoped !== undefined ? scoped : active;
+}
+
+export function createSSRRegistry(): SSRQueryRegistry {
+  return { entries: new Map(), pending: new Set() };
+}
+
+export function _setSSRRegistryStore(
+  getter: (() => SSRQueryRegistry | null | undefined) | null,
+): void {
+  registryStoreGetter = getter;
+}
 
 export function beginCollect(): void {
-  active = { entries: new Map(), pending: new Set() };
+  active = createSSRRegistry();
 }
 
 export function endCollect(): void {
   active = null;
+}
+
+export function hasPendingSSRQueries(): boolean {
+  const reg = getActiveRegistry();
+  return !!reg && reg.pending.size > 0;
 }
 
 /**
@@ -54,9 +75,10 @@ export function registerSSRQuery(
   refetch: () => Promise<unknown>,
   follow?: (data: unknown) => void,
 ): string | null {
-  if (!active) return null;
+  const reg = getActiveRegistry();
+  if (!reg) return null;
   const key = stableStringify(serialiseKey);
-  const entry = active.entries.get(key);
+  const entry = reg.entries.get(key);
   if (!entry) {
     const created: QueryEntry = {
       key,
@@ -65,8 +87,8 @@ export function registerSSRQuery(
       resolved: false,
       followers: [],
     };
-    active.entries.set(key, created);
-    active.pending.add(created);
+    reg.entries.set(key, created);
+    reg.pending.add(created);
   } else if (follow) {
     if (entry.resolved) follow(entry.data);
     else entry.followers.push(follow);
@@ -83,9 +105,10 @@ export function registerSSRQuery(
  * in buggy user code.
  */
 export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>> {
-  if (!active) return {};
+  const reg = getActiveRegistry();
+  if (!reg) return {};
   let waves = 0;
-  while (active.pending.size > 0) {
+  while (reg.pending.size > 0) {
     if (waves++ >= maxWaves) {
       if (typeof console !== 'undefined') {
         console.warn(
@@ -95,8 +118,8 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
       }
       break;
     }
-    const wave = [...active.pending];
-    active.pending.clear();
+    const wave = [...reg.pending];
+    reg.pending.clear();
     await Promise.all(
       wave.map(async (entry) => {
         try {
@@ -112,7 +135,7 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
     );
   }
   const out: Record<string, unknown> = {};
-  for (const [k, entry] of active.entries) out[k] = entry.data;
+  for (const [k, entry] of reg.entries) out[k] = entry.data;
   return out;
 }
 

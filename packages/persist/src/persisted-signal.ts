@@ -35,9 +35,20 @@ export interface PersistOptions<T> {
    */
   version?: number;
   migrate?: (oldData: unknown, oldVersion: number | undefined) => T;
+  /**
+   * Optional debounce window in milliseconds before flushing writes to the
+   * storage adapter and broadcasting to other tabs. In-memory signal updates
+   * remain immediate. Default: `0` (synchronous write).
+   */
+  debounce?: number;
+  /**
+   * Called when storage read, decode, write, or clear fails (e.g. quota
+   * exceeded, private browsing restrictions, corrupt JSON).
+   */
+  onError?: (error: unknown, op: 'read' | 'write' | 'clear') => void;
 }
 
-export type PersistedSignal<T> = [ReadSignal<T>, WriteSignal<T>] & {
+export interface PersistControls {
   /**
    * Resolves once the initial value has been loaded (meaningful for async adapters).
    * A failed read leaves `initialValue` in place.
@@ -45,9 +56,12 @@ export type PersistedSignal<T> = [ReadSignal<T>, WriteSignal<T>] & {
   ready: Promise<void>;
   /** Remove the stored value, reset to `initialValue`, and notify other tabs. */
   clear(): void;
-  /** Stop listening for cross-tab updates. */
+  /** Stop listening for cross-tab updates and cancel any pending debounced write. */
   dispose(): void;
-};
+}
+
+export type PersistedSignal<T> = [ReadSignal<T>, WriteSignal<T>, PersistControls] &
+  PersistControls;
 
 const CHANNEL_PREFIX = 'mikata:persist:';
 
@@ -86,7 +100,10 @@ export function persistedSignal<T>(
   const deserialize = (options.deserialize ?? JSON.parse) as (raw: string) => T;
   const version = options.version;
   const migrate = options.migrate;
+  const debounceMs = options.debounce ?? 0;
+  const onError = options.onError;
   let localWriteGeneration = 0;
+  let writeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const [get, setRaw] = signal<T>(initialValue);
 
@@ -115,7 +132,7 @@ export function persistedSignal<T>(
   function applyRemote(value: T): void {
     applyingRemote = true;
     try {
-      setRaw(value);
+      setRaw(() => value);
     } finally {
       applyingRemote = false;
     }
@@ -150,21 +167,32 @@ export function persistedSignal<T>(
   function safeDecode(raw: string): T {
     try {
       return decode(raw);
-    } catch {
+    } catch (err) {
+      onError?.(err, 'read');
       return initialValue;
     }
   }
 
   // --- Initial load -------------------------------------------------------
 
-  const rawOrPromise = adapter.getItem(key);
+  let rawOrPromise: string | null | Promise<string | null> = null;
+  try {
+    rawOrPromise = adapter.getItem(key);
+  } catch (err) {
+    onError?.(err, 'read');
+  }
   const initialLoadGeneration = localWriteGeneration;
   const ready: Promise<void> =
     rawOrPromise && typeof (rawOrPromise as Promise<unknown>).then === 'function'
-      ? (rawOrPromise as Promise<string | null>).then((raw) => {
-          if (localWriteGeneration !== initialLoadGeneration) return;
-          if (raw !== null) applyRemote(safeDecode(raw));
-        }, () => { /* best-effort: keep the initial value */ })
+      ? (rawOrPromise as Promise<string | null>).then(
+          (raw) => {
+            if (localWriteGeneration !== initialLoadGeneration) return;
+            if (raw !== null) applyRemote(safeDecode(raw));
+          },
+          (err) => {
+            onError?.(err, 'read');
+          },
+        )
       : (() => {
           const raw = rawOrPromise as string | null;
           if (raw !== null) applyRemote(safeDecode(raw));
@@ -173,34 +201,68 @@ export function persistedSignal<T>(
 
   // --- Write path ---------------------------------------------------------
 
-  const set = ((next: T | ((prev: T) => T)) => {
-    setRaw(next as T);
-    if (applyingRemote) return;
-    localWriteGeneration++;
-    // Untracked: a set() inside an effect must not subscribe that effect
-    // to the value it just wrote.
+  function flushWrite(): void {
     const current = untrack(get);
-    const encoded = encode(current);
-    const writeResult = adapter.setItem(key, encoded);
-    if (writeResult && typeof (writeResult as Promise<unknown>).then === 'function') {
-      (writeResult as Promise<unknown>).catch(() => {
-        /* best-effort: a failed write leaves the in-memory value intact */
-      });
+    let encoded: string;
+    try {
+      encoded = encode(current);
+    } catch (err) {
+      onError?.(err, 'write');
+      return;
+    }
+    try {
+      const writeResult = adapter.setItem(key, encoded);
+      if (writeResult && typeof (writeResult as Promise<unknown>).then === 'function') {
+        (writeResult as Promise<unknown>).catch((err) => {
+          onError?.(err, 'write');
+        });
+      }
+    } catch (err) {
+      onError?.(err, 'write');
     }
     channel?.postMessage({ type: 'set', raw: encoded });
+  }
+
+  const set = ((next: T | ((prev: T) => T)) => {
+    setRaw(next as never);
+    if (applyingRemote) return;
+    localWriteGeneration++;
+    if (debounceMs > 0) {
+      if (writeTimer !== null) clearTimeout(writeTimer);
+      writeTimer = setTimeout(() => {
+        writeTimer = null;
+        flushWrite();
+      }, debounceMs);
+    } else {
+      flushWrite();
+    }
   }) as WriteSignal<T>;
 
   function clear(): void {
+    if (writeTimer !== null) {
+      clearTimeout(writeTimer);
+      writeTimer = null;
+    }
     localWriteGeneration++;
-    const removeResult = adapter.removeItem(key);
-    if (removeResult && typeof (removeResult as Promise<unknown>).then === 'function') {
-      (removeResult as Promise<unknown>).catch(() => { /* ignore */ });
+    try {
+      const removeResult = adapter.removeItem(key);
+      if (removeResult && typeof (removeResult as Promise<unknown>).then === 'function') {
+        (removeResult as Promise<unknown>).catch((err) => {
+          onError?.(err, 'clear');
+        });
+      }
+    } catch (err) {
+      onError?.(err, 'clear');
     }
     applyRemote(initialValue);
     channel?.postMessage({ type: 'set', raw: null });
   }
 
   function dispose(): void {
+    if (writeTimer !== null) {
+      clearTimeout(writeTimer);
+      writeTimer = null;
+    }
     channel?.close();
     channel = null;
     if (storageListener && typeof window !== 'undefined') {
@@ -213,9 +275,9 @@ export function persistedSignal<T>(
   // storage listener with it. Module-level signals live for the page.
   getCurrentScope()?.addCleanup(dispose);
 
-  return Object.assign([get, set] as [ReadSignal<T>, WriteSignal<T>], {
-    ready,
-    clear,
-    dispose,
-  });
+  const controls: PersistControls = { ready, clear, dispose };
+  return Object.assign(
+    [get, set, controls] as [ReadSignal<T>, WriteSignal<T>, PersistControls],
+    controls,
+  );
 }

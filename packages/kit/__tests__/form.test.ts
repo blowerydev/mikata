@@ -636,5 +636,44 @@ describe('<Form>', () => {
       expect(init.headers[CSRF_HEADER]).toBeUndefined();
       h.dispose();
     });
+
+    it('exposes reactive isSubmitting via useSubmission() during enhanced submits', async () => {
+      const { useSubmission } = await import('../src/form');
+      let resolveFetch!: (res: Response) => void;
+      fetchMock.mockReturnValue(new Promise<Response>((r) => { resolveFetch = r; }));
+
+      let submissionState!: ReturnType<typeof useSubmission>;
+      const Page = () =>
+        Form({
+          method: 'post',
+          action: '/save',
+          get children() {
+            submissionState = useSubmission();
+            const btn = document.createElement('button');
+            btn.type = 'submit';
+            return btn;
+          },
+        });
+
+      const routes = [{ path: '/', lazy: async () => ({ default: () => _createComponent(Page, {}) }) }];
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const { dispose } = mount(routes, container, { history: 'memory' });
+
+      const form = await waitForForm(container);
+      expect(submissionState.isSubmitting()).toBe(false);
+
+      form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      expect(submissionState.isSubmitting()).toBe(true);
+      expect(submissionState.method()).toBe('POST');
+      expect(submissionState.action()).toBe('/save');
+
+      resolveFetch(mockJsonResponse({}));
+      await waitUntil(() => !submissionState.isSubmitting());
+      expect(submissionState.method()).toBeNull();
+
+      dispose();
+      container.remove();
+    });
   });
 });

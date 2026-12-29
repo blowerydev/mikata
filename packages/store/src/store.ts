@@ -1,9 +1,9 @@
 /**
  * createStore - higher-level reactive state management.
  *
- * Returns the reactive state and a setState function. In dev, writing or
- * deleting a top-level property directly logs an error and throws. Nested
- * objects are not guarded, and production builds have no guard.
+ * Returns a reactive state proxy and a `setState` updater. In dev mode,
+ * direct writes or deletions at any nesting depth log an error and throw
+ * instead of silently bypassing `setState`.
  */
 
 import { reactive, batch } from '@mikata/reactivity';
@@ -11,6 +11,87 @@ import { reactive, batch } from '@mikata/reactivity';
 export type SetStoreFunction<T extends object> = {
   (updater: Partial<T> | ((draft: T) => void)): void;
 };
+
+/**
+ * Clone plain objects and arrays while preserving non-cloneable values
+ * (functions, symbols, class instances, DOM nodes) by reference instead of
+ * throwing DataCloneError like `structuredClone()`.
+ */
+function safeClone<T>(value: T, seen = new WeakMap<object, unknown>()): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value as object)) return seen.get(value as object) as T;
+
+  if (Array.isArray(value)) {
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    for (let i = 0; i < value.length; i++) {
+      copy[i] = safeClone(value[i], seen);
+    }
+    return copy as unknown as T;
+  }
+
+  if (value instanceof Date) return new Date(value.getTime()) as unknown as T;
+  if (value instanceof RegExp) return new RegExp(value.source, value.flags) as unknown as T;
+  if (value instanceof Map) {
+    const copy = new Map();
+    seen.set(value, copy);
+    for (const [k, v] of value.entries()) copy.set(safeClone(k, seen), safeClone(v, seen));
+    return copy as unknown as T;
+  }
+  if (value instanceof Set) {
+    const copy = new Set();
+    seen.set(value, copy);
+    for (const v of value.values()) copy.add(safeClone(v, seen));
+    return copy as unknown as T;
+  }
+
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    // Class instances, DOM nodes, etc. — preserve by reference.
+    return value;
+  }
+
+  const copy: Record<PropertyKey, unknown> = proto === null ? Object.create(null) : {};
+  seen.set(value as object, copy);
+  for (const key of Reflect.ownKeys(value as object)) {
+    copy[key] = safeClone((value as Record<PropertyKey, unknown>)[key], seen);
+  }
+  return copy as T;
+}
+
+const readonlyCache = new WeakMap<object, object>();
+
+function wrapReadOnly<T extends object>(target: T): T {
+  const cached = readonlyCache.get(target);
+  if (cached) return cached as T;
+
+  const proxy = new Proxy(target, {
+    get(obj, key, receiver) {
+      const value = Reflect.get(obj, key, receiver);
+      if (typeof key === 'symbol' || value === null || typeof value !== 'object') {
+        return value;
+      }
+      return wrapReadOnly(value);
+    },
+    set(_target, key) {
+      console.error(
+        `[mikata] Direct mutation of store property "${String(key)}" is not allowed. ` +
+        `Use the setState function instead.`
+      );
+      return false;
+    },
+    deleteProperty(_target, key) {
+      console.error(
+        `[mikata] Direct deletion of store property "${String(key)}" is not allowed. ` +
+        `Use the setState function instead.`
+      );
+      return false;
+    },
+  });
+
+  readonlyCache.set(target, proxy);
+  return proxy as T;
+}
 
 /**
  * Create a managed reactive store.
@@ -37,27 +118,12 @@ export function createStore<T extends object>(
     }
   }
 
-  const internal = reactive(structuredClone(initial));
+  const internal = reactive(safeClone(initial));
 
-  // Dev only: reject direct writes to top-level properties. Returning false
+  // Dev only: reject direct writes/deletions at any depth. Returning false
   // from a trap makes the write throw a TypeError in strict mode.
   const state = typeof __DEV__ !== 'undefined' && __DEV__
-    ? new Proxy(internal, {
-        set(_target, key) {
-          console.error(
-            `[mikata] Direct mutation of store property "${String(key)}" is not allowed. ` +
-            `Use the setState function instead.`
-          );
-          return false;
-        },
-        deleteProperty(_target, key) {
-          console.error(
-            `[mikata] Direct deletion of store property "${String(key)}" is not allowed. ` +
-            `Use the setState function instead.`
-          );
-          return false;
-        },
-      })
+    ? wrapReadOnly(internal)
     : internal;
 
   function setState(updater: Partial<T> | ((draft: T) => void)): void {

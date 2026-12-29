@@ -912,4 +912,39 @@ describe('each() options as third argument', () => {
     flushSync();
     expect(container.textContent).toBe('7');
   });
+
+  it('show() accepts options as 3rd argument when no fallback is passed', () => {
+    const container = _createElement('div');
+    const [open, setOpen] = signal(true);
+    let mounts = 0;
+    const node = show(
+      open,
+      () => {
+        mounts++;
+        const el = _createElement('span');
+        el.textContent = 'kept';
+        return el;
+      },
+      { keepAlive: true },
+    );
+    container.appendChild(node);
+    flushSync();
+    expect(mounts).toBe(1);
+
+    setOpen(false);
+    flushSync();
+    setOpen(true);
+    flushSync();
+    expect(mounts).toBe(1);
+    expect(container.textContent).toBe('kept');
+  });
+
+  it('createContext(undefined) returns undefined in inject() and inject() supports a fallback', () => {
+    const OptionalCtx = createContext<string | undefined>(undefined);
+    const RequiredCtx = createContext<string>();
+
+    expect(inject(OptionalCtx)).toBeUndefined();
+    expect(inject(RequiredCtx, 'fallback')).toBe('fallback');
+    expect(() => inject(RequiredCtx)).toThrow();
+  });
 });

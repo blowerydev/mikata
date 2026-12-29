@@ -125,7 +125,81 @@ describe('subscribe', () => {
     expect(values).toEqual(['first:1', 'second:1', 'second:2']);
   });
 
-  it('requires a signal getter', () => {
-    expect(() => subscribe((() => 1) as any, () => {})).toThrow(/signal getter/);
+  it('requires a signal or computed getter', () => {
+    expect(() => subscribe((() => 1) as any, () => {})).toThrow(/signal or computed getter/);
+  });
+
+  it('subscribes to computed getters without glitches in diamonds', () => {
+    const [src, setSrc] = signal(1);
+    const left = computed(() => src() * 2);
+    const right = computed(() => src() * 3);
+    const sum = computed(() => left() + right());
+    const seen: number[] = [];
+
+    const unsub = subscribe(sum, (v) => seen.push(v));
+    setSrc(2);
+    setSrc(3);
+    unsub();
+    setSrc(4);
+
+    expect(seen).toEqual([5, 10, 15]);
+  });
+
+  it('does not re-notify computed subscribers when the computed value is unchanged', () => {
+    const [n, setN] = signal(1);
+    const positive = computed(() => n() > 0);
+    const seen: boolean[] = [];
+
+    const unsub = subscribe(positive, (v) => seen.push(v));
+    setN(2);
+    setN(3);
+    setN(-1);
+    unsub();
+
+    expect(seen).toEqual([true, false]);
+  });
+});
+
+describe('signal options & batch return value', () => {
+  it('supports custom equals comparator and label via options object', () => {
+    const [pt, setPt] = signal(
+      { x: 1, y: 2 },
+      { label: 'point', equals: (a, b) => a.x === b.x && a.y === b.y },
+    );
+    const fn = vi.fn();
+    effect(() => {
+      pt();
+      fn();
+    });
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    setPt({ x: 1, y: 2 });
+    flushSync();
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    setPt({ x: 2, y: 2 });
+    flushSync();
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('supports equals: false to notify on every write', () => {
+    const [tick, setTick] = signal(0, { equals: false });
+    const fn = vi.fn();
+    effect(() => {
+      tick();
+      fn();
+    });
+    setTick(0);
+    flushSync();
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('batch() returns the callback return value', () => {
+    const [a, setA] = signal(1);
+    const result = batch(() => {
+      setA(10);
+      return a() * 2;
+    });
+    expect(result).toBe(20);
   });
 });

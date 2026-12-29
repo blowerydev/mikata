@@ -11,7 +11,25 @@
 
 import type { ApiRouteDefinition } from './api';
 import { LOADER_HEADER } from './loader-request';
-import { spliceHead } from './splice-head';
+import { spliceHead, spliceDocumentAttrs } from './splice-head';
+
+export interface MiddlewareContext {
+  /** The inbound Fetch `Request`. */
+  request: Request;
+  /** Request path + search + hash. */
+  url: string;
+  /** Per-request scratchpad shared across middleware, API routes, loaders, and actions. */
+  locals: Record<string, unknown>;
+}
+
+/**
+ * Server request middleware hook. Wrap downstream API dispatch + page rendering
+ * to enforce auth, attach security headers, log requests, or populate `ctx.locals`.
+ */
+export type KitMiddleware = (
+  ctx: MiddlewareContext,
+  next: () => Promise<Response>,
+) => Response | Promise<Response>;
 
 export const DEFAULT_OUTLET = '<!--ssr-outlet-->';
 export const DEFAULT_HEAD_MARKER = '<!--mikata-head-->';
@@ -33,6 +51,10 @@ export interface ServerRenderResult {
    * is equivalent to omission.
    */
   headTags?: string;
+  /** Attributes to merge onto `<html>` (collected from `useMeta({ htmlAttrs })`). */
+  htmlAttrs?: Record<string, string>;
+  /** Attributes to merge onto `<body>` (collected from `useMeta({ bodyAttrs })`). */
+  bodyAttrs?: Record<string, string>;
   /**
    * When a matched action returned a Response with a `Location` header
    * (typically from `redirect()`), this carries the target URL + status.
@@ -70,6 +92,11 @@ export interface ServerEntryModule<Context> {
    * routes just sets this to `undefined` (or omits it).
    */
   apiRoutes?: readonly ApiRouteDefinition[];
+  /**
+   * Optional request middleware wrapping API dispatch and SSR page rendering.
+   * Populate `ctx.locals` or short-circuit / post-process the `Response`.
+   */
+  handle?: KitMiddleware;
 }
 
 interface ReplyExtras {
@@ -115,6 +142,8 @@ export async function buildPageReply(
     status = 200,
     headers,
     headTags = '',
+    htmlAttrs,
+    bodyAttrs,
     redirect,
     loaderData,
     actionData,
@@ -154,7 +183,8 @@ export async function buildPageReply(
   }
 
   const template = await options.template();
-  const withHead = spliceHead(template, headTags, options.headMarker);
+  const withAttrs = spliceDocumentAttrs(template, htmlAttrs, bodyAttrs);
+  const withHead = spliceHead(withAttrs, headTags, options.headMarker);
   // Function replacer: a string replacement would expand `$&`, `$'`
   // and `$`` found in rendered user content.
   const page = withHead.replace(options.outletMarker, () => html + stateScript);
