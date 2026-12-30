@@ -68,7 +68,14 @@ export function Timeline(userProps: TimelineProps): HTMLElement {
               renderEffect(() => {
                 c.className = mergeClasses('mkt-timeline__item-content', props.classNames?.itemContent);
               });
-              if (it.children && it.children.parentNode !== c) c.appendChild(it.children);
+              if (typeof it.children === 'string') {
+                c.textContent = it.children;
+              } else if (typeof it.children === 'function') {
+                const node = it.children();
+                if (node.parentNode !== c) c.appendChild(node);
+              } else if (it.children && it.children.parentNode !== c) {
+                c.appendChild(it.children);
+              }
             });
           }
         });

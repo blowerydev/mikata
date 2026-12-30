@@ -11,8 +11,6 @@ import './Popover.css';
 export function Popover(userProps: PopoverProps): HTMLSpanElement {
   const props = useProps<PopoverProps>('Popover', userProps);
 
-  const target = props.target;
-  const children = props.children;
   const withArrow = props.withArrow;
   const closeOnClickOutside = props.closeOnClickOutside ?? true;
   const closeOnEscape = props.closeOnEscape ?? true;
@@ -25,6 +23,8 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
     wrapper.style.position = 'relative';
     wrapper.style.display = 'inline-block';
 
+    const rawTarget = props.target;
+    const target = typeof rawTarget === 'function' ? rawTarget() : rawTarget;
     if (target.parentNode !== wrapper) wrapper.appendChild(target);
 
     adoptElement<HTMLDivElement>('div', (dropdown) => {
@@ -50,6 +50,7 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
         });
       }
 
+      const children = props.children;
       if (children.parentNode !== dropdown) dropdown.appendChild(children);
     });
 

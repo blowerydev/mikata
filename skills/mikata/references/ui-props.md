@@ -1148,7 +1148,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `icon` | `Node` | No | Optional icon or illustration rendered above the title |
 | `title` | `string \| Node` | No | Primary heading explaining the empty state |
 | `description` | `string \| Node` | No | Supporting explanation or guidance |
-| `action` | `Node` | No | Optional primary/secondary action controls |
+| `action` | `Node \| (() => Node)` | No | Optional primary/secondary action controls |
 | `size` | `MikataSize` | No | Visual padding & typography scale (default: 'md') |
 | `variant` | `'default' \| 'subtle' \| 'bordered'` | No | Surface variant (default: 'default') |
 | `classNames` | `ClassNamesInput<EmptyStateParts>` | No |  |
@@ -1407,7 +1407,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `closeOnClickOutside` | `boolean` | No | Close when clicking outside the popover. Requires `onClose`. |
 | `closeOnEscape` | `boolean` | No | Close when pressing Escape. Requires `onClose`. |
 | `classNames` | `Partial<Record<PopoverParts, string>>` | No | Class names for individual parts |
-| `target` | `Node` | Yes | The trigger element |
+| `target` | `Node \| (() => Node)` | Yes | The trigger element |
 | `children` | `Node` | Yes | Dropdown content |
 
 ### HoverCard
@@ -1418,7 +1418,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `openDelay` | `number` | No | Delay before show (ms) |
 | `closeDelay` | `number` | No | Delay before close (ms) |
 | `withArrow` | `boolean` | No | Show arrow pointing at trigger |
-| `target` | `Node` | Yes | Trigger element |
+| `target` | `Node \| (() => Node)` | Yes | Trigger element |
 | `children` | `Node` | Yes | Dropdown content |
 | `classNames` | `ClassNamesInput<HoverCardParts>` | No |  |
 

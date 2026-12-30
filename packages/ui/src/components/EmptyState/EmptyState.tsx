@@ -60,7 +60,8 @@ export function EmptyState(userProps: EmptyStateProps = {}): HTMLElement {
         actionWrap.className = mergeClasses('mkt-empty-state__action', props.classNames?.action);
       });
       renderEffect(() => {
-        const action = props.action;
+        const raw = props.action;
+        const action = typeof raw === 'function' ? raw() : raw;
         actionWrap.replaceChildren();
         if (action) actionWrap.appendChild(action);
         actionWrap.hidden = !action;

@@ -11,10 +11,6 @@ import './Tooltip.css';
 export function Tooltip(userProps: TooltipProps): HTMLSpanElement {
   const props = useProps<TooltipProps>('Tooltip', userProps);
 
-  // `children` is structural. `label`, `position`, `delay`, `disabled`
-  // are read each time the tooltip is shown so they stay current.
-  const children = props.children;
-
   const tooltipId = uniqueId('tooltip');
   let timer: ReturnType<typeof setTimeout> | null = null;
   let tooltipEl: HTMLDivElement | null = null;
@@ -24,6 +20,7 @@ export function Tooltip(userProps: TooltipProps): HTMLSpanElement {
     renderEffect(() => {
       wrapper.className = mergeClasses('mkt-tooltip-wrapper', props.class);
     });
+    const children = props.children;
     if (children.parentNode !== wrapper) wrapper.appendChild(children);
 
     function show(): void {

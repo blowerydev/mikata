@@ -10,8 +10,6 @@ import './HoverCard.css';
 export function HoverCard(userProps: HoverCardProps): HTMLElement {
   const props = useProps<HoverCardProps>('HoverCard', userProps);
 
-  const target = props.target;
-  const children = props.children;
   const withArrow = props.withArrow;
   const openDelay = props.openDelay ?? 150;
   const closeDelay = props.closeDelay ?? 150;
@@ -21,21 +19,28 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
       wrapper.className = mergeClasses('mkt-hover-card', props.class, props.classNames?.root);
     });
 
+    const rawTarget = props.target;
+    const target = typeof rawTarget === 'function' ? rawTarget() : rawTarget;
     if (target.parentNode !== wrapper) wrapper.appendChild(target);
 
     // The dropdown is NOT in the SSR tree (it only appears on hover
-    // after mount). Built fresh imperatively since it's purely a
-    // post-hydration affordance. Reuses across show/hide cycles.
-    const dropdown = document.createElement('div');
-    dropdown.className = mergeClasses('mkt-hover-card__dropdown', props.classNames?.dropdown);
-    dropdown.dataset.position = props.position ?? 'bottom';
-    dropdown.setAttribute('role', 'dialog');
-    if (withArrow) {
-      const arrow = document.createElement('div');
-      arrow.className = mergeClasses('mkt-hover-card__arrow', props.classNames?.arrow);
-      dropdown.appendChild(arrow);
-    }
-    dropdown.appendChild(children);
+    // after mount). Built lazily on first show so `props.children` is
+    // evaluated outside hydration, then reused across show/hide cycles.
+    let dropdown: HTMLDivElement | null = null;
+    const ensureDropdown = (): HTMLDivElement => {
+      if (dropdown) return dropdown;
+      dropdown = document.createElement('div');
+      dropdown.className = mergeClasses('mkt-hover-card__dropdown', props.classNames?.dropdown);
+      dropdown.dataset.position = props.position ?? 'bottom';
+      dropdown.setAttribute('role', 'dialog');
+      if (withArrow) {
+        const arrow = document.createElement('div');
+        arrow.className = mergeClasses('mkt-hover-card__arrow', props.classNames?.arrow);
+        dropdown.appendChild(arrow);
+      }
+      dropdown.appendChild(props.children);
+      return dropdown;
+    };
 
     let openT: ReturnType<typeof setTimeout> | undefined;
     let closeT: ReturnType<typeof setTimeout> | undefined;
@@ -46,9 +51,10 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
       clearTimeout(closeT);
       if (visible) return;
       openT = setTimeout(() => {
-        wrapper.appendChild(dropdown);
+        const dd = ensureDropdown();
+        wrapper.appendChild(dd);
         disposeClamp?.();
-        disposeClamp = clampFloatingElement(dropdown);
+        disposeClamp = clampFloatingElement(dd);
         visible = true;
       }, openDelay);
     };
@@ -59,7 +65,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
       closeT = setTimeout(() => {
         disposeClamp?.();
         disposeClamp = undefined;
-        dropdown.parentNode?.removeChild(dropdown);
+        dropdown?.parentNode?.removeChild(dropdown);
         visible = false;
       }, closeDelay);
     };
@@ -74,7 +80,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
         clearTimeout(openT);
         clearTimeout(closeT);
         disposeClamp?.();
-        dropdown.parentNode?.removeChild(dropdown);
+        dropdown?.parentNode?.removeChild(dropdown);
         wrapper.removeEventListener('mouseenter', show);
         wrapper.removeEventListener('mouseleave', hide);
         wrapper.removeEventListener('focusin', show);

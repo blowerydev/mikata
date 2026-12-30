@@ -12,7 +12,6 @@ export function Spoiler(userProps: SpoilerProps): HTMLElement {
   const maxHeight = props.maxHeight ?? 100;
   const showLabel = props.showLabel ?? 'Show more';
   const hideLabel = props.hideLabel ?? 'Hide';
-  const children = props.children;
 
   return adoptElement<HTMLElement>('div', (root) => {
     renderEffect(() => {
@@ -26,6 +25,7 @@ export function Spoiler(userProps: SpoilerProps): HTMLElement {
         content.className = mergeClasses('mkt-spoiler__content', props.classNames?.content);
       });
       content.style.maxHeight = `${maxHeight}px`;
+      const children = props.children;
       if (children && children.parentNode !== content) content.appendChild(children);
     });
 

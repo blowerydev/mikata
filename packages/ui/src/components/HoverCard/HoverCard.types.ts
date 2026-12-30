@@ -12,7 +12,7 @@ export interface HoverCardProps extends MikataBaseProps {
   /** Show arrow pointing at trigger */
   withArrow?: boolean;
   /** Trigger element */
-  target: Node;
+  target: Node | (() => Node);
   /** Dropdown content */
   children: Node;
   classNames?: ClassNamesInput<HoverCardParts>;

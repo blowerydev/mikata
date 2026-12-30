@@ -256,7 +256,7 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
               icon={createIcon(Search, { size: 22 })}
               title="No projects yet"
               description="Create your first Mikata project to start tracking builds."
-              action={<Button size="sm">New project</Button>}
+              action={() => <Button size="sm">New project</Button>}
             />
           </div>
         )}
@@ -305,8 +305,8 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
         active={1}
         bulletSize={16}
         items={[
-          { title: 'Created', children: <Text size="xs" color="dimmed">PR opened</Text> },
-          { title: 'Merged', children: <Text size="xs" color="dimmed">Deployed</Text> },
+          { title: 'Created', children: 'PR opened' },
+          { title: 'Merged', children: 'Deployed' },
         ]}
       />
     ),
@@ -322,9 +322,9 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
             active={p.active}
             color={p.color}
             items={[
-              { title: 'Branch created', children: <Text size="sm" color="dimmed">feat/ui-gallery</Text> },
-              { title: 'Checks passed', children: <Text size="sm" color="dimmed">42 tests green</Text> },
-              { title: 'Released', children: <Text size="sm" color="dimmed">Published to npm</Text> },
+              { title: 'Branch created', children: 'feat/ui-gallery' },
+              { title: 'Checks passed', children: '42 tests green' },
+              { title: 'Released', children: 'Published to npm' },
             ]}
           />
         )}
@@ -442,8 +442,8 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
           size="xs"
           defaultValue="overview"
           items={[
-            { value: 'overview', label: 'Overview', content: <Text size="xs" color="dimmed">Summary view</Text> },
-            { value: 'props', label: 'Props', content: <Text size="xs" color="dimmed">Type reference</Text> },
+            { value: 'overview', label: 'Overview', content: 'Summary view' },
+            { value: 'props', label: 'Props', content: 'Type reference' },
           ]}
         />
       </div>
@@ -464,9 +464,9 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
               color={p.color}
               defaultValue="activity"
               items={[
-                { value: 'activity', label: 'Activity', content: <Text size="sm">Recent workspace commits and deploys.</Text> },
-                { value: 'members', label: 'Members', content: <Text size="sm">Manage roles and invitations.</Text> },
-                { value: 'settings', label: 'Settings', content: <Text size="sm">Configure webhooks and domains.</Text> },
+                { value: 'activity', label: 'Activity', content: 'Recent workspace commits and deploys.' },
+                { value: 'members', label: 'Members', content: 'Manage roles and invitations.' },
+                { value: 'settings', label: 'Settings', content: 'Configure webhooks and domains.' },
               ]}
             />
           </div>
@@ -832,7 +832,7 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
 
   Popover: {
     preview: () => (
-      <Popover withArrow target={<Button size="sm" variant="outline">Filters</Button>}>
+      <Popover withArrow target={() => <Button size="sm" variant="outline">Filters</Button>}>
         <Text size="xs">Anchored popover content</Text>
       </Popover>
     ),
@@ -842,9 +842,9 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
           { name: 'position', type: 'select', options: ['bottom', 'top', 'left', 'right'], default: 'bottom' },
           { name: 'withArrow', type: 'boolean', default: true },
         ]}
-        code={(p) => `<Popover position="${p.position}"${p.withArrow ? ' withArrow' : ''} target={<Button>Filters</Button>}>…</Popover>`}
+        code={(p) => `<Popover position="${p.position}"${p.withArrow ? ' withArrow' : ''} target={() => <Button>Filters</Button>}>…</Popover>`}
         render={(p) => (
-          <Popover position={p.position} withArrow={p.withArrow} target={<Button variant="outline">Toggle popover</Button>}>
+          <Popover position={p.position} withArrow={p.withArrow} target={() => <Button variant="outline">Toggle popover</Button>}>
             <Stack gap="xs">
               <Text size="sm" weight="semibold">Quick filters</Text>
               <Text size="xs" color="dimmed">Click outside or press Escape to close.</Text>
@@ -879,7 +879,7 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
 
   HoverCard: {
     preview: () => (
-      <HoverCard withArrow target={<Badge variant="light">@ada</Badge>}>
+      <HoverCard withArrow target={() => <Badge variant="light">@ada</Badge>}>
         <Text size="xs">Ada Lovelace — Core team</Text>
       </HoverCard>
     ),
@@ -889,9 +889,9 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
           { name: 'position', type: 'select', options: ['bottom', 'top', 'left', 'right'], default: 'bottom' },
           { name: 'withArrow', type: 'boolean', default: true },
         ]}
-        code={(p) => `<HoverCard position="${p.position}"${p.withArrow ? ' withArrow' : ''} target={<Button variant="subtle">@ada</Button>}>…</HoverCard>`}
+        code={(p) => `<HoverCard position="${p.position}"${p.withArrow ? ' withArrow' : ''} target={() => <Button variant="subtle">@ada</Button>}>…</HoverCard>`}
         render={(p) => (
-          <HoverCard position={p.position} withArrow={p.withArrow} target={<Button variant="subtle">Hover @ada</Button>}>
+          <HoverCard position={p.position} withArrow={p.withArrow} target={() => <Button variant="subtle">Hover @ada</Button>}>
             <Group gap="sm" align="center">
               <Avatar name="Ada Lovelace" color="blue" />
               <Stack gap="xs">

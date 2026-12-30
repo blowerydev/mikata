@@ -67,6 +67,10 @@ export async function getStaticPaths() {
   return PAGES.map((p) => ({ component: p.slug }));
 }
 
+function RenderSlot(props: { render: () => Node }) {
+  return props.render();
+}
+
 function PropsTable(props: { propsList: readonly PropDoc[] }) {
   return show(
     () => props.propsList.length > 0,
@@ -182,7 +186,7 @@ export default function ComponentDetailPage() {
                     () => !!ex.description,
                     () => <p>{ex.description}</p>,
                   )}
-                  <div class="comp-example-stage">{ex.render()}</div>
+                  <div class="comp-example-stage"><RenderSlot render={ex.render} /></div>
                   <pre class="comp-example-code"><code>{ex.code}</code></pre>
                 </div>
               ),
@@ -213,31 +217,33 @@ export default function ComponentDetailPage() {
         ),
       )}
 
-      {each(
-        () => page().companions,
-        (companion) => (
-          <section id={companion.name} class="comp-companion-section">
-            <h3><code>{companion.name}</code> props</h3>
-            <PropsTable propsList={companion.props} />
-            {show(
-              () => companion.parts.length > 0,
-              () => (
-                <div class="comp-slots">
-                  <span class="comp-slots-label"><code>classNames</code> slots:</span>
-                  <div class="pkg-exports-list">
-                    {each(
-                      () => companion.parts,
-                      (slot) => <code class="pkg-export-chip">{slot}</code>,
-                    )}
+      <div class="comp-companions">
+        {each(
+          () => page().companions,
+          (companion) => (
+            <section id={companion.name} class="comp-companion-section">
+              <h3><code>{companion.name}</code> props</h3>
+              <PropsTable propsList={companion.props} />
+              {show(
+                () => companion.parts.length > 0,
+                () => (
+                  <div class="comp-slots">
+                    <span class="comp-slots-label"><code>classNames</code> slots:</span>
+                    <div class="pkg-exports-list">
+                      {each(
+                        () => companion.parts,
+                        (slot) => <code class="pkg-export-chip">{slot}</code>,
+                      )}
+                    </div>
                   </div>
-                </div>
-              ),
-            )}
-          </section>
-        ),
-        undefined,
-        { key: (c) => c.name },
-      )}
+                ),
+              )}
+            </section>
+          ),
+          undefined,
+          { key: (c) => c.name },
+        )}
+      </div>
 
       {show(
         () => page().related.length > 0,

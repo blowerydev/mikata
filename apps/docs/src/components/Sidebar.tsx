@@ -51,6 +51,22 @@ for (const group of componentGroups) {
 
 const TYPOGRAPHY_CATEGORY = UI_CATEGORIES.find((c) => c.label === 'Typography');
 
+const sidebarGrouped = grouped.map((section) => {
+  if (section.title !== 'UI' || !TYPOGRAPHY_CATEGORY) return section;
+  return {
+    ...section,
+    pages: [
+      ...section.pages,
+      {
+        title: TYPOGRAPHY_CATEGORY.label,
+        section: 'UI' as const,
+        order: 99,
+        path: TYPOGRAPHY_CATEGORY.href,
+      },
+    ],
+  };
+});
+
 function normalizePath(path: string): string {
   return path.replace(/\/+$/, '') || '/';
 }
@@ -293,65 +309,59 @@ export function Sidebar(props: { onSelect?: (path: string) => void; showFooter?:
 
   return (
     <aside aria-label="Documentation" ref={setAside} class="docs-sidebar" onScroll={saveScroll}>
-      {each(
-        () => grouped,
-        (section) => (
-          <div class="docs-sidebar-section" data-open={isSectionOpen(section.title) ? 'true' : 'false'}>
-            <button
-              type="button"
-              class="docs-sidebar-toggle"
-              aria-expanded={isSectionOpen(section.title)}
-              onClick={() => toggleSection(section.title)}
-            >
-              <span class="docs-sidebar-title">{section.title}</span>
-              <span class="docs-sidebar-meta">
-                <span class="docs-sidebar-count">{section.pages.length}</span>
-                {createIcon(ChevronDown, { size: 13, class: 'docs-sidebar-chevron' })}
-              </span>
-            </button>
-            {show(
-              () => isSectionOpen(section.title),
-              () => (
-                <ul>
-                  {each(
-                    () => section.pages,
-                    (page) => {
-                      const nested = section.title === 'UI'
-                        ? COMPONENTS_BY_CATEGORY_HREF.get(page.path)
-                        : undefined;
-                      if (nested && nested.length > 0) {
-                        return renderNestedGroup(page.title, page.path, nested);
-                      }
-                      return (
-                        <li>
-                          <Link
-                            to={page.path}
-                            onClick={(event: MouseEvent) => handleLinkClick(event, page.path)}
-                          >
-                            {page.title}
-                          </Link>
-                        </li>
-                      );
-                    },
-                    undefined,
-                    { key: (p) => p.path },
-                  )}
-                  {show(
-                    () => section.title === 'UI' && !!TYPOGRAPHY_CATEGORY,
-                    () => {
-                      const cat = TYPOGRAPHY_CATEGORY!;
-                      const items = COMPONENTS_BY_CATEGORY_HREF.get(cat.href) ?? [];
-                      return renderNestedGroup(cat.label, cat.href, items);
-                    },
-                  )}
-                </ul>
-              ),
-            )}
-          </div>
-        ),
-        undefined,
-        { key: (s) => s.title },
-      )}
+      <div class="docs-sidebar-sections">
+        {each(
+          () => sidebarGrouped,
+          (section) => (
+            <div class="docs-sidebar-section" data-open={isSectionOpen(section.title) ? 'true' : 'false'}>
+              <button
+                type="button"
+                class="docs-sidebar-toggle"
+                aria-expanded={isSectionOpen(section.title)}
+                onClick={() => toggleSection(section.title)}
+              >
+                <span class="docs-sidebar-title">{section.title}</span>
+                <span class="docs-sidebar-meta">
+                  <span class="docs-sidebar-count">{section.pages.length}</span>
+                  {createIcon(ChevronDown, { size: 13, class: 'docs-sidebar-chevron' })}
+                </span>
+              </button>
+              {show(
+                () => isSectionOpen(section.title),
+                () => (
+                  <ul>
+                    {each(
+                      () => section.pages,
+                      (page) => {
+                        const nested = section.title === 'UI'
+                          ? COMPONENTS_BY_CATEGORY_HREF.get(page.path)
+                          : undefined;
+                        if (nested && nested.length > 0) {
+                          return renderNestedGroup(page.title, page.path, nested);
+                        }
+                        return (
+                          <li>
+                            <Link
+                              to={page.path}
+                              onClick={(event: MouseEvent) => handleLinkClick(event, page.path)}
+                            >
+                              {page.title}
+                            </Link>
+                          </li>
+                        );
+                      },
+                      undefined,
+                      { key: (p) => p.path },
+                    )}
+                  </ul>
+                ),
+              )}
+            </div>
+          ),
+          undefined,
+          { key: (s) => s.title },
+        )}
+      </div>
       {show(
         () => !!props.showFooter,
         () => (

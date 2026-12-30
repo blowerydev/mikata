@@ -9,7 +9,6 @@ import './Collapse.css';
 export function Collapse(userProps: CollapseProps): HTMLElement {
   const props = useProps<CollapseProps>('Collapse', userProps);
 
-  const children = props.children;
   const duration = props.duration ?? 200;
   const timing = props.timing;
   const onTransitionEnd = props.onTransitionEnd;
@@ -25,6 +24,7 @@ export function Collapse(userProps: CollapseProps): HTMLElement {
     let innerEl: HTMLDivElement | null = null;
     adoptElement<HTMLDivElement>('div', (inner) => {
       innerEl = inner;
+      const children = props.children;
       if (children && children.parentNode !== inner) inner.appendChild(children);
     });
 

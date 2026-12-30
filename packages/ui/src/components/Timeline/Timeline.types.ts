@@ -5,7 +5,7 @@ export type TimelineParts = 'root' | 'item' | 'itemBullet' | 'itemBody' | 'itemT
 export interface TimelineItem {
   title?: string | Node;
   bullet?: Node;
-  children?: Node;
+  children?: string | Node | (() => Node);
 }
 
 export interface TimelineProps extends MikataBaseProps {

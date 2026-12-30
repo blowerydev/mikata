@@ -11,7 +11,7 @@ export interface EmptyStateProps extends MikataBaseProps {
   /** Supporting explanation or guidance */
   description?: string | Node;
   /** Optional primary/secondary action controls */
-  action?: Node;
+  action?: Node | (() => Node);
   /** Visual padding & typography scale (default: 'md') */
   size?: MikataSize;
   /** Surface variant (default: 'default') */

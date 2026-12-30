@@ -22,7 +22,6 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
   // decide name/role, initial selection, and chip wiring at setup. `value`
   // also seeds the selection, and an effect below keeps it in sync.
   const multiple = props.multiple;
-  const children = props.children;
   const onChange = props.onChange;
 
   const name = uniqueId('chip-group');
@@ -83,6 +82,7 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
       }
     };
 
+    const children = props.children;
     if (children) {
       if (Array.isArray(children)) for (const c of children) prepareChip(c);
       else prepareChip(children);

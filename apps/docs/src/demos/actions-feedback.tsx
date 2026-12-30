@@ -389,7 +389,7 @@ export const ACTIONS_FEEDBACK_DEMOS: Record<string, ComponentDemoSpec> = {
   },
 
   RingProgress: {
-    preview: () => <RingProgress size={68} thickness={7} value={76} label={<Text size="xs" weight="semibold">76%</Text>} />,
+    preview: () => <RingProgress size={68} thickness={7} value={76} label="76%" />,
     playground: () => (
       <Playground
         controls={[
@@ -405,7 +405,7 @@ export const ACTIONS_FEEDBACK_DEMOS: Record<string, ComponentDemoSpec> = {
             value={p.value}
             color={p.color}
             roundCaps={p.roundCaps}
-            label={<Text size="sm" weight="bold">{`${p.value}%`}</Text>}
+            label={`${p.value}%`}
           />
         )}
       />

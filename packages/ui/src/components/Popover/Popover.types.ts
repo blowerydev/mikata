@@ -19,7 +19,7 @@ export interface PopoverProps extends MikataBaseProps {
   /** Class names for individual parts */
   classNames?: Partial<Record<PopoverParts, string>>;
   /** The trigger element */
-  target: Node;
+  target: Node | (() => Node);
   /** Dropdown content */
   children: Node;
 }
