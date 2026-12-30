@@ -278,8 +278,7 @@ export function Sidebar(props: { onSelect?: (path: string) => void; showFooter?:
           class="docs-sidebar-group-link"
           onClick={(event: MouseEvent) => handleLinkClick(event, href)}
         >
-          <span>{label}</span>
-          <span class="docs-sidebar-subcount">{items.length}</span>
+          {label}
         </Link>
       </div>
       {show(
@@ -321,10 +320,7 @@ export function Sidebar(props: { onSelect?: (path: string) => void; showFooter?:
                 onClick={() => toggleSection(section.title)}
               >
                 <span class="docs-sidebar-title">{section.title}</span>
-                <span class="docs-sidebar-meta">
-                  <span class="docs-sidebar-count">{section.pages.length}</span>
-                  {createIcon(ChevronDown, { size: 13, class: 'docs-sidebar-chevron' })}
-                </span>
+                {createIcon(ChevronDown, { size: 13, class: 'docs-sidebar-chevron' })}
               </button>
               {show(
                 () => isSectionOpen(section.title),

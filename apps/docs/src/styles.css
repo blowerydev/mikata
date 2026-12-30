@@ -1559,22 +1559,6 @@ a:hover {
   font-weight: 600;
 }
 
-.docs-sidebar-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.docs-sidebar-count {
-  font-family: var(--mkt-font-family-mono);
-  font-size: 0.7rem;
-  padding: 0.05rem 0.35rem;
-  border-radius: 999px;
-  background: var(--mkt-color-bg);
-  border: 1px solid var(--mkt-color-border);
-  color: var(--mkt-color-text-dimmed);
-}
-
 .docs-sidebar-chevron {
   transition: transform 150ms ease;
 }
@@ -1949,16 +1933,6 @@ a:hover {
 .docs-sidebar-group-link {
   flex: 1;
   min-width: 0;
-  display: flex !important;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.docs-sidebar-subcount {
-  font-size: 0.72rem;
-  color: var(--mkt-color-text-dimmed);
-  font-variant-numeric: tabular-nums;
 }
 
 .docs-sidebar-children {
