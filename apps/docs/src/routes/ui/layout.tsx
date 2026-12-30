@@ -1,7 +1,7 @@
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
-import { ComponentChips } from '../../components/ComponentChips';
+import { ComponentCardGrid } from '../../components/ComponentCardGrid';
 
 export const nav = { title: 'Layout', section: 'UI', order: 3 };
 
@@ -53,24 +53,14 @@ export default function Layout() {
         them to make repeated layouts consistent.
       </p>
 
-      <h2>Sub-groups</h2>
-      <div class="component-map">
-        <section class="component-group">
-          <h3>Spacing and alignment</h3>
-          <p>Small primitives for rows, stacks, gaps, and centering.</p>
-          <ComponentChips names={['Stack', 'Group', 'Flex', 'Center', 'Space']} />
-        </section>
-        <section class="component-group">
-          <h3>Page structure</h3>
-          <p>Constrain content and build dashboard shells.</p>
-          <ComponentChips names={['Container', 'AppShell', 'Grid', 'GridCol', 'SimpleGrid']} />
-        </section>
-        <section class="component-group">
-          <h3>Surfaces</h3>
-          <p>Frame content without inventing one-off wrappers.</p>
-          <ComponentChips names={['Paper', 'Divider', 'ScrollArea', 'AspectRatio']} />
-        </section>
-      </div>
+      <h2>Component gallery</h2>
+      <ComponentCardGrid
+        items={[
+          'Stack', 'Group', 'Flex', 'Center', 'Space',
+          'Container', 'Grid', 'SimpleGrid', 'AppShell',
+          'Paper', 'Divider', 'ScrollArea', 'AspectRatio', 'Box', 'VisuallyHidden',
+        ]}
+      />
 
       <h2>Composition</h2>
       <CodeBlock html={primitivesExample} />

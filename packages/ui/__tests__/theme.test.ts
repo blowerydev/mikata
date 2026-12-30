@@ -105,13 +105,13 @@ describe('flattenTheme', () => {
 
   it('emits semantic aliases per palette (dark) with color-mix', () => {
     const flat = flattenTheme({}, 'dark');
-    expect(flat['color-primary-filled']).toBe('var(--mkt-color-primary-8)');
-    expect(flat['color-primary-filled-hover']).toBe('var(--mkt-color-primary-9)');
+    expect(flat['color-primary-filled']).toBe('var(--mkt-color-primary-6)');
+    expect(flat['color-primary-filled-hover']).toBe('var(--mkt-color-primary-7)');
     expect(flat['color-primary-light']).toBe(
-      'color-mix(in srgb, var(--mkt-color-primary-filled) 15%, transparent)'
+      'color-mix(in srgb, var(--mkt-color-primary-filled) 18%, transparent)'
     );
     expect(flat['color-primary-light-hover']).toBe(
-      'color-mix(in srgb, var(--mkt-color-primary-filled) 25%, transparent)'
+      'color-mix(in srgb, var(--mkt-color-primary-filled) 28%, transparent)'
     );
     expect(flat['color-primary-border']).toBe('var(--mkt-color-primary-4)');
   });

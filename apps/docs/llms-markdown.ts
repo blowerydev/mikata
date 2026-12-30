@@ -21,6 +21,8 @@ const SKIP_CLASSES = new Set([
   'playground-preview',
   'playground-controls',
   'playground-copy',
+  'component-card-preview',
+  'comp-example-stage',
   'demo-theme-card',
   'demo-fields',
   'demo-table',

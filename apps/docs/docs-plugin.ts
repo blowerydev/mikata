@@ -5,6 +5,7 @@ import { codeToHtml } from 'shiki';
 import type { Plugin } from 'vite';
 import { PACKAGE_DOCS } from './package-docs';
 import { componentDocFiles, readComponentDocs } from './ui-props';
+import { componentPath } from './src/ui-catalog';
 
 export function apiSlug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -82,7 +83,7 @@ export function docsPlugin(): Plugin {
         const file = join(root, name);
         this.addWatchFile(file);
         const { headings } = parsePage(readFileSync(file, 'utf8'), file);
-        const path = '/' + name.replaceAll('\\', '/').replace(/(?:index)?\.tsx$/, '');
+        const path = ('/' + name.replaceAll('\\', '/').replace(/(?:index)?\.tsx$/, '')).replace(/\/+$/, '') || '/';
         outlines[path] = headings.map(({ title, id }) => ({ title, id }));
       }
       const apis = PACKAGE_DOCS.flatMap(pkg => pkg.apis.map(row => ({
@@ -94,7 +95,7 @@ export function docsPlugin(): Plugin {
         group.components.map((component) => ({
           name: component.name,
           group: group.title,
-          path: '/ui/components#' + component.name,
+          path: componentPath(component.name),
         })),
       );
       const pkgFile = join(root, '../../../../packages/mikata/package.json');

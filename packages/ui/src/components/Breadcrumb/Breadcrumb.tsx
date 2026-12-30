@@ -42,7 +42,7 @@ export function Breadcrumb(userProps: BreadcrumbProps): HTMLElement {
           if (l == null) host.replaceChildren();
           else if (l instanceof Node) host.replaceChildren(l);
           else host.textContent = String(l);
-          if (item.href && host instanceof HTMLAnchorElement) host.href = item.href;
+          if (item.href) host.setAttribute('href', item.href);
           if (item.onClick) {
             host.addEventListener('click', (e) => {
               e.preventDefault();

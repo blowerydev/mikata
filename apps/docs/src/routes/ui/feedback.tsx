@@ -2,7 +2,7 @@ import { NotificationExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
-import { ComponentChips } from '../../components/ComponentChips';
+import { ComponentCardGrid } from '../../components/ComponentCardGrid';
 
 export const nav = { title: 'Feedback', section: 'UI', order: 7 };
 
@@ -49,24 +49,10 @@ export default function Feedback() {
         and loading placeholders.
       </p>
 
-      <h2>Sub-groups</h2>
-      <div class="component-map">
-        <section class="component-group">
-          <h3>Status</h3>
-          <p>Persistent messages and compact status markers.</p>
-          <ComponentChips names={['Alert', 'Badge', 'Indicator']} />
-        </section>
-        <section class="component-group">
-          <h3>Loading</h3>
-          <p>Busy states, progress, and placeholders.</p>
-          <ComponentChips names={['Loader', 'LoadingOverlay', 'Progress', 'RingProgress', 'Skeleton']} />
-        </section>
-        <section class="component-group">
-          <h3>Notifications</h3>
-          <p>Short-lived or dismissible feedback near the edge of a workflow.</p>
-          <ComponentChips names={['Notification', 'toast']} links={{ toast: '/packages/ui#core-apis' }} />
-        </section>
-      </div>
+      <h2>Component gallery</h2>
+      <ComponentCardGrid
+        items={['Alert', 'Badge', 'Indicator', 'Loader', 'LoadingOverlay', 'Progress', 'RingProgress', 'Skeleton', 'Notification']}
+      />
 
       <h2>Status examples</h2>
       <CodeBlock html={statusExample} />

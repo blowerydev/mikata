@@ -2,7 +2,7 @@ import { MenuExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
-import { ComponentChips } from '../../components/ComponentChips';
+import { ComponentCardGrid } from '../../components/ComponentCardGrid';
 
 export const nav = { title: 'Navigation', section: 'UI', order: 6 };
 
@@ -52,24 +52,10 @@ export default function Navigation() {
         short enough to scan.
       </p>
 
-      <h2>Sub-groups</h2>
-      <div class="component-map">
-        <section class="component-group">
-          <h3>Local views</h3>
-          <p>Switch content inside the current page.</p>
-          <ComponentChips names={['Tabs', 'SegmentedControl', 'Stepper']} />
-        </section>
-        <section class="component-group">
-          <h3>Route and record navigation</h3>
-          <p>Represent location, hierarchy, and page ranges.</p>
-          <ComponentChips names={['NavLink', 'Breadcrumb', 'Pagination']} />
-        </section>
-        <section class="component-group">
-          <h3>Commands</h3>
-          <p>Open compact action lists from a trigger.</p>
-          <ComponentChips names={['Menu']} />
-        </section>
-      </div>
+      <h2>Component gallery</h2>
+      <ComponentCardGrid
+        items={['Tabs', 'SegmentedControl', 'Stepper', 'NavLink', 'Breadcrumb', 'Pagination', 'Menu']}
+      />
 
       <h2>Tabs</h2>
       <p>

@@ -39,55 +39,55 @@ applyThemeToDocument({ scheme });
 
 ### Component groups
 
-The UI docs are grouped by workflow rather than alphabetically. Category pages such as [Actions](https://blowerydev.github.io/mikata/ui/actions.md) and [Inputs](https://blowerydev.github.io/mikata/ui/inputs.md) list the relevant components, shared props, live playgrounds, and examples, with every component chip linking to its generated props entry in [Component props](https://blowerydev.github.io/mikata/ui/components.md).
+The UI docs are grouped by workflow rather than alphabetically. Category pages such as [Inputs](https://blowerydev.github.io/mikata/ui/inputs.md) and [Actions](https://blowerydev.github.io/mikata/ui/actions.md) show visual preview cards, comparison tables, and shared patterns, with every component linking to its own interactive playground and props page under [All components](https://blowerydev.github.io/mikata/ui/components.md).
 
 #### [Layout](https://blowerydev.github.io/mikata/ui/layout.md)
 
 Structure pages and align content.
 
-[`Box`](https://blowerydev.github.io/mikata/ui/components.md#Box), [`Stack`](https://blowerydev.github.io/mikata/ui/components.md#Stack), [`Group`](https://blowerydev.github.io/mikata/ui/components.md#Group), [`Grid`](https://blowerydev.github.io/mikata/ui/components.md#Grid), [`Flex`](https://blowerydev.github.io/mikata/ui/components.md#Flex), [`AppShell`](https://blowerydev.github.io/mikata/ui/components.md#AppShell)
+[`Box`](https://blowerydev.github.io/mikata/ui/components/box.md), [`Stack`](https://blowerydev.github.io/mikata/ui/components/stack.md), [`Group`](https://blowerydev.github.io/mikata/ui/components/group.md), [`Grid`](https://blowerydev.github.io/mikata/ui/components/grid.md), [`Flex`](https://blowerydev.github.io/mikata/ui/components/flex.md), [`AppShell`](https://blowerydev.github.io/mikata/ui/components/app-shell.md)
 
 #### [Inputs](https://blowerydev.github.io/mikata/ui/inputs.md)
 
 Collect and validate user input.
 
-[`TextInput`](https://blowerydev.github.io/mikata/ui/components.md#TextInput), [`Select`](https://blowerydev.github.io/mikata/ui/components.md#Select), [`Checkbox`](https://blowerydev.github.io/mikata/ui/components.md#Checkbox), [`Slider`](https://blowerydev.github.io/mikata/ui/components.md#Slider), [`DateInput`](https://blowerydev.github.io/mikata/ui/components.md#DateInput)
+[`TextInput`](https://blowerydev.github.io/mikata/ui/components/text-input.md), [`Select`](https://blowerydev.github.io/mikata/ui/components/select.md), [`Checkbox`](https://blowerydev.github.io/mikata/ui/components/checkbox.md), [`Slider`](https://blowerydev.github.io/mikata/ui/components/slider.md), [`DateInput`](https://blowerydev.github.io/mikata/ui/components/date-input.md)
 
 #### [Feedback](https://blowerydev.github.io/mikata/ui/feedback.md)
 
 Show status, progress, and short-lived messages.
 
-[`Alert`](https://blowerydev.github.io/mikata/ui/components.md#Alert), [`Badge`](https://blowerydev.github.io/mikata/ui/components.md#Badge), [`Loader`](https://blowerydev.github.io/mikata/ui/components.md#Loader), [`Progress`](https://blowerydev.github.io/mikata/ui/components.md#Progress), [`Notification`](https://blowerydev.github.io/mikata/ui/components.md#Notification)
+[`Alert`](https://blowerydev.github.io/mikata/ui/components/alert.md), [`Badge`](https://blowerydev.github.io/mikata/ui/components/badge.md), [`Loader`](https://blowerydev.github.io/mikata/ui/components/loader.md), [`Progress`](https://blowerydev.github.io/mikata/ui/components/progress.md), [`Notification`](https://blowerydev.github.io/mikata/ui/components/notification.md)
 
 #### [Data display](https://blowerydev.github.io/mikata/ui/data-display.md)
 
 Present records, media, and dense content.
 
-[`Table`](https://blowerydev.github.io/mikata/ui/components.md#Table), [`Card`](https://blowerydev.github.io/mikata/ui/components.md#Card), [`Avatar`](https://blowerydev.github.io/mikata/ui/components.md#Avatar), [`Accordion`](https://blowerydev.github.io/mikata/ui/components.md#Accordion), [`VirtualList`](https://blowerydev.github.io/mikata/ui/components.md#VirtualList)
+[`Table`](https://blowerydev.github.io/mikata/ui/components/table.md), [`Card`](https://blowerydev.github.io/mikata/ui/components/card.md), [`Avatar`](https://blowerydev.github.io/mikata/ui/components/avatar.md), [`Accordion`](https://blowerydev.github.io/mikata/ui/components/accordion.md), [`VirtualList`](https://blowerydev.github.io/mikata/ui/components/virtual-list.md)
 
 #### [Navigation](https://blowerydev.github.io/mikata/ui/navigation.md)
 
 Move between views and local panels.
 
-[`Tabs`](https://blowerydev.github.io/mikata/ui/components.md#Tabs), [`Menu`](https://blowerydev.github.io/mikata/ui/components.md#Menu), [`Pagination`](https://blowerydev.github.io/mikata/ui/components.md#Pagination), [`Breadcrumb`](https://blowerydev.github.io/mikata/ui/components.md#Breadcrumb), [`Stepper`](https://blowerydev.github.io/mikata/ui/components.md#Stepper)
+[`Tabs`](https://blowerydev.github.io/mikata/ui/components/tabs.md), [`Menu`](https://blowerydev.github.io/mikata/ui/components/menu.md), [`Pagination`](https://blowerydev.github.io/mikata/ui/components/pagination.md), [`Breadcrumb`](https://blowerydev.github.io/mikata/ui/components/breadcrumb.md), [`Stepper`](https://blowerydev.github.io/mikata/ui/components/stepper.md)
 
 #### [Overlays](https://blowerydev.github.io/mikata/ui/overlays.md)
 
 Layer contextual content above the page.
 
-[`Modal`](https://blowerydev.github.io/mikata/ui/components.md#Modal), [`Drawer`](https://blowerydev.github.io/mikata/ui/components.md#Drawer), [`Popover`](https://blowerydev.github.io/mikata/ui/components.md#Popover), [`Tooltip`](https://blowerydev.github.io/mikata/ui/components.md#Tooltip), [`HoverCard`](https://blowerydev.github.io/mikata/ui/components.md#HoverCard)
+[`Modal`](https://blowerydev.github.io/mikata/ui/components/modal.md), [`Drawer`](https://blowerydev.github.io/mikata/ui/components/drawer.md), [`Popover`](https://blowerydev.github.io/mikata/ui/components/popover.md), [`Tooltip`](https://blowerydev.github.io/mikata/ui/components/tooltip.md), [`HoverCard`](https://blowerydev.github.io/mikata/ui/components/hover-card.md)
 
 #### [Actions](https://blowerydev.github.io/mikata/ui/actions.md)
 
 Trigger actions at different emphasis levels.
 
-[`Button`](https://blowerydev.github.io/mikata/ui/components.md#Button), [`ActionIcon`](https://blowerydev.github.io/mikata/ui/components.md#ActionIcon), [`CloseButton`](https://blowerydev.github.io/mikata/ui/components.md#CloseButton), [`ButtonGroup`](https://blowerydev.github.io/mikata/ui/components.md#ButtonGroup)
+[`Button`](https://blowerydev.github.io/mikata/ui/components/button.md), [`ActionIcon`](https://blowerydev.github.io/mikata/ui/components/action-icon.md), [`CloseButton`](https://blowerydev.github.io/mikata/ui/components/close-button.md), [`ButtonGroup`](https://blowerydev.github.io/mikata/ui/components/button-group.md)
 
-#### [Typography & misc](https://blowerydev.github.io/mikata/ui/components.md#Text)
+#### [Typography & misc](https://blowerydev.github.io/mikata/ui/components?category=Typography.md)
 
 Display headings, prose, code, shortcuts, and swatches.
 
-[`Text`](https://blowerydev.github.io/mikata/ui/components.md#Text), [`Title`](https://blowerydev.github.io/mikata/ui/components.md#Title), [`Anchor`](https://blowerydev.github.io/mikata/ui/components.md#Anchor), [`Code`](https://blowerydev.github.io/mikata/ui/components.md#Code), [`Kbd`](https://blowerydev.github.io/mikata/ui/components.md#Kbd), [`ThemeIcon`](https://blowerydev.github.io/mikata/ui/components.md#ThemeIcon), [`ColorSwatch`](https://blowerydev.github.io/mikata/ui/components.md#ColorSwatch)
+[`Text`](https://blowerydev.github.io/mikata/ui/components/text.md), [`Title`](https://blowerydev.github.io/mikata/ui/components/title.md), [`Anchor`](https://blowerydev.github.io/mikata/ui/components/anchor.md), [`Code`](https://blowerydev.github.io/mikata/ui/components/code.md), [`Kbd`](https://blowerydev.github.io/mikata/ui/components/kbd.md), [`ThemeIcon`](https://blowerydev.github.io/mikata/ui/components/theme-icon.md), [`ColorSwatch`](https://blowerydev.github.io/mikata/ui/components/color-swatch.md)
 
 #### [Theming](https://blowerydev.github.io/mikata/ui/theming.md)
 
@@ -187,25 +187,97 @@ const theme = createTheme({
 
 Layout components provide predictable spacing, alignment, page width, shells, and scroll containers. They do not own application state; use them to make repeated layouts consistent.
 
-### Sub-groups
+### Component gallery
 
-#### Spacing and alignment
+Stack
 
-Small primitives for rows, stacks, gaps, and centering.
+→
 
-[`Stack`](https://blowerydev.github.io/mikata/ui/components.md#Stack), [`Group`](https://blowerydev.github.io/mikata/ui/components.md#Group), [`Flex`](https://blowerydev.github.io/mikata/ui/components.md#Flex), [`Center`](https://blowerydev.github.io/mikata/ui/components.md#Center), [`Space`](https://blowerydev.github.io/mikata/ui/components.md#Space)
+Arranges children vertically with token-based spacing and alignment.
 
-#### Page structure
+Group
 
-Constrain content and build dashboard shells.
+→
 
-[`Container`](https://blowerydev.github.io/mikata/ui/components.md#Container), [`AppShell`](https://blowerydev.github.io/mikata/ui/components.md#AppShell), [`Grid`](https://blowerydev.github.io/mikata/ui/components.md#Grid), [`GridCol`](https://blowerydev.github.io/mikata/ui/components.md#GridCol), [`SimpleGrid`](https://blowerydev.github.io/mikata/ui/components.md#SimpleGrid)
+Arranges children horizontally in a wrapping flex row with consistent gaps.
 
-#### Surfaces
+Flex
 
-Frame content without inventing one-off wrappers.
+→
 
-[`Paper`](https://blowerydev.github.io/mikata/ui/components.md#Paper), [`Divider`](https://blowerydev.github.io/mikata/ui/components.md#Divider), [`ScrollArea`](https://blowerydev.github.io/mikata/ui/components.md#ScrollArea), [`AspectRatio`](https://blowerydev.github.io/mikata/ui/components.md#AspectRatio)
+Low-level flexbox container exposing direction, wrap, align, justify, and gap.
+
+Center
+
+→
+
+Centers a child horizontally and vertically inside its container.
+
+Space
+
+→
+
+Explicit horizontal or vertical spacer using theme spacing tokens.
+
+Container
+
+→
+
+Centers page content horizontally and constrains maximum reading width.
+
+Grid
+
+→
+
+Responsive 12-column CSS grid container paired with GridCol column spans.
+
+SimpleGrid
+
+→
+
+Equal-width multi-column CSS grid for cards, galleries, and dashboards.
+
+AppShell
+
+→
+
+Responsive application frame with header, navbar, aside, footer, and main slots.
+
+Paper
+
+→
+
+Themed surface container with optional border, shadow, radius, and padding.
+
+Divider
+
+→
+
+Horizontal or vertical separator rule with optional inline label.
+
+ScrollArea
+
+→
+
+Constrained scrollable region with clean themed scrollbars.
+
+AspectRatio
+
+→
+
+Locks media, embeds, or cards to a consistent width-to-height ratio.
+
+Box
+
+→
+
+Polymorphic layout primitive for spacing, display, and themed container styling.
+
+VisuallyHidden
+
+→
+
+Hides content visually while keeping it accessible to screen readers.
 
 ### Composition
 
@@ -261,49 +333,206 @@ import { AppShell, ScrollArea } from '@mikata/ui';
 
 ## Inputs
 
-Input components follow native form semantics while adding labels, descriptions, errors, sizing, and themed styling. Most controls support controlled and default value modes.
+Input components follow native form semantics while adding labels, descriptions, errors, sizing, and themed styling. Click any preview card below to open that component's interactive playground and generated props reference.
 
-### Sub-groups
+### Component gallery
 
 #### Text and numbers
 
-Single-line, multi-line, password, numeric, and PIN entry.
+Single-line, multi-line, masked password, numeric, PIN, and bare input primitives.
 
-[`TextInput`](https://blowerydev.github.io/mikata/ui/components.md#TextInput), [`Textarea`](https://blowerydev.github.io/mikata/ui/components.md#Textarea), [`PasswordInput`](https://blowerydev.github.io/mikata/ui/components.md#PasswordInput), [`NumberInput`](https://blowerydev.github.io/mikata/ui/components.md#NumberInput), [`PinInput`](https://blowerydev.github.io/mikata/ui/components.md#PinInput)
+TextInput
+
+→
+
+Single-line text field with label, description, validation error, and left/right sections.
+
+Textarea
+
+→
+
+Multi-line text input with configurable rows, optional auto-resize, and validation wrapper.
+
+PasswordInput
+
+→
+
+Masked password field with an accessible built-in show/hide visibility toggle.
+
+NumberInput
+
+→
+
+Numeric text field with min/max clamping, step precision, and increment/decrement controls.
+
+PinInput
+
+→
+
+Segmented single-character boxes with auto-advance and paste support for OTPs and PINs.
+
+Input
+
+→
+
+Low-level styled input primitive without label/error wrapper for custom field layouts.
+
+Fieldset
+
+→
+
+Semantic HTML fieldset wrapper with legend and bordered or filled framing.
 
 #### Choices
 
-Boolean, single-select, multi-select, tag, chip, and rating input.
+Boolean toggles, single/multi selection, suggestions, free-form tags, chips, and star ratings.
 
-[`Checkbox`](https://blowerydev.github.io/mikata/ui/components.md#Checkbox), [`CheckboxGroup`](https://blowerydev.github.io/mikata/ui/components.md#CheckboxGroup), [`Radio`](https://blowerydev.github.io/mikata/ui/components.md#Radio), [`RadioGroup`](https://blowerydev.github.io/mikata/ui/components.md#RadioGroup), [`Switch`](https://blowerydev.github.io/mikata/ui/components.md#Switch), [`Select`](https://blowerydev.github.io/mikata/ui/components.md#Select), [`MultiSelect`](https://blowerydev.github.io/mikata/ui/components.md#MultiSelect), [`TagsInput`](https://blowerydev.github.io/mikata/ui/components.md#TagsInput), [`Rating`](https://blowerydev.github.io/mikata/ui/components.md#Rating), [`Chip`](https://blowerydev.github.io/mikata/ui/components.md#Chip)
+Select
+
+→
+
+Pick a single option from a dropdown list with optional search and clear support.
+
+Autocomplete
+
+→
+
+Free-text input with live filtered suggestions so users can pick or type a custom value.
+
+MultiSelect
+
+→
+
+Select multiple predefined options rendered as removable pills with search filtering.
+
+TagsInput
+
+→
+
+Enter and manage multiple free-form strings or suggestions as removable tag pills.
+
+Checkbox
+
+→
+
+Boolean checkbox control supporting indeterminate state and multi-choice CheckboxGroup.
+
+Radio
+
+→
+
+Single-choice radio button paired with RadioGroup for mutually exclusive options.
+
+Switch
+
+→
+
+Instant on/off toggle switch best suited for settings that take effect immediately.
+
+Chip
+
+→
+
+Selectable pill toggle for compact filter bars, paired with ChipGroup.
+
+Rating
+
+→
+
+Interactive star rating selector with configurable count, fractions, and read-only mode.
 
 #### Ranges and files
 
-Numeric ranges and file selection helpers.
+Continuous/stepped sliders and file upload controls.
 
-[`Slider`](https://blowerydev.github.io/mikata/ui/components.md#Slider), [`RangeSlider`](https://blowerydev.github.io/mikata/ui/components.md#RangeSlider), [`FileInput`](https://blowerydev.github.io/mikata/ui/components.md#FileInput), [`FileButton`](https://blowerydev.github.io/mikata/ui/components.md#FileButton), [`Dropzone`](https://blowerydev.github.io/mikata/ui/components.md#Dropzone)
+Slider
 
-#### Dates
+→
 
-Calendar widgets, date picker inputs, and time input.
+Single-thumb range slider for continuous or stepped numeric selection.
 
-[`Calendar`](https://blowerydev.github.io/mikata/ui/components.md#Calendar), [`DatePicker`](https://blowerydev.github.io/mikata/ui/components.md#DatePicker), [`DateInput`](https://blowerydev.github.io/mikata/ui/components.md#DateInput), [`DatePickerInput`](https://blowerydev.github.io/mikata/ui/components.md#DatePickerInput), [`TimeInput`](https://blowerydev.github.io/mikata/ui/components.md#TimeInput)
+RangeSlider
+
+→
+
+Dual-thumb slider for choosing a minimum and maximum numeric interval.
+
+FileInput
+
+→
+
+Form-wrapped file picker styled like TextInput with clearable selected file names.
+
+FileButton
+
+→
+
+Headless file-picker trigger that lets any Button or ActionIcon open the OS file dialog.
+
+Dropzone
+
+→
+
+Drag-and-drop and click-to-browse file upload area with MIME type and size validation.
+
+#### Dates and time
+
+Inline calendars, typeable date fields, popover pickers, and time inputs.
+
+DateInput
+
+→
+
+Typeable date field with parsing and an attached calendar popover.
+
+DatePickerInput
+
+→
+
+Popover date trigger paired with Calendar, alongside MonthPickerInput and YearPickerInput.
+
+DatePicker
+
+→
+
+Inline date selection widget for single dates, ranges, or multiple dates.
+
+Calendar
+
+→
+
+Interactive multi-level calendar view for browsing days, months, and years.
+
+MonthPicker
+
+→
+
+Inline month selector supporting single, multiple, or range selection.
+
+YearPicker
+
+→
+
+Inline decade/year grid selector supporting single, multiple, or range selection.
+
+TimeInput
+
+→
+
+Native time-of-day input wrapped with Mikata labels, sizing, and validation.
+
+### Which input should I use?
+
+| Need | Components | Key difference |
+| --- | --- | --- |
+| Text, secret, or OTP | [`TextInput`](https://blowerydev.github.io/mikata/ui/components/text-input.md), [`PasswordInput`](https://blowerydev.github.io/mikata/ui/components/password-input.md), [`PinInput`](https://blowerydev.github.io/mikata/ui/components/pin-input.md) | `PasswordInput` adds a visibility toggle; `PinInput` splits fixed-length cells with auto-advance. |
+| Picking from options | [`Select`](https://blowerydev.github.io/mikata/ui/components/select.md), [`Autocomplete`](https://blowerydev.github.io/mikata/ui/components/autocomplete.md), [`MultiSelect`](https://blowerydev.github.io/mikata/ui/components/multi-select.md), [`TagsInput`](https://blowerydev.github.io/mikata/ui/components/tags-input.md) | `Select` picks one predefined option; `Autocomplete` allows free text with suggestions; `MultiSelect` picks multiple fixed options; `TagsInput` creates free-form tags. |
+| Boolean or small choice | [`Switch`](https://blowerydev.github.io/mikata/ui/components/switch.md), [`Checkbox`](https://blowerydev.github.io/mikata/ui/components/checkbox.md), [`Radio`](https://blowerydev.github.io/mikata/ui/components/radio.md), [`Chip`](https://blowerydev.github.io/mikata/ui/components/chip.md) | Use `Switch` for settings that apply immediately, `Checkbox` for form submission, `Radio` for mutually exclusive choices, and `Chip` for compact filter bars. |
+| Dates | [`DateInput`](https://blowerydev.github.io/mikata/ui/components/date-input.md), [`DatePickerInput`](https://blowerydev.github.io/mikata/ui/components/date-picker-input.md), [`DatePicker`](https://blowerydev.github.io/mikata/ui/components/date-picker.md) | `DateInput` lets users type a date directly; `DatePickerInput` opens a calendar popover (and supports ranges); `DatePicker` renders inline. |
 
 ### Model binding
 
-```tsx
-<Select label="Team role" data={roles} value={role()} onChange={...} />
-```
-
-### Date input
-
-Enter a date such as `2027-04-17` and press Enter, or choose a day from the calendar.
-
-```tsx
-<DateInput label="Start date" locale="en-US" onChange={setDate} />
-```
-
-Text and checkbox-style controls match Mikata's native `model()` helper shape. Selection controls expose native change events so you can write the selected value directly.
+Text and checkbox-style controls match Mikata's native `model()` helper shape. Selection controls expose native change events or typed `onChange` callbacks.
 
 ```tsx
 import { signal, model } from 'mikata';
@@ -363,13 +592,14 @@ Inputs that use the shared wrapper accept `label`, `description`, `error`, `requ
 | --- | --- |
 | `value` / `defaultValue` | Controlled or initial value for text, select, and range inputs. |
 | `checked` / `defaultChecked` | Controlled or initial state for boolean inputs. |
-| `size` | Applies a shared density scale. |
+| `size` | Applies a shared density scale (`xs`–`xl`). |
 | `classNames` | Targets internal slots such as wrapper, input, label, or error. |
 
 ### Where next
 
 - [Model binding](https://blowerydev.github.io/mikata/core/model-binding.md) explains `model()` for native and UI controls.
-- [i18n](https://blowerydev.github.io/mikata/state/i18n.md) covers translating labels and validation copy.
+- [Forms](https://blowerydev.github.io/mikata/state/forms.md) covers schema validation with `@mikata/form`.
+- [All components](https://blowerydev.github.io/mikata/ui/components.md) lets you visually browse every `@mikata/ui` component.
 
 ---
 
@@ -377,25 +607,69 @@ Inputs that use the shared wrapper accept `label`, `description`, `error`, `requ
 
 Overlay components layer contextual content above the document. Use them for dialogs, drawers, anchored panels, floating help, and page-level blocking states.
 
-### Sub-groups
+### Component gallery
 
-#### Dialogs
+For imperative workflows, pair `ConfirmModal` with `confirmDialog` and `Spotlight` with `createSpotlight`.
 
-Large interactions that need focus and dismissal behavior.
+Modal
 
-[`Modal`](https://blowerydev.github.io/mikata/ui/components.md#Modal), [`ConfirmModal`](https://blowerydev.github.io/mikata/ui/components.md#ConfirmModal), [`confirmDialog`](https://blowerydev.github.io/mikata/ui/components.md#ConfirmModal), [`Spotlight`](https://blowerydev.github.io/mikata/ui/components.md#Spotlight), [`createSpotlight`](https://blowerydev.github.io/mikata/ui/components.md#Spotlight), [`Drawer`](https://blowerydev.github.io/mikata/ui/components.md#Drawer)
+→
 
-#### Anchored content
+Focus-trapped dialog layered above the page with backdrop, Escape dismissal, and scroll lock.
 
-Small contextual layers tied to a trigger element.
+ConfirmModal
 
-[`Popover`](https://blowerydev.github.io/mikata/ui/components.md#Popover), [`Tooltip`](https://blowerydev.github.io/mikata/ui/components.md#Tooltip), [`HoverCard`](https://blowerydev.github.io/mikata/ui/components.md#HoverCard), [`Menu`](https://blowerydev.github.io/mikata/ui/components.md#Menu)
+→
 
-#### Page layers
+Ready-made confirmation dialog (and imperative `confirmDialog()`) for destructive or risky actions.
 
-Visual overlays and fixed-position content.
+Drawer
 
-[`Overlay`](https://blowerydev.github.io/mikata/ui/components.md#Overlay), [`LoadingOverlay`](https://blowerydev.github.io/mikata/ui/components.md#LoadingOverlay), [`Affix`](https://blowerydev.github.io/mikata/ui/components.md#Affix)
+→
+
+Slide-in side panel anchored to any viewport edge for filters, details, and mobile nav.
+
+Spotlight
+
+→
+
+Command-palette search modal (Ctrl/Cmd+K) driven by `createSpotlight()`.
+
+Popover
+
+→
+
+Floating panel anchored to a trigger element for compact forms, filters, or pickers.
+
+Tooltip
+
+→
+
+Short floating label shown on hover or focus to clarify icon buttons and controls.
+
+HoverCard
+
+→
+
+Rich preview card revealed on hover over a user handle, link, or entity.
+
+Overlay
+
+→
+
+Semi-transparent or blurred backdrop layer for custom covers and disabled regions.
+
+Affix
+
+→
+
+Portals floating controls (such as scroll-to-top buttons) to a fixed viewport corner.
+
+Collapse
+
+→
+
+Smoothly animates vertical expand and collapse of any conditional region.
 
 ### Dialog state
 
@@ -464,25 +738,49 @@ import { Button, Popover, Tooltip } from '@mikata/ui';
 
 Navigation components move users between routes, pages, records, and local panels. They should reflect current state clearly and keep labels short enough to scan.
 
-### Sub-groups
+### Component gallery
 
-#### Local views
+Tabs
 
-Switch content inside the current page.
+→
 
-[`Tabs`](https://blowerydev.github.io/mikata/ui/components.md#Tabs), [`SegmentedControl`](https://blowerydev.github.io/mikata/ui/components.md#SegmentedControl), [`Stepper`](https://blowerydev.github.io/mikata/ui/components.md#Stepper)
+Tabbed interface for switching between sibling panels in the same view.
 
-#### Route and record navigation
+SegmentedControl
 
-Represent location, hierarchy, and page ranges.
+→
 
-[`NavLink`](https://blowerydev.github.io/mikata/ui/components.md#NavLink), [`Breadcrumb`](https://blowerydev.github.io/mikata/ui/components.md#Breadcrumb), [`Pagination`](https://blowerydev.github.io/mikata/ui/components.md#Pagination)
+Sliding pill switcher for choosing one of 2–5 mutually exclusive views or modes.
 
-#### Commands
+Stepper
 
-Open compact action lists from a trigger.
+→
 
-[`Menu`](https://blowerydev.github.io/mikata/ui/components.md#Menu)
+Multi-step progress header and content flow for wizards and onboarding.
+
+NavLink
+
+→
+
+Sidebar navigation row with icons, descriptions, active styling, and nested children.
+
+Breadcrumb
+
+→
+
+Hierarchical path trail showing the user’s location inside nested routes.
+
+Pagination
+
+→
+
+Page-number navigation bar with sibling/boundary controls for tables and feeds.
+
+Menu
+
+→
+
+Dropdown command list anchored to a trigger with keyboard navigation and dividers.
 
 ### Tabs
 
@@ -546,25 +844,61 @@ import { Button, Menu, Pagination } from '@mikata/ui';
 
 Feedback components communicate status without forcing navigation. Use them for validation summaries, async progress, transient confirmations, and loading placeholders.
 
-### Sub-groups
+### Component gallery
 
-#### Status
+Alert
 
-Persistent messages and compact status markers.
+→
 
-[`Alert`](https://blowerydev.github.io/mikata/ui/components.md#Alert), [`Badge`](https://blowerydev.github.io/mikata/ui/components.md#Badge), [`Indicator`](https://blowerydev.github.io/mikata/ui/components.md#Indicator)
+Inline status callout for errors, warnings, tips, and persistent notices.
 
-#### Loading
+Badge
 
-Busy states, progress, and placeholders.
+→
 
-[`Loader`](https://blowerydev.github.io/mikata/ui/components.md#Loader), [`LoadingOverlay`](https://blowerydev.github.io/mikata/ui/components.md#LoadingOverlay), [`Progress`](https://blowerydev.github.io/mikata/ui/components.md#Progress), [`RingProgress`](https://blowerydev.github.io/mikata/ui/components.md#RingProgress), [`Skeleton`](https://blowerydev.github.io/mikata/ui/components.md#Skeleton)
+Compact status pill for labels, tags, counts, and categories.
 
-#### Notifications
+Indicator
 
-Short-lived or dismissible feedback near the edge of a workflow.
+→
 
-[`Notification`](https://blowerydev.github.io/mikata/ui/components.md#Notification), [`toast`](https://blowerydev.github.io/mikata/packages/ui.md#core-apis)
+Floating dot or count badge anchored to the corner of an avatar or button.
+
+Loader
+
+→
+
+Animated spinner, dots, or bars indicator for indeterminate loading.
+
+LoadingOverlay
+
+→
+
+Scoped backdrop and loader layered over a card, form, or section while busy.
+
+Progress
+
+→
+
+Horizontal progress bar with optional label, stripes, and animation.
+
+RingProgress
+
+→
+
+Circular SVG progress ring supporting multiple colored segments and a center label.
+
+Skeleton
+
+→
+
+Animated placeholder shimmer matching text lines, circles, or card blocks while loading.
+
+Notification
+
+→
+
+Dismissible status toast or inline banner with title, icon, and loading state.
 
 ### Status examples
 
@@ -621,25 +955,79 @@ import { Notification, Loader, Skeleton } from '@mikata/ui';
 
 Data display components make records, media, and structured content easy to scan. Choose the component that matches the shape of the information, not only the visual style.
 
-### Sub-groups
+### Component gallery
 
-#### Records
+Table
 
-Dense row-based data and very long lists.
+→
 
-[`Table`](https://blowerydev.github.io/mikata/ui/components.md#Table), [`VirtualList`](https://blowerydev.github.io/mikata/ui/components.md#VirtualList), [`Tree`](https://blowerydev.github.io/mikata/ui/components.md#Tree)
+Structured data table with declarative columns, sorting, custom cell renderers, and striping.
 
-#### Content blocks
+VirtualList
 
-Framed content, expandable sections, and timelines.
+→
 
-[`Card`](https://blowerydev.github.io/mikata/ui/components.md#Card), [`CardSection`](https://blowerydev.github.io/mikata/ui/components.md#CardSection), [`EmptyState`](https://blowerydev.github.io/mikata/ui/components.md#EmptyState), [`Accordion`](https://blowerydev.github.io/mikata/ui/components.md#Accordion), [`Timeline`](https://blowerydev.github.io/mikata/ui/components.md#Timeline), [`Spoiler`](https://blowerydev.github.io/mikata/ui/components.md#Spoiler)
+Windowed list renderer that keeps scrolling smooth across thousands of rows.
 
-#### Media and text helpers
+Tree
 
-Images, avatars, highlighted text, code, and keyboard labels.
+→
 
-[`Avatar`](https://blowerydev.github.io/mikata/ui/components.md#Avatar), [`Image`](https://blowerydev.github.io/mikata/ui/components.md#Image), [`BackgroundImage`](https://blowerydev.github.io/mikata/ui/components.md#BackgroundImage), [`Highlight`](https://blowerydev.github.io/mikata/ui/components.md#Highlight), [`Kbd`](https://blowerydev.github.io/mikata/ui/components.md#Kbd), [`Code`](https://blowerydev.github.io/mikata/ui/components.md#Code)
+Expandable hierarchical node tree with keyboard navigation and selection.
+
+Card
+
+→
+
+Framed content surface with optional header, footer, and edge-to-edge CardSection blocks.
+
+EmptyState
+
+→
+
+Centered placeholder with icon, heading, explanation, and call-to-action for empty views.
+
+Accordion
+
+→
+
+Vertically stacked disclosure panels for FAQs, settings groups, and progressive detail.
+
+Timeline
+
+→
+
+Chronological vertical feed with status bullets, connectors, and active progression.
+
+Spoiler
+
+→
+
+Clamps tall content to a max height with a smooth "Show more / Hide" toggle.
+
+Avatar
+
+→
+
+User profile image or monogram fallback, paired with overlapping AvatarGroup stacks.
+
+Image
+
+→
+
+Responsive image element with radius, object-fit, and fallback handling.
+
+BackgroundImage
+
+→
+
+Container that paints a cover background image behind foreground overlay content.
+
+Highlight
+
+→
+
+Automatically highlights matching search substrings inside body text.
 
 ### Tables
 
@@ -716,19 +1104,49 @@ import { Accordion, Avatar, Card, Timeline } from '@mikata/ui';
 
 Action components render semantic `button` controls for primary actions, icon-only toolbars, dismiss buttons, grouped controls, and clipboard copy triggers.
 
-### Sub-groups
+### Component gallery
 
-#### Buttons
+Button
 
-Labeled actions, grouped buttons, and unstyled interactive primitives.
+→
 
-[`Button`](https://blowerydev.github.io/mikata/ui/components.md#Button), [`ButtonGroup`](https://blowerydev.github.io/mikata/ui/components.md#ButtonGroup), [`UnstyledButton`](https://blowerydev.github.io/mikata/ui/components.md#UnstyledButton)
+Primary interactive button supporting variants, sizes, colors, icons, and loading state.
 
-#### Icon & utility actions
+ButtonGroup
 
-Compact icon triggers, dismiss buttons, menu toggles, and copy helpers.
+→
 
-[`ActionIcon`](https://blowerydev.github.io/mikata/ui/components.md#ActionIcon), [`CloseButton`](https://blowerydev.github.io/mikata/ui/components.md#CloseButton), [`Burger`](https://blowerydev.github.io/mikata/ui/components.md#Burger), [`CopyButton`](https://blowerydev.github.io/mikata/ui/components.md#CopyButton)
+Joins adjacent buttons into a connected segmented action bar.
+
+ActionIcon
+
+→
+
+Compact square icon-only button for toolbars and inline controls.
+
+CloseButton
+
+→
+
+Accessible dismiss icon button for modals, alerts, tags, and drawers.
+
+Burger
+
+→
+
+Animated hamburger-to-close toggle button for mobile navigation drawers.
+
+CopyButton
+
+→
+
+Headless clipboard helper that passes `copy` and timed `copied` state to children.
+
+UnstyledButton
+
+→
+
+Reset semantic button primitive for building custom clickable surfaces.
 
 ### Button playground
 
@@ -785,7 +1203,7 @@ import { ActionIcon, Button, CloseButton, CopyButton } from '@mikata/ui';
 
 ### Common props
 
-See the full generated TypeScript props for [Button](https://blowerydev.github.io/mikata/ui/components.md#Button), [ActionIcon](https://blowerydev.github.io/mikata/ui/components.md#ActionIcon), [CloseButton](https://blowerydev.github.io/mikata/ui/components.md#CloseButton), and [CopyButton](https://blowerydev.github.io/mikata/ui/components.md#CopyButton) in [Component props](https://blowerydev.github.io/mikata/ui/components.md).
+See the full interactive playground and generated TypeScript props for [Button](https://blowerydev.github.io/mikata/ui/components/button.md), [ActionIcon](https://blowerydev.github.io/mikata/ui/components/action-icon.md), [CloseButton](https://blowerydev.github.io/mikata/ui/components/close-button.md), and [CopyButton](https://blowerydev.github.io/mikata/ui/components/copy-button.md) on their dedicated pages, or browse [All components](https://blowerydev.github.io/mikata/ui/components.md).
 
 | Prop | Components | Use |
 | --- | --- | --- |
@@ -797,7 +1215,7 @@ See the full generated TypeScript props for [Button](https://blowerydev.github.i
 ### Where next
 
 - [Feedback](https://blowerydev.github.io/mikata/ui/feedback.md) covers status alerts, loaders, and notifications triggered by actions.
-- [Component props](https://blowerydev.github.io/mikata/ui/components.md#Button) lists every generated prop for all button and action components.
+- [All components](https://blowerydev.github.io/mikata/ui/components.md) provides a visual directory of every component and its interactive playground.
 
 ---
 

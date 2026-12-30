@@ -59,7 +59,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
       closeT = setTimeout(() => {
         disposeClamp?.();
         disposeClamp = undefined;
-        dropdown.remove();
+        dropdown.parentNode?.removeChild(dropdown);
         visible = false;
       }, closeDelay);
     };
@@ -74,7 +74,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
         clearTimeout(openT);
         clearTimeout(closeT);
         disposeClamp?.();
-        dropdown.remove();
+        dropdown.parentNode?.removeChild(dropdown);
         wrapper.removeEventListener('mouseenter', show);
         wrapper.removeEventListener('mouseleave', hide);
         wrapper.removeEventListener('focusin', show);

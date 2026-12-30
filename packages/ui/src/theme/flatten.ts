@@ -29,7 +29,7 @@ function onFill(hex: string): string {
 }
 
 function resolvePrimaryShade(shade: PrimaryShade | undefined, scheme: 'light' | 'dark'): number {
-  if (shade == null) return scheme === 'dark' ? 8 : 6;
+  if (shade == null) return 6;
   if (typeof shade === 'number') return shade;
   return shade[scheme];
 }
@@ -69,8 +69,8 @@ export function flattenTheme(theme: MikataTheme, scheme: 'light' | 'dark'): Reco
       ? `var(--mkt-color-${name}-2)`
       : `color-mix(in srgb, var(--mkt-color-${name}-9) 70%, black)`;
     if (scheme === 'dark') {
-      out[`color-${name}-light`] = `color-mix(in srgb, var(--mkt-color-${name}-filled) 15%, transparent)`;
-      out[`color-${name}-light-hover`] = `color-mix(in srgb, var(--mkt-color-${name}-filled) 25%, transparent)`;
+      out[`color-${name}-light`] = `color-mix(in srgb, var(--mkt-color-${name}-filled) 18%, transparent)`;
+      out[`color-${name}-light-hover`] = `color-mix(in srgb, var(--mkt-color-${name}-filled) 28%, transparent)`;
       out[`color-${name}-border`] = `var(--mkt-color-${name}-4)`;
     } else {
       out[`color-${name}-light`] = `var(--mkt-color-${name}-0)`;

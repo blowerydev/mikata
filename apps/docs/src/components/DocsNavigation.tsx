@@ -31,7 +31,10 @@ const MAX_RECENT = 4;
 const pages = grouped.flatMap((group) => group.pages);
 const normalize = (path: string) => path.replace(/\/+$/, '') || '/';
 function headings(path: string) {
-  return outlines[path] ?? (path.startsWith('/packages/') ? outlines['/packages/[package]'] : []) ?? [];
+  if (outlines[path]) return outlines[path];
+  if (path.startsWith('/packages/')) return outlines['/packages/[package]'] ?? [];
+  if (path.startsWith('/ui/components/')) return outlines['/ui/components/[component]'] ?? [];
+  return [];
 }
 
 const HIDDEN_OUTLINE_HEADINGS = new Set(['Where next', 'Where to next', 'Related']);
@@ -297,6 +300,8 @@ export function openDocsSearch(): void {
 function githubEditUrl(path: string): string {
   const base = 'https://github.com/blowerydev/mikata/edit/main/apps/docs/';
   if (path.startsWith('/packages/')) return base + 'package-docs.ts';
+  if (path === '/ui/components') return base + 'src/routes/ui/components/index.tsx';
+  if (path.startsWith('/ui/components/')) return base + 'src/routes/ui/components/[component].tsx';
   if (path === '/') return base + 'src/routes/index.tsx';
   return base + 'src/routes' + path + '.tsx';
 }
@@ -308,6 +313,7 @@ function staticAssetUrl(relativePath: string): string {
 
 function markdownPageUrl(path: string): string {
   if (path === '/') return staticAssetUrl('llms.txt');
+  if (path.startsWith('/ui/components/')) return staticAssetUrl('ui/components.md');
   return staticAssetUrl(`${path.replace(/^\/+/, '')}.md`);
 }
 
@@ -405,6 +411,7 @@ export function PageHeaderMeta() {
   const currentSection = computed(() => {
     const path = currentPath();
     if (path === '/') return '';
+    if (path.startsWith('/ui/components/')) return 'UI';
     return pages.find((page) => page.path === path)?.section ?? '';
   });
   const items = computed(() => {

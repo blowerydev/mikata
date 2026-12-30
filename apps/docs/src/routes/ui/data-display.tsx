@@ -2,7 +2,7 @@ import { TableExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
-import { ComponentChips } from '../../components/ComponentChips';
+import { ComponentCardGrid } from '../../components/ComponentCardGrid';
 
 export const nav = { title: 'Data display', section: 'UI', order: 8 };
 
@@ -65,24 +65,14 @@ export default function DataDisplay() {
         not only the visual style.
       </p>
 
-      <h2>Sub-groups</h2>
-      <div class="component-map">
-        <section class="component-group">
-          <h3>Records</h3>
-          <p>Dense row-based data and very long lists.</p>
-          <ComponentChips names={['Table', 'VirtualList', 'Tree']} />
-        </section>
-        <section class="component-group">
-          <h3>Content blocks</h3>
-          <p>Framed content, expandable sections, and timelines.</p>
-          <ComponentChips names={['Card', 'CardSection', 'EmptyState', 'Accordion', 'Timeline', 'Spoiler']} />
-        </section>
-        <section class="component-group">
-          <h3>Media and text helpers</h3>
-          <p>Images, avatars, highlighted text, code, and keyboard labels.</p>
-          <ComponentChips names={['Avatar', 'Image', 'BackgroundImage', 'Highlight', 'Kbd', 'Code']} />
-        </section>
-      </div>
+      <h2>Component gallery</h2>
+      <ComponentCardGrid
+        items={[
+          'Table', 'VirtualList', 'Tree',
+          'Card', 'EmptyState', 'Accordion', 'Timeline', 'Spoiler',
+          'Avatar', 'Image', 'BackgroundImage', 'Highlight',
+        ]}
+      />
 
       <h2>Tables</h2>
       <TableExample />

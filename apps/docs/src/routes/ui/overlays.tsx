@@ -2,7 +2,7 @@ import { DialogExample } from '../../components/Examples';
 import { useMeta } from '@mikata/kit/head';
 import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
-import { ComponentChips } from '../../components/ComponentChips';
+import { ComponentCardGrid } from '../../components/ComponentCardGrid';
 
 export const nav = { title: 'Overlays', section: 'UI', order: 5 };
 
@@ -56,30 +56,15 @@ export default function Overlays() {
         blocking states.
       </p>
 
-      <h2>Sub-groups</h2>
-      <div class="component-map">
-        <section class="component-group">
-          <h3>Dialogs</h3>
-          <p>Large interactions that need focus and dismissal behavior.</p>
-          <ComponentChips
-            names={['Modal', 'ConfirmModal', 'confirmDialog', 'Spotlight', 'createSpotlight', 'Drawer']}
-            links={{
-              confirmDialog: '/ui/components#ConfirmModal',
-              createSpotlight: '/ui/components#Spotlight',
-            }}
-          />
-        </section>
-        <section class="component-group">
-          <h3>Anchored content</h3>
-          <p>Small contextual layers tied to a trigger element.</p>
-          <ComponentChips names={['Popover', 'Tooltip', 'HoverCard', 'Menu']} />
-        </section>
-        <section class="component-group">
-          <h3>Page layers</h3>
-          <p>Visual overlays and fixed-position content.</p>
-          <ComponentChips names={['Overlay', 'LoadingOverlay', 'Affix']} />
-        </section>
-      </div>
+      <h2>Component gallery</h2>
+      <p>
+        For imperative workflows, pair <code>ConfirmModal</code> with{' '}
+        <code>confirmDialog</code> and <code>Spotlight</code> with{' '}
+        <code>createSpotlight</code>.
+      </p>
+      <ComponentCardGrid
+        items={['Modal', 'ConfirmModal', 'Drawer', 'Spotlight', 'Popover', 'Tooltip', 'HoverCard', 'Overlay', 'Affix', 'Collapse']}
+      />
 
       <h2>Dialog state</h2>
       <p>Open the dialog, then choose Manage access. Tab stays inside the active panel. Press Escape once per layer to return to the original button.</p>

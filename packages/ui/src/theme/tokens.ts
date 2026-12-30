@@ -147,10 +147,10 @@ export const defaultTheme: Record<string, string> = {
   'color-border': '#dee2e6',
   'color-border-strong': '#ced4da',
   'color-focus-ring': '#1d6fd1',
-  'color-error': '#e03131',
-  'color-success': '#40c057',
-  'color-warning': '#fab005',
-  'color-info': '#228be6',
+  'color-error': '#c92a2a',
+  'color-success': '#1f7a34',
+  'color-warning': '#b45309',
+  'color-info': '#1864ab',
 
   // ─── Spacing ─────────────────────────────────────
   'space-0': '0',

@@ -57,7 +57,7 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
 
       renderEffect(() => {
         const disabled = !!props.disabled;
-        if (control instanceof HTMLButtonElement) control.disabled = disabled;
+        if (!href) (control as HTMLButtonElement).disabled = disabled;
         if (disabled) control.setAttribute('aria-disabled', 'true');
         else control.removeAttribute('aria-disabled');
       });

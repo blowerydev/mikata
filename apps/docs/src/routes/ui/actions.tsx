@@ -3,8 +3,9 @@ import { Link } from '@mikata/router';
 import { createIcon, Edit, Settings } from '@mikata/icons';
 import { ActionIcon, Button, ButtonGroup, CloseButton, CopyButton } from '@mikata/ui';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
-import { ComponentChips } from '../../components/ComponentChips';
+import { ComponentCardGrid } from '../../components/ComponentCardGrid';
 import { Playground, type PlaygroundControl } from '../../components/Playground';
+import { componentPath } from '../../ui-catalog';
 
 export const nav = { title: 'Actions', section: 'UI', order: 9 };
 
@@ -84,19 +85,10 @@ export default function ActionsPage() {
         and clipboard copy triggers.
       </p>
 
-      <h2>Sub-groups</h2>
-      <div class="component-map">
-        <section class="component-group">
-          <h3>Buttons</h3>
-          <p>Labeled actions, grouped buttons, and unstyled interactive primitives.</p>
-          <ComponentChips names={['Button', 'ButtonGroup', 'UnstyledButton']} />
-        </section>
-        <section class="component-group">
-          <h3>Icon &amp; utility actions</h3>
-          <p>Compact icon triggers, dismiss buttons, menu toggles, and copy helpers.</p>
-          <ComponentChips names={['ActionIcon', 'CloseButton', 'Burger', 'CopyButton']} />
-        </section>
-      </div>
+      <h2>Component gallery</h2>
+      <ComponentCardGrid
+        items={['Button', 'ButtonGroup', 'ActionIcon', 'CloseButton', 'Burger', 'CopyButton', 'UnstyledButton']}
+      />
 
       <h2>Button playground</h2>
       <p>
@@ -170,12 +162,12 @@ export default function ActionsPage() {
 
       <h2>Common props</h2>
       <p>
-        See the full generated TypeScript props for{' '}
-        <Link to="/ui/components#Button">Button</Link>,{' '}
-        <Link to="/ui/components#ActionIcon">ActionIcon</Link>,{' '}
-        <Link to="/ui/components#CloseButton">CloseButton</Link>, and{' '}
-        <Link to="/ui/components#CopyButton">CopyButton</Link> in{' '}
-        <Link to="/ui/components">Component props</Link>.
+        See the full interactive playground and generated TypeScript props for{' '}
+        <Link to={componentPath('Button')}>Button</Link>,{' '}
+        <Link to={componentPath('ActionIcon')}>ActionIcon</Link>,{' '}
+        <Link to={componentPath('CloseButton')}>CloseButton</Link>, and{' '}
+        <Link to={componentPath('CopyButton')}>CopyButton</Link> on their dedicated
+        pages, or browse <Link to="/ui/components">All components</Link>.
       </p>
       <table>
         <thead>
@@ -216,8 +208,8 @@ export default function ActionsPage() {
           and notifications triggered by actions.
         </li>
         <li>
-          <Link to="/ui/components#Button">Component props</Link> lists every
-          generated prop for all button and action components.
+          <Link to="/ui/components">All components</Link> provides a visual
+          directory of every component and its interactive playground.
         </li>
       </ul>
     </article>

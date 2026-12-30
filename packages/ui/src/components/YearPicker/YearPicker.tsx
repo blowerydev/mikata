@@ -143,14 +143,14 @@ export function YearPicker(userProps: YearPickerProps = {}): HTMLElement {
         const sel = selected();
         const classNamesNow = props.classNames;
         // Show 12 years: one leading, a decade, one trailing (4x3 grid).
+        let rowEl!: HTMLDivElement;
         for (let offset = -1; offset <= 10; offset++) {
           if ((offset + 1) % 3 === 0) {
-            const rowEl = document.createElement('div');
+            rowEl = document.createElement('div');
             rowEl.className = 'mkt-year-picker__row';
             rowEl.setAttribute('role', 'row');
             grid.appendChild(rowEl);
           }
-          const rowEl = grid.lastElementChild as HTMLDivElement;
           const y = start + offset;
           const btn = document.createElement('button');
           btn.type = 'button';

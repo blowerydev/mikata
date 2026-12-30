@@ -70,8 +70,8 @@ export function List(userProps: ListProps = {}): HTMLElement {
     if (children) {
       const arr = Array.isArray(children) ? children : [children];
       for (const child of arr) {
-        if (child instanceof HTMLLIElement && icon && !child.dataset.withIcon) {
-          child.dataset.withIcon = '';
+        if (icon && (child as Element)?.tagName === 'LI' && !(child as HTMLElement).dataset.withIcon) {
+          (child as HTMLElement).dataset.withIcon = '';
           const iconWrap = document.createElement('span');
           iconWrap.className = mergeClasses('mkt-list__item-icon', props.classNames?.itemIcon);
           iconWrap.appendChild(typeof icon === 'function' ? icon() : icon.cloneNode(true));

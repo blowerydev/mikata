@@ -143,14 +143,14 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
         const y = year();
         const sel = selected();
         const classNamesNow = props.classNames;
+        let rowEl!: HTMLDivElement;
         for (let m = 0; m < 12; m++) {
           if (m % 3 === 0) {
-            const rowEl = document.createElement('div');
+            rowEl = document.createElement('div');
             rowEl.className = 'mkt-month-picker__row';
             rowEl.setAttribute('role', 'row');
             grid.appendChild(rowEl);
           }
-          const rowEl = grid.lastElementChild as HTMLDivElement;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.setAttribute('role', 'gridcell');
