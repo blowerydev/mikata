@@ -971,13 +971,13 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
       return (
         <Playground
           controls={[{ name: 'duration', type: 'number', default: 200, min: 50, max: 600, step: 50 }]}
-          code={(p) => `<Collapse in={opened} duration={${p.duration}}>…</Collapse>`}
+          code={(p) => `<Collapse in={opened()} duration={${p.duration}}>…</Collapse>`}
           render={(p) => (
             <Stack gap="sm" class="demo-fields">
               <Button size="sm" variant="outline" onClick={() => setOpened((v) => !v)}>
                 {opened() ? 'Collapse content' : 'Expand content'}
               </Button>
-              <Collapse in={opened} duration={p.duration}>
+              <Collapse in={opened()} duration={p.duration}>
                 <Paper withBorder padding="sm">
                   <Text size="sm">Collapse animates height smoothly whenever its `in` signal toggles.</Text>
                 </Paper>
