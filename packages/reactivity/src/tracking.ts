@@ -16,6 +16,10 @@ export interface ReactiveNode {
   _sourceSlots?: number[];
   /** Parallel tracking epochs for mark/sweep dependency cleanup. */
   _sourceMarks?: number[];
+  /** Lazy source -> slot index lookup for wide fan-in nodes (>= 16 sources). */
+  _sourceIndexMap?: Map<ReactiveNode, number>;
+  /** Last dependency-tracking epoch that observed this source (O(1) repeat-read guard). */
+  _lastTrackEpoch?: number;
   /** Nodes that depend on this */
   _subscribers: ReactiveNode[];
   /** Parallel slot indexes into each subscriber's `_sources` array. */
@@ -30,8 +34,6 @@ export interface ReactiveNode {
   _markDirty?(): void;
   /** Force recomputation if dirty (computeds only). Returns true if value changed. */
   _revalidate?(): boolean;
-  /** Whether this node has reactive proxy property deps (not in _sources) */
-  _hasPropertyDeps?: boolean;
   /**
    * Scheduling priority. Render effects ('render') flush before user
    * effects ('user') in the same tick. Plain signals/computeds don't
@@ -45,15 +47,28 @@ export interface ReactiveNode {
   _onUnsubscribed?(): void;
   /** Forward-only source list retained by inactive computeds for version checks. */
   _observedSources?: ReactiveNode[];
+  /** True while an unsubscribed computed evaluates and only needs forward refs. */
+  _observeOnly?: boolean;
+  /** Record a forward-only dependency during `_observeOnly` evaluation. */
+  _recordObserved?(source: ReactiveNode): void;
   /** Clean up this node */
   _dispose(): void;
 }
+
+/**
+ * Monotonic write clock incremented whenever any reactive source mutates
+ * (signal, reactive proxy property, selector bucket). Exposed as a single
+ * shared counter object so hot signal writes do one SMI increment with no
+ * cross-module function call overhead.
+ */
+export const reactiveClock = { version: 0 };
 
 // ---------------------------------------------------------------------------
 // Synchronous notification queue (for glitch-free `subscribe(computed, fn)`)
 // ---------------------------------------------------------------------------
 
 let notifyDepth = 0;
+let drainingSyncListeners = false;
 const syncListeners: Array<() => void> = [];
 
 export function beginNotify(): void {
@@ -61,7 +76,7 @@ export function beginNotify(): void {
 }
 
 export function enqueueSyncListener(fn: () => void): void {
-  if (notifyDepth > 0) {
+  if (notifyDepth > 0 || drainingSyncListeners) {
     syncListeners.push(fn);
   } else {
     fn();
@@ -70,9 +85,10 @@ export function enqueueSyncListener(fn: () => void): void {
 
 export function endNotify(): void {
   notifyDepth--;
-  if (notifyDepth === 0 && syncListeners.length > 0) {
+  if (notifyDepth === 0 && !drainingSyncListeners && syncListeners.length > 0) {
     // Drain in FIFO order; listeners that trigger further writes append to
     // the queue and are drained in the same turn.
+    drainingSyncListeners = true;
     let i = 0;
     try {
       while (i < syncListeners.length) {
@@ -80,6 +96,7 @@ export function endNotify(): void {
       }
     } finally {
       syncListeners.length = 0;
+      drainingSyncListeners = false;
     }
   }
 }
@@ -149,15 +166,39 @@ export function track(source: ReactiveNode): void {
 export const NO_NODES: ReactiveNode[] = [];
 export const NO_NUMBERS: number[] = [];
 
+const SOURCE_INDEX_MAP_THRESHOLD = 16;
+
 export function subscribe(source: ReactiveNode, subscriber: ReactiveNode): void {
+  const isActiveRead = subscriber === currentSubscriber && currentTrackEpoch > 0;
+  if (isActiveRead && source._lastTrackEpoch === currentTrackEpoch) {
+    return;
+  }
+
+  if (subscriber._observeOnly) {
+    if (isActiveRead) source._lastTrackEpoch = currentTrackEpoch;
+    subscriber._recordObserved!(source);
+    return;
+  }
+
   const sources = subscriber._sources;
   const subscriberIndex = sources ? sources.length : 0;
   if (subscriberIndex > 0) {
     const sourceMarks = subscriber._sourceMarks!;
-    for (let i = 0; i < subscriberIndex; i++) {
-      if (sources![i] === source) {
-        sourceMarks[i] = currentTrackEpoch;
+    const indexMap = subscriber._sourceIndexMap;
+    if (indexMap) {
+      const existingIndex = indexMap.get(source);
+      if (existingIndex !== undefined) {
+        sourceMarks[existingIndex] = currentTrackEpoch;
+        if (isActiveRead) source._lastTrackEpoch = currentTrackEpoch;
         return;
+      }
+    } else {
+      for (let i = 0; i < subscriberIndex; i++) {
+        if (sources![i] === source) {
+          sourceMarks[i] = currentTrackEpoch;
+          if (isActiveRead) source._lastTrackEpoch = currentTrackEpoch;
+          return;
+        }
       }
     }
   }
@@ -183,7 +224,18 @@ export function subscribe(source: ReactiveNode, subscriber: ReactiveNode): void 
     sources!.push(source);
     subscriber._sourceSlots!.push(sourceIndex);
     subscriber._sourceMarks!.push(currentTrackEpoch);
+    let indexMap = subscriber._sourceIndexMap;
+    if (indexMap) {
+      indexMap.set(source, subscriberIndex);
+    } else if (subscriberIndex >= SOURCE_INDEX_MAP_THRESHOLD) {
+      indexMap = new Map<ReactiveNode, number>();
+      for (let i = 0; i <= subscriberIndex; i++) {
+        indexMap.set(sources![i]!, i);
+      }
+      subscriber._sourceIndexMap = indexMap;
+    }
   }
+  if (isActiveRead) source._lastTrackEpoch = currentTrackEpoch;
 
   if (sourceIndex === 0 && source._onSubscribed) {
     source._onSubscribed();
@@ -227,6 +279,8 @@ export function clearSubscribers(node: ReactiveNode): void {
       const lastIndex = sources.length - 1;
       const index = subscriberSlots[i]!;
       if (index >= 0 && index <= lastIndex) {
+        const indexMap = subscriber._sourceIndexMap;
+        indexMap?.delete(node);
         if (index !== lastIndex) {
           const movedSource = sources[lastIndex]!;
           const movedSourceSlot = sourceSlots[lastIndex]!;
@@ -237,6 +291,7 @@ export function clearSubscribers(node: ReactiveNode): void {
             subscriber._sourceMarks[index] = movedMark;
           }
           movedSource._subscriberSlots![movedSourceSlot] = index;
+          indexMap?.set(movedSource, index);
         }
         sources.pop();
         sourceSlots.pop();
@@ -272,6 +327,8 @@ function removeSourceAt(node: ReactiveNode, sourceListIndex: number): void {
   }
 
   const lastSourceListIndex = sources.length - 1;
+  const indexMap = node._sourceIndexMap;
+  indexMap?.delete(source);
   if (sourceListIndex !== lastSourceListIndex) {
     const movedSource = sources[lastSourceListIndex]!;
     const movedSourceSlot = sourceSlots[lastSourceListIndex]!;
@@ -282,6 +339,7 @@ function removeSourceAt(node: ReactiveNode, sourceListIndex: number): void {
       sourceMarks[sourceListIndex] = movedMark;
     }
     movedSource._subscriberSlots![movedSourceSlot] = sourceListIndex;
+    indexMap?.set(movedSource, sourceListIndex);
   }
   sources.pop();
   sourceSlots.pop();
@@ -293,16 +351,42 @@ function removeSourceAt(node: ReactiveNode, sourceListIndex: number): void {
 }
 
 /**
- * Property-level tracking for reactive proxies.
- * Maps target object -> property key -> set of subscriber nodes.
+ * Versioned source node representing one property on a `reactive()` target.
+ * Participating in the standard `_sources`/`_subscribers` graph means proxy
+ * reads get full version-based memoization, O(1) repeat-read deduplication,
+ * and automatic cleanup without WeakMap churn on every effect re-run.
  */
-const targetMap = new WeakMap<object, Map<PropertyKey, Set<ReactiveNode>>>();
+class PropertyNode implements ReactiveNode {
+  _subscribers: ReactiveNode[] = NO_NODES;
+  _version = 0;
+  _dirty = false;
+
+  constructor(
+    private readonly _target: object,
+    private readonly _key: PropertyKey,
+    private readonly _depsMap: Map<PropertyKey, PropertyNode>,
+  ) {}
+
+  _onUnsubscribed(): void {
+    // Bump version before eviction so any unobserved computed holding a
+    // forward reference to this node recomputes and picks up a fresh node.
+    this._version++;
+    if (this._depsMap.get(this._key) === this) {
+      this._depsMap.delete(this._key);
+      if (this._depsMap.size === 0) targetMap.delete(this._target);
+    }
+  }
+
+  _dispose(): void {
+    clearSubscribers(this);
+  }
+}
 
 /**
- * Reverse map: node -> list of (target, key) pairs it subscribes to.
- * Used by cleanupPropertySources to remove stale subscriptions.
+ * Property-level tracking for reactive proxies.
+ * Maps target object -> property key -> versioned PropertyNode.
  */
-const nodePropertyDeps = new WeakMap<ReactiveNode, Array<{ target: object; key: PropertyKey }>>();
+const targetMap = new WeakMap<object, Map<PropertyKey, PropertyNode>>();
 
 export function trackProperty(target: object, key: PropertyKey): void {
   if (!currentSubscriber) return;
@@ -311,51 +395,32 @@ export function trackProperty(target: object, key: PropertyKey): void {
     depsMap = new Map();
     targetMap.set(target, depsMap);
   }
-  let deps = depsMap.get(key);
-  if (!deps) {
-    deps = new Set();
-    depsMap.set(key, deps);
+  let propNode = depsMap.get(key);
+  if (!propNode) {
+    propNode = new PropertyNode(target, key, depsMap);
+    depsMap.set(key, propNode);
   }
-  deps.add(currentSubscriber);
-  currentSubscriber._hasPropertyDeps = true;
-
-  // Track reverse mapping for cleanup
-  let propDeps = nodePropertyDeps.get(currentSubscriber);
-  if (!propDeps) {
-    propDeps = [];
-    nodePropertyDeps.set(currentSubscriber, propDeps);
-  }
-  propDeps.push({ target, key });
+  subscribe(propNode, currentSubscriber);
 }
 
-/**
- * Remove all property-level subscriptions for a node.
- * Called before re-running an effect so stale property deps are dropped.
- */
-export function cleanupPropertySources(node: ReactiveNode): void {
-  // Set by trackProperty whenever a dep is recorded, so a node that never
-  // read a reactive proxy skips the WeakMap lookup on every run.
-  if (!node._hasPropertyDeps) return;
-  const propDeps = nodePropertyDeps.get(node);
-  if (!propDeps) return;
-
-  for (const { target, key } of propDeps) {
-    const depsMap = targetMap.get(target);
-    if (depsMap) {
-      const deps = depsMap.get(key);
-      if (deps) {
-        deps.delete(node);
-        if (deps.size === 0) depsMap.delete(key);
-      }
-      if (depsMap.size === 0) targetMap.delete(target);
-    }
-  }
-  propDeps.length = 0;
+export function getPropertyNode(
+  target: object,
+  key: PropertyKey,
+): ReactiveNode | undefined {
+  return targetMap.get(target)?.get(key);
 }
 
+export function getPropertyMap(
+  target: object,
+): Map<PropertyKey, ReactiveNode> | undefined {
+  return targetMap.get(target);
+}
+
+/** Introspection helper for tests verifying reactive proxy cleanup. */
 export function getPropertySubscribers(
   target: object,
-  key: PropertyKey
+  key: PropertyKey,
 ): Set<ReactiveNode> | undefined {
-  return targetMap.get(target)?.get(key);
+  const node = targetMap.get(target)?.get(key);
+  return node && node._subscribers.length > 0 ? new Set(node._subscribers) : undefined;
 }

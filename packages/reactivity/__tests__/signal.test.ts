@@ -202,4 +202,50 @@ describe('signal options & batch return value', () => {
     });
     expect(result).toBe(20);
   });
+
+  it('handles re-entrant signal writes inside subscribe() in FIFO order', () => {
+    const [a, setA] = signal(0);
+    const [b, setB] = signal(0);
+    const log: string[] = [];
+
+    const unsubA1 = subscribe(a, (v) => {
+      log.push(`a1:${v}`);
+      if (v === 1) setB(10);
+    });
+    const unsubA2 = subscribe(a, (v) => {
+      log.push(`a2:${v}`);
+    });
+    const unsubB = subscribe(b, (v) => {
+      log.push(`b:${v}`);
+    });
+
+    log.length = 0;
+    setA(1);
+    expect(log).toEqual(['a1:1', 'a2:1', 'b:10']);
+
+    unsubA1();
+    unsubA2();
+    unsubB();
+  });
+
+  it('handles wide fan-in computed with dynamic source removal (> 16 sources)', () => {
+    const signals = Array.from({ length: 32 }, (_, i) => signal(i));
+    const [limit, setLimit] = signal(32);
+    const total = computed(() => {
+      let sum = 0;
+      const n = limit();
+      for (let i = 0; i < n; i++) sum += signals[i]![0]();
+      return sum;
+    });
+
+    expect(total()).toBe((31 * 32) / 2);
+    signals[25]![1](100);
+    expect(total()).toBe((31 * 32) / 2 - 25 + 100);
+
+    setLimit(10);
+    expect(total()).toBe((9 * 10) / 2);
+    // Writing a dropped source should not change the computed value.
+    signals[25]![1](200);
+    expect(total()).toBe((9 * 10) / 2);
+  });
 });

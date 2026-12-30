@@ -29,7 +29,9 @@ pnpm add -D @mikata/compiler
 | `mikata(options?)` | Vite plugin | Configures JSX preservation, __DEV__, transform, source maps, and HMR. |
 | `MikataPluginOptions.dev` | Option | Enables development diagnostics; on unless Vite runs in production mode. |
 | `MikataPluginOptions.hmr` | Option | Enables component hot replacement during Vite serve. |
+| `MikataPluginOptions.generate` | Option | Output target: "dom" (default) emits DOM templates; "ssr" emits escaped HTML string emitters. |
 | `MikataPluginOptions.runtimeImportSource` | Option | Customizes the module specifier used for compiled runtime helpers. |
+| `MikataPluginOptions.serverImportSource` | Option | Customizes the module specifier used for compiled SSR helpers when generate is "ssr". |
 | `mikataJSXPlugin` | Babel plugin | Low-level transform used by the Vite plugin. |
 
 ## Example

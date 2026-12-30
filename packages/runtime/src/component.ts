@@ -6,6 +6,7 @@
  */
 
 import {
+  createLazyScope,
   createScope,
   getCurrentScope,
   onCleanup,
@@ -41,10 +42,16 @@ export function _createComponent<P extends Record<string, unknown>>(
   // render effect (`_insert`, control-flow branches), and a signal read in
   // the component body must not subscribe that effect - otherwise every
   // change would dispose and re-create the component.
-  const scope = createScope(() => {
-    result = untrack(() => Comp(props));
-  });
-  if (__DEV__) {
+  // In production, presentational components with no effects/cleanups/context
+  // skip Scope allocation entirely via `createLazyScope`.
+  const scope = __DEV__
+    ? createScope(() => {
+        result = untrack(() => Comp(props));
+      })
+    : createLazyScope(() => {
+        result = untrack(() => Comp(props));
+      });
+  if (__DEV__ && scope) {
     scope.label = Comp.name || 'Anonymous';
   }
 
@@ -58,10 +65,12 @@ export function _createComponent<P extends Record<string, unknown>>(
     result = document.createComment('empty component');
   }
 
-  // Attach scope to the root node for cleanup
-  (result as any)[SCOPE_KEY] = scope;
+  // Attach scope to the root node for cleanup (skipped for static prod components).
+  if (scope) {
+    (result as any)[SCOPE_KEY] = scope;
+  }
 
-  if (__DEV__ && !isSSR()) {
+  if (__DEV__ && !isSSR() && scope) {
     trackComponent(Comp.name || 'Anonymous', result, scope);
   }
 

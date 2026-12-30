@@ -423,9 +423,9 @@ const [todos, setTodos] = signal([{ id: 1, text: 'Write docs' }]);
 </ul>
 ```
 
-**Choosing a key.** By default rows are keyed by item reference: a row is recreated exactly when its item reference changes. With selective immutable updates (only the changed item gets a new object) this is minimal, and content changes propagate by recreating the changed row. But if every update rebuilds every item (a fresh API response, a deep clone), every row is recreated - pass `options.key` so rows survive.
+**Choosing a key.** By default rows are keyed by item reference: a row is recreated exactly when its item reference changes. With selective immutable updates (only the changed item gets a new object) this is minimal, and content changes propagate by recreating the changed row. But if every update rebuilds every item (a fresh API response, a deep clone), every row is recreated - pass `options.key` (which receives `(item, index)`) so rows survive.
 
-**Keyed rows keep their first item.** When a key matches, the existing row is reused and its render closure still holds the item it first rendered with - content read off the item does not update on reuse. Keyed rows should read changing data from reactive state (a store, or a signal read inside the row) rather than item fields.
+**Keyed rows and item updates.** By default, when a key matches, the existing row is reused and its render closure keeps the item reference it first rendered with (read changing data from a store or signal inside the row). Pass `{ key, reactive: true }` when you want keyed rows to receive a reactive `item()` getter that updates in place whenever a fresh object arrives for the same key.
 
 The second argument receives an index signal. Call `index()` inside JSX when the visible row number should update after moves.
 

@@ -25,9 +25,24 @@
  * list, which the adapter feeds into `dispatchApiRoute()`.
  */
 
-import { compilePattern, execPattern } from '@mikata/router';
+import { compilePattern, execPattern, type CompiledPattern } from '@mikata/router';
 import { createCookies, type Cookies } from './cookies';
 import { extractPathname } from './request-url';
+
+const MAX_COMPILED_PATTERNS = 1024;
+const compiledApiPatterns = new Map<string, CompiledPattern>();
+
+function getCompiledApiPattern(path: string): CompiledPattern {
+  let compiled = compiledApiPatterns.get(path);
+  if (!compiled) {
+    compiled = compilePattern(path);
+    if (compiledApiPatterns.size >= MAX_COMPILED_PATTERNS) {
+      compiledApiPatterns.delete(compiledApiPatterns.keys().next().value!);
+    }
+    compiledApiPatterns.set(path, compiled);
+  }
+  return compiled;
+}
 
 export interface ApiContext {
   /** The inbound `Request`. Use `.json()` / `.formData()` / `.text()` etc. */
@@ -112,7 +127,7 @@ export async function dispatchApiRoute(
     // `null` for no match, and for malformed percent-encoding in a
     // param - a bad request, not a server error, so the outer
     // dispatcher returns a 404.
-    const params = execPattern(compilePattern(route.path), pathname);
+    const params = execPattern(getCompiledApiPattern(route.path), pathname);
     if (!params) continue;
 
     const mod = await route.lazy();

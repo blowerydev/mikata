@@ -111,6 +111,31 @@ export default function CompilerTooling() {
             </td>
             <td>Registers top-level component functions for hot replacement.</td>
           </tr>
+          <tr>
+            <td>
+              <code>generate</code>
+            </td>
+            <td>
+              <code>'dom'</code>
+            </td>
+            <td>
+              Output target: <code>'dom'</code> emits template-based DOM
+              operations; <code>'ssr'</code> emits escaped HTML string
+              concatenation for <code>@mikata/server</code> (disables HMR).
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <code>serverImportSource</code>
+            </td>
+            <td>
+              <code>'@mikata/server'</code>
+            </td>
+            <td>
+              Module specifier for compiled SSR helpers when{' '}
+              <code>generate: 'ssr'</code> is enabled.
+            </td>
+          </tr>
         </tbody>
       </table>
 

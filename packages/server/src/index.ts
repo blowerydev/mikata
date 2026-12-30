@@ -11,7 +11,7 @@
  * are no dual-tree divergence bugs by construction.
  */
 
-import { createScope, flushSync } from '@mikata/reactivity';
+import { createScope, flushSync, getCurrentScope, untrack, type ReadSignal } from '@mikata/reactivity';
 import { _setSSR, _setSSRStore, hydrate, isSSR as getSSR } from '@mikata/runtime';
 import {
   beginCollect,
@@ -28,6 +28,7 @@ import {
   type SElement,
 } from './dom-shim';
 import { serializeNode, renderStateScript, escapeText } from './serialize';
+import { _isSSRHtml, type _SSRHtml } from './ssr-helpers';
 
 // ---------------------------------------------------------------------------
 // Per-request SSR context (AsyncLocalStorage when available)
@@ -132,12 +133,15 @@ export interface RenderToStreamOptions {
  * verification, or reactive cleanup. `isSSR()` is still true while the
  * callback runs so shared code can branch consistently.
  */
-export function renderToStaticString(component: () => string): RenderToStringResult {
+export function renderToStaticString(
+  component: () => string | _SSRHtml,
+): RenderToStringResult {
   const previousSSR = getSSR();
   _setSSR(true);
   try {
+    const result = component();
     return {
-      html: component(),
+      html: typeof result === 'string' ? result : _isSSRHtml(result) ? result.t : String(result ?? ''),
       stateScript: '',
       state: {},
     };
@@ -203,6 +207,8 @@ async function renderToStringWithContext(
       const result = component() as unknown;
       if (typeof result === 'string') {
         html = escapeText(result);
+      } else if (_isSSRHtml(result)) {
+        html = result.t;
       } else {
         root = coerceToNode(result);
         if (root) {
@@ -264,6 +270,8 @@ async function renderToStringUnlocked(
       const result = component() as unknown;
       if (typeof result === 'string') {
         html = escapeText(result);
+      } else if (_isSSRHtml(result)) {
+        html = result.t;
       } else {
         root = coerceToNode(result);
         if (root) {
@@ -311,14 +319,38 @@ async function renderToStringUnlocked(
 
 let nextStreamId = 1;
 
+const SSR_STREAM_COLLECTOR_KEY: symbol = Symbol.for('mikata:ssr-stream-collector');
+
+interface StreamBoundary {
+  slotId: string;
+  tmplId: string;
+  getChildNode: () => unknown;
+  ready: ReadSignal<boolean>;
+  flushed: boolean;
+}
+
+function buildSwapScript(slotId: string, tmplId: string, html: string): string {
+  return (
+    `<template id="${tmplId}">${html}</template>` +
+    `<script>(function(){` +
+    `var s=document.getElementById(${JSON.stringify(slotId)}),` +
+    `t=document.getElementById(${JSON.stringify(tmplId)});` +
+    `if(s&&t){s.replaceWith(t.content);t.remove();}` +
+    `var c=document.currentScript;if(c)c.remove();` +
+    `})();</script>`
+  );
+}
+
 /**
  * Stream a Mikata component tree as UTF-8 HTML chunks via a Web `ReadableStream`.
  *
  * The synchronous shell (including `<Suspense>` fallbacks) is enqueued as the
- * first chunk immediately. When async `createQuery` calls resolve, a follow-up
- * `<template>` + inline swap `<script>` replaces the shell in-place with the
- * resolved HTML and emits the hydration state script, leaving zero wrapper
- * nodes behind so client `hydrate()` matches the final DOM.
+ * first chunk immediately. When `<Suspense>` boundaries are present, each
+ * boundary streams out-of-order as soon as its own queries settle, leaving the
+ * static page shell untouched. For non-Suspense async queries, a follow-up
+ * `<template>` + inline swap `<script>` replaces the root shell in-place once
+ * queries finish. Both modes leave zero wrapper nodes behind so client
+ * `hydrate()` matches the final DOM.
  */
 export function renderToStream(
   component: () => unknown,
@@ -338,12 +370,42 @@ export function renderToStream(
         let host: SElement | null = null;
         let staticHtml: string | null = null;
         let scopeDispose: (() => void) | null = null;
+        const boundaries: StreamBoundary[] = [];
+        let boundarySeq = 0;
 
         try {
           const scope = createScope(() => {
+            if (!options.skipQueryCollection) {
+              getCurrentScope()!.setContext(SSR_STREAM_COLLECTOR_KEY, {
+                registerBoundary(
+                  fallbackNode: unknown,
+                  getChildNode: () => unknown,
+                  ready: ReadSignal<boolean>,
+                ) {
+                  const seq = ++boundarySeq;
+                  const slotId = `__mkt_s_${streamId}_${seq}`;
+                  const tmplId = `__mkt_t_${streamId}_${seq}`;
+                  const wrapper = shim.document.createElement('div');
+                  wrapper.setAttribute('id', slotId);
+                  wrapper.setAttribute('style', 'display:contents');
+                  const fb = coerceToNode(fallbackNode);
+                  if (fb) wrapper.appendChild(fb);
+                  boundaries.push({
+                    slotId,
+                    tmplId,
+                    getChildNode,
+                    ready,
+                    flushed: false,
+                  });
+                  return wrapper;
+                },
+              });
+            }
             const result = component() as unknown;
             if (typeof result === 'string') {
               staticHtml = escapeText(result);
+            } else if (_isSSRHtml(result)) {
+              staticHtml = result.t;
             } else {
               const root = coerceToNode(result);
               if (root) {
@@ -366,7 +428,65 @@ export function renderToStream(
             return;
           }
 
-          // Stream the initial shell (e.g. Suspense fallbacks) immediately.
+          if (boundaries.length > 0) {
+            // Per-<Suspense> streaming: only each pending boundary is wrapped
+            // in its own replaceable slot; static shell markup streams unwrapped.
+            controller.enqueue(encoder.encode(shellHtml));
+            options.onShellReady?.();
+
+            const drainReadyBoundaries = (): string => {
+              let chunk = '';
+              for (let i = 0; i < boundaries.length; i++) {
+                const b = boundaries[i]!;
+                if (b.flushed || !untrack(b.ready)) continue;
+                b.flushed = true;
+                const node = coerceToNode(b.getChildNode());
+                const resolvedHtml = node ? serializeNode(node) : '';
+                chunk += buildSwapScript(b.slotId, b.tmplId, resolvedHtml);
+              }
+              return chunk;
+            };
+
+            const state = await collectAll(10, (remaining) => {
+              flushSync();
+              // When other queries are still in flight, stream any newly-ready
+              // Suspense boundaries immediately (out-of-order streaming).
+              // When remaining === 0, coalesce the final boundary with stateScript.
+              if (remaining > 0) {
+                const readyChunk = drainReadyBoundaries();
+                if (readyChunk) {
+                  controller.enqueue(encoder.encode(readyChunk));
+                }
+              }
+            });
+            flushSync();
+
+            // Flush any remaining boundaries (including any whose query rejected)
+            // together with the hydration state script.
+            let finalChunk = '';
+            for (let i = 0; i < boundaries.length; i++) {
+              const b = boundaries[i]!;
+              if (b.flushed) continue;
+              b.flushed = true;
+              const node = coerceToNode(b.getChildNode());
+              const resolvedHtml = node ? serializeNode(node) : '';
+              finalChunk += buildSwapScript(b.slotId, b.tmplId, resolvedHtml);
+            }
+            const stateScript = Object.keys(state).length > 0
+              ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
+              : '';
+            finalChunk += stateScript;
+
+            if (finalChunk) {
+              controller.enqueue(encoder.encode(finalChunk));
+            }
+            options.onAllReady?.();
+            controller.close();
+            return;
+          }
+
+          // Fallback for async queries without <Suspense>: wrap the whole shell
+          // and replace once all queries settle.
           const slotId = `__mkt_s_${streamId}`;
           const tmplId = `__mkt_t_${streamId}`;
           controller.enqueue(
@@ -374,7 +494,6 @@ export function renderToStream(
           );
           options.onShellReady?.();
 
-          // Await pending queries and stream the resolved DOM replacement.
           const state = await collectAll();
           flushSync();
 
@@ -383,16 +502,7 @@ export function renderToStream(
             ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
             : '';
 
-          const swapChunk =
-            `<template id="${tmplId}">${resolvedHtml}</template>` +
-            `<script>(function(){` +
-            `var s=document.getElementById(${JSON.stringify(slotId)}),` +
-            `t=document.getElementById(${JSON.stringify(tmplId)});` +
-            `if(s&&t){s.replaceWith(t.content);t.remove();}` +
-            `var c=document.currentScript;if(c)c.remove();` +
-            `})();</script>` +
-            stateScript;
-
+          const swapChunk = buildSwapScript(slotId, tmplId, resolvedHtml) + stateScript;
           controller.enqueue(encoder.encode(swapChunk));
           options.onAllReady?.();
           controller.close();
@@ -481,3 +591,16 @@ export { installShim } from './dom-shim';
 // reaching for a second package.
 export { isSSR } from '@mikata/runtime';
 export { escapeStateScript, renderStateScript, escapeText, escapeAttr } from './serialize';
+export {
+  _ssr,
+  _ssrEscape,
+  _ssrInsert,
+  _ssrClass,
+  _ssrStyle,
+  _ssrAttr,
+  _ssrSpread,
+  _ssrComponent,
+  _ssrMergeProps,
+  _isSSRHtml,
+  type _SSRHtml,
+} from './ssr-helpers';

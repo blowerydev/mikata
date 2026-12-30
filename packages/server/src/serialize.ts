@@ -47,30 +47,50 @@ export function serializeNode(node: SNode): string {
   return '';
 }
 
+function isEventAttrName(k: string): boolean {
+  if (k.length < 3 || k.charCodeAt(0) !== 111 || k.charCodeAt(1) !== 110) return false;
+  const c2 = k.charCodeAt(2);
+  // Matches `on[A-Z]...`
+  if (c2 >= 65 && c2 <= 90) return true;
+  // Matches `on[a-z]+`
+  if (c2 < 97 || c2 > 122) return false;
+  for (let i = 3; i < k.length; i++) {
+    const c = k.charCodeAt(i);
+    if (c < 97 || c > 122) return false;
+  }
+  return true;
+}
+
 function serializeElement(el: SElement): string {
-  const tag = el.tagName.toLowerCase();
+  const tag = el._lowerTag;
   let out = `<${tag}`;
 
   if (el.className) {
     out += ` class="${escapeAttr(el.className)}"`;
   }
-  const cssText = el.style.cssText;
+  const cssText = el._getCssText();
   if (cssText) {
     out += ` style="${escapeAttr(cssText)}"`;
   }
-  for (const [k, v] of el.getAttributes()) {
-    // Drop any `on*` attributes that snuck in — server never emits handlers.
-    if (/^on[A-Z]/.test(k) || /^on[a-z]+$/.test(k)) continue;
-    // Names are written unescaped; never emit one that could break out.
-    if (!isValidAttributeName(k)) continue;
-    out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
+  const attrs = el._getAttrsMap();
+  if (attrs && attrs.size > 0) {
+    for (const [k, v] of attrs) {
+      // Drop any `on*` attributes that snuck in — server never emits handlers.
+      if (isEventAttrName(k)) continue;
+      // Names are written unescaped; never emit one that could break out.
+      if (!isValidAttributeName(k)) continue;
+      out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
+    }
   }
   out += '>';
 
   if (VOID_ELEMENTS.has(tag)) return out;
 
-  if (isRawTextElement(tag)) out += escapeRawText(tag, el.textContent);
-  else for (const c of el.childNodes) out += serializeNode(c);
+  if (tag === 'script' || tag === 'style') out += escapeRawText(tag, el.textContent);
+  else {
+    const kids = el.childNodes;
+    for (let i = 0; i < kids.length; i++) out += serializeNode(kids[i]!);
+  }
   out += `</${tag}>`;
   return out;
 }

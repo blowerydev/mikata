@@ -947,4 +947,97 @@ describe('each() options as third argument', () => {
     expect(inject(RequiredCtx, 'fallback')).toBe('fallback');
     expect(() => inject(RequiredCtx)).toThrow();
   });
+
+  it('each() with reactive: true reuses keyed DOM nodes and updates item signals in place', () => {
+    const container = _createElement('ul');
+    const [rows, setRows] = signal([
+      { id: 1, label: 'Alpha', value: 10 },
+      { id: 2, label: 'Beta', value: 20 },
+    ]);
+    let mounts = 0;
+    const node = each(
+      rows,
+      (row) => {
+        mounts++;
+        const li = _createElement('li');
+        _insert(li, () => `${row().label}:${row().value}`);
+        return li;
+      },
+      { key: (r) => r.id, reactive: true },
+    );
+    container.appendChild(node);
+    flushSync();
+
+    const firstLi = container.children[0];
+    const secondLi = container.children[1];
+    expect(mounts).toBe(2);
+    expect(container.textContent).toBe('Alpha:10Beta:20');
+
+    // Immutable edit + reorder: same DOM nodes, updated text, zero remounts.
+    setRows([
+      { id: 2, label: 'Beta', value: 25 },
+      { id: 1, label: 'Alpha', value: 15 },
+    ]);
+    flushSync();
+    expect(mounts).toBe(2);
+    expect(container.children[0]).toBe(secondLi);
+    expect(container.children[1]).toBe(firstLi);
+    expect(container.textContent).toBe('Beta:25Alpha:15');
+  });
+
+  it('each() supports index-keyed reuse with reactive: true and full 0-reused replacement', () => {
+    const container = _createElement('ul');
+    const [rows, setRows] = signal([
+      { id: 1, label: 'A' },
+      { id: 2, label: 'B' },
+    ]);
+    let mounts = 0;
+    const node = each(
+      rows,
+      (row) => {
+        mounts++;
+        const li = _createElement('li');
+        _insert(li, () => row().label);
+        return li;
+      },
+      { key: (_r, i) => i, reactive: true },
+    );
+    container.appendChild(node);
+    flushSync();
+
+    const firstLi = container.children[0];
+    expect(mounts).toBe(2);
+    expect(container.textContent).toBe('AB');
+
+    // Completely different items (e.g. next page) reuse both DOM nodes in place.
+    setRows([
+      { id: 3, label: 'C' },
+      { id: 4, label: 'D' },
+    ]);
+    flushSync();
+    expect(mounts).toBe(2);
+    expect(container.children[0]).toBe(firstLi);
+    expect(container.textContent).toBe('CD');
+
+    // Non-reactive 0-reused replacement swaps cleanly.
+    const container2 = _createElement('ul');
+    const [ids, setIds] = signal([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    container2.appendChild(
+      each(
+        ids,
+        (item) => {
+          const li = _createElement('li');
+          li.textContent = String(item.id);
+          return li;
+        },
+        { key: (item) => item.id },
+      ),
+    );
+    flushSync();
+    expect(container2.textContent).toBe('123');
+
+    setIds([{ id: 4 }, { id: 5 }]);
+    flushSync();
+    expect(container2.textContent).toBe('45');
+  });
 });

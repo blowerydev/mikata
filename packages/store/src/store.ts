@@ -6,7 +6,7 @@
  * instead of silently bypassing `setState`.
  */
 
-import { reactive, batch } from '@mikata/reactivity';
+import { reactive } from '@mikata/reactivity';
 
 export type SetStoreFunction<T extends object> = {
   (updater: Partial<T> | ((draft: T) => void)): void;
@@ -127,16 +127,17 @@ export function createStore<T extends object>(
     : internal;
 
   function setState(updater: Partial<T> | ((draft: T) => void)): void {
-    batch(() => {
-      if (typeof updater === 'function') {
-        (updater as (draft: T) => void)(internal);
-      } else {
-        const partial = updater as Partial<T>;
-        for (const key of Object.keys(partial) as (keyof T)[]) {
-          (internal as any)[key] = partial[key];
-        }
+    // Signal/proxy writes auto-batch on the microtask queue, so avoid wrapping
+    // every `setState` in synchronous `batch()` — back-to-back `setState` calls
+    // now coalesce into one flush instead of flushing synchronously per call.
+    if (typeof updater === 'function') {
+      (updater as (draft: T) => void)(internal);
+    } else {
+      const partial = updater as Partial<T>;
+      for (const key of Object.keys(partial) as (keyof T)[]) {
+        (internal as any)[key] = partial[key];
       }
-    });
+    }
   }
 
   return [state as Readonly<T>, setState];

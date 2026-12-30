@@ -34,55 +34,81 @@ export function _template(html: string): Node {
 
   const t = document.createElement('template');
   t.innerHTML = html;
-  const root = t.content.firstChild!;
+  const raw = t.content.firstChild!;
+  // Adopt/import the parsed prototype into `document` ONCE at template creation
+  // time instead of calling `document.importNode(root, true)` on every single
+  // clone. Subsequent clones run in the same document via native `cloneNode`.
+  const doc = document;
+  const root: Node = typeof doc.importNode === 'function'
+    ? doc.importNode(raw, true)
+    : raw;
   const fastClone = createSimpleTemplateClone(root);
+  const origClone = root.cloneNode;
+  const localTag = root.nodeType === 1 ? (root as Element).localName : undefined;
   // `cloneNode` is overridden below so that during hydration it returns the
   // next unclaimed server node instead of a fresh clone.
-  //
-  // `root` lives in the template's inert content document, so a plain
-  // clone would have to be adopted into the page's document on every
-  // insert. `importNode` creates the copy in the right document directly.
-  // The SSR DOM shim has no inert document or `importNode`; clone there.
-  const doc = document;
-  const nativeClone: (deep?: boolean) => Node = typeof doc.importNode === 'function'
-    ? (deep) => doc.importNode(root, deep !== false)
-    : root.cloneNode.bind(root);
   (root as unknown as { cloneNode: (deep?: boolean) => Node }).cloneNode = (deep?: boolean) => {
     if (isHydrating()) {
-      const adopted = adoptNext(root.nodeType === 1 ? (root as Element).localName : undefined);
+      const adopted = adoptNext(localTag);
       if (adopted) return adopted;
     }
     if (fastClone) return fastClone(deep !== false);
-    return nativeClone(deep);
+    return origClone.call(root, deep !== false);
   };
   cache.set(html, root);
   return root;
 }
 
 /**
- * Fast path for an attribute-less HTML element that is empty or holds a
- * single text node: build it with `createElement` instead of `importNode`.
- * Returns null for any other template.
+ * Fast path for a simple HTML element (0 attributes, or a single `class`
+ * attribute) that is empty or holds a single text node: build it with
+ * `createElement` instead of `cloneNode`. Returns null for any other template.
  */
 function createSimpleTemplateClone(root: Node): ((deep: boolean) => Node) | null {
   if (
     root.nodeType !== 1 ||
-    (root as Element).namespaceURI !== 'http://www.w3.org/1999/xhtml' ||
-    (root as Element).attributes.length !== 0
+    (root as Element).namespaceURI !== 'http://www.w3.org/1999/xhtml'
   ) {
     return null;
   }
 
   const element = root as HTMLElement;
+  const attrCount = element.attributes.length;
+  let staticClass: string | null = null;
+  if (attrCount === 1) {
+    const attr = element.attributes[0]!;
+    if (attr.name !== 'class') return null;
+    staticClass = attr.value;
+  } else if (attrCount > 1) {
+    return null;
+  }
+
   const tagName = element.localName;
   const first = element.firstChild;
   if (!first) {
-    return () => document.createElement(tagName);
+    if (staticClass === null) {
+      return () => document.createElement(tagName);
+    }
+    const cls = staticClass;
+    return () => {
+      const clone = document.createElement(tagName);
+      clone.className = cls;
+      return clone;
+    };
   }
   if (first.nodeType === 3 && first.nextSibling === null) {
     const text = (first as Text).data;
+    if (staticClass === null) {
+      return (deep: boolean) => {
+        const clone = document.createElement(tagName);
+        if (deep) clone.textContent = text;
+        return clone;
+      };
+    }
+    const cls = staticClass;
     return (deep: boolean) => {
       const clone = document.createElement(tagName);
+      clone.className = cls;
       if (deep) clone.textContent = text;
       return clone;
     };

@@ -146,23 +146,38 @@ export function createQueryClient(options: QueryClientOptions = {}): QueryClient
     },
 
     async invalidateQueries(filter?: unknown | ((keyId: string) => boolean)): Promise<void> {
-      const predicate: (keyId: string) => boolean =
-        filter === undefined
-          ? () => true
-          : typeof filter === 'function'
-            ? (filter as (keyId: string) => boolean)
-            : (id) => id === stableStringify(filter);
-
       const refetches: Promise<unknown>[] = [];
-      for (const keyId of [...cache.keys()]) {
-        if (predicate(keyId)) cache.delete(keyId);
-      }
-      for (const [keyId, subs] of listeners) {
-        if (!predicate(keyId)) continue;
-        for (const sub of subs) {
-          refetches.push(sub.refetch().catch(() => undefined));
+
+      if (filter !== undefined && typeof filter !== 'function') {
+        // Exact-key fast path: compute keyId once and do O(1) Map operations.
+        const targetId = stableStringify(filter);
+        cache.delete(targetId);
+        const subs = listeners.get(targetId);
+        if (subs) {
+          for (const sub of subs) {
+            refetches.push(sub.refetch().catch(() => undefined));
+          }
+        }
+      } else if (filter === undefined) {
+        cache.clear();
+        for (const subs of listeners.values()) {
+          for (const sub of subs) {
+            refetches.push(sub.refetch().catch(() => undefined));
+          }
+        }
+      } else {
+        const predicate = filter as (keyId: string) => boolean;
+        for (const keyId of [...cache.keys()]) {
+          if (predicate(keyId)) cache.delete(keyId);
+        }
+        for (const [keyId, subs] of listeners) {
+          if (!predicate(keyId)) continue;
+          for (const sub of subs) {
+            refetches.push(sub.refetch().catch(() => undefined));
+          }
         }
       }
+
       if (refetches.length > 0) await Promise.all(refetches);
     },
 

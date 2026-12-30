@@ -31,11 +31,11 @@ import {
   getCurrentSubscriber,
   cleanupSources,
   cleanupStaleSources,
-  cleanupPropertySources,
   beginDependencyTracking,
   subscribe,
   pushSubscriber,
   popSubscriber,
+  reactiveClock,
   NO_NODES,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
@@ -63,6 +63,7 @@ export function createSelector<T, U = T>(
     // Bump version so subscribers' _sourceVersions check sees a change
     // and doesn't short-circuit the re-run.
     bucket._version++;
+    reactiveClock.version++;
     for (let i = 0; i < bucket._subscribers.length; i++) {
       const sub = bucket._subscribers[i]!;
       if (sub._markDirty) sub._markDirty();
@@ -97,8 +98,6 @@ export function createSelector<T, U = T>(
     _owner: owner,
     _run() {
       const trackEpoch = beginDependencyTracking();
-      cleanupPropertySources(watcher);
-      watcher._hasPropertyDeps = false;
       pushSubscriber(watcher, trackEpoch);
       let nextValue: T;
       try {
@@ -135,7 +134,6 @@ export function createSelector<T, U = T>(
       watcher._run = undefined;
       watcher._dirty = false;
       cleanupSources(watcher);
-      cleanupPropertySources(watcher);
       buckets.clear();
     },
   };

@@ -104,7 +104,10 @@ export function registerSSRQuery(
  * A `maxWaves` guard (default 10) prevents pathological infinite cascades
  * in buggy user code.
  */
-export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>> {
+export async function collectAll(
+  maxWaves = 10,
+  onSettled?: (remaining: number) => void,
+): Promise<Record<string, unknown>> {
   const reg = getActiveRegistry();
   if (!reg) return {};
   let waves = 0;
@@ -120,6 +123,7 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
     }
     const wave = [...reg.pending];
     reg.pending.clear();
+    let inFlight = wave.length;
     await Promise.all(
       wave.map(async (entry) => {
         try {
@@ -131,6 +135,8 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
         const followers = entry.followers;
         entry.followers = [];
         for (const follow of followers) follow(entry.data);
+        inFlight--;
+        if (onSettled) onSettled(inFlight + reg.pending.size);
       }),
     );
   }
@@ -146,6 +152,20 @@ export async function collectAll(maxWaves = 10): Promise<Record<string, unknown>
  * Date) by its result.
  */
 export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    let allPrimitive = true;
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (item !== null && typeof item === 'object') {
+        allPrimitive = false;
+        break;
+      }
+    }
+    if (allPrimitive) return JSON.stringify(value);
+  }
   return JSON.stringify(canonicalise(value));
 }
 

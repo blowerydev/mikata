@@ -260,20 +260,30 @@ let currentScope: Scope | null = null;
 export interface RunScopeHost {
   _owner: Scope | null;
   _runScope: Scope | null;
+  /** Enclosing pending host when lazy scopes/effects nest before materializing. */
+  _parentHost?: RunScopeHost | null;
 }
 
-/** Set while an effect body runs and its run scope is not yet needed. */
+/** Set while an effect body or lazy scope runs and its scope is not yet needed. */
 let pendingRun: RunScopeHost | null = null;
 
 /** Saved current-scope state; see `enterRunScope`. */
 export type ScopeState = Scope | RunScopeHost | null;
 
+function resolveHost(host: RunScopeHost): Scope {
+  if (!host._runScope) {
+    const owner = host._parentHost ? resolveHost(host._parentHost) : host._owner;
+    host._runScope = new Scope(owner, false);
+  }
+  return host._runScope;
+}
+
 function resolveCurrentScope(): Scope | null {
   const host = pendingRun;
   if (host) {
     pendingRun = null;
-    // Not attached to the owner: the effect owns and disposes it.
-    currentScope = host._runScope ??= new Scope(host._owner, false);
+    // Not attached to the owner: the effect or createLazyScope owns it.
+    currentScope = resolveHost(host);
   }
   return currentScope;
 }
@@ -384,28 +394,57 @@ export function createRoot<T>(fn: (dispose: () => void) => T): T {
   }
 }
 
+const lazyHostPool: RunScopeHost[] = [];
+let lazyHostDepth = 0;
+
 /**
  * Create a scope only if work inside actually registers disposable state.
  *
  * Runtime control-flow helpers use this for branches that are often just
- * static DOM. Descendant effects/scopes still see a real current scope while
- * rendering; if nothing subscribes or registers cleanup, we avoid linking an
- * empty scope into the owner tree and disposal becomes a no-op.
+ * static DOM. Scope allocation itself is deferred until something inside
+ * `fn` actually requests the current scope (e.g. an effect, `onCleanup`,
+ * or `provide`), so completely static rows and branches allocate zero
+ * `Scope` objects.
  */
 export function createLazyScope(fn: () => void): Scope | null {
-  const parent = resolveCurrentScope();
-  const scope = new Scope(parent, false);
-  const prev = parent;
-  currentScope = scope;
+  const prev: ScopeState = pendingRun ?? currentScope;
+  let host = lazyHostPool[lazyHostDepth];
+  if (!host) {
+    host = { _owner: null, _runScope: null, _parentHost: null };
+    lazyHostPool[lazyHostDepth] = host;
+  }
+  lazyHostDepth++;
+  if (prev === null || prev instanceof Scope) {
+    host._owner = prev;
+    host._parentHost = null;
+  } else {
+    host._owner = null;
+    host._parentHost = prev;
+  }
+  host._runScope = null;
+  pendingRun = host;
+
   try {
     fn();
   } catch (err) {
-    currentScope = prev;
-    disposeQuietly(scope);
+    const materialized = host._runScope as Scope | null;
+    host._owner = null;
+    host._parentHost = null;
+    host._runScope = null;
+    lazyHostDepth--;
+    restoreScopeState(prev);
+    if (materialized) disposeQuietly(materialized);
     throw err;
-  } finally {
-    currentScope = prev;
   }
+
+  const scope = host._runScope as Scope | null;
+  host._owner = null;
+  host._parentHost = null;
+  host._runScope = null;
+  lazyHostDepth--;
+  restoreScopeState(prev);
+
+  if (!scope) return null;
 
   if (
     scope.children.length === 0 &&
@@ -418,6 +457,7 @@ export function createLazyScope(fn: () => void): Scope | null {
     return null;
   }
 
+  const parent = scope.parent;
   if (parent && !parent.disposed) parent.addChild(scope);
   return scope;
 }

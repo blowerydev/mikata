@@ -14,6 +14,7 @@ import {
   runWithOwner,
   signal,
   untrack,
+  type ReadSignal,
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent, disposeComponent } from './component';
@@ -364,15 +365,21 @@ export interface EachOptions<T> {
    * (fresh API response, deep clone) therefore recreates every row.
    *
    * Pass a key when references churn but row identity should survive
-   * (reorder, refetch). Note that a reused row keeps the item it first
-   * rendered with — content read directly off the item does NOT update
-   * on reuse, so keyed rows should read changing data from reactive
-   * state (a store, a signal read inside the row) rather than item
-   * fields captured at render time.
+   * (reorder, refetch). By default a reused row keeps the item it first
+   * rendered with; pass `reactive: true` to receive a `ReadSignal<T>`
+   * (`item()`) that updates in place whenever a reused key's item
+   * reference changes (immutable edits, API refetches, index-keyed reuse).
    */
-  key?: (item: T) => unknown;
+  key?: (item: T, index: number) => unknown;
   /** Mount once and never reconcile; the list source is not subscribed. */
   static?: boolean;
+  /**
+   * Pass each row a reactive `ReadSignal<T>` (`item()`) instead of a plain
+   * value. When a row is reused by `key` and its item reference changes,
+   * the row's DOM and scope stay mounted while its item signal updates
+   * in place.
+   */
+  reactive?: boolean;
 }
 
 /**
@@ -393,21 +400,38 @@ export interface EachOptions<T> {
  *   )
  *
  *   each(() => items, (item) => <Card item={item} />, { key: (item) => item.id })
+ *
+ *   // Immutable data with DOM reuse (item is a ReadSignal<T>):
+ *   each(() => rows(), (row) => <tr><td>{row().label}</td></tr>, {
+ *     key: (row) => row.id,
+ *     reactive: true,
+ *   })
  */
 export function each<T>(
   list: () => readonly T[],
+  render: (item: ReadSignal<T>, index: () => number) => Node,
+  options: EachOptions<T> & { reactive: true },
+): Node;
+export function each<T>(
+  list: () => readonly T[],
+  render: (item: ReadSignal<T>, index: () => number) => Node,
+  fallback: (() => Node) | undefined,
+  options: EachOptions<T> & { reactive: true },
+): Node;
+export function each<T>(
+  list: () => readonly T[],
   render: (item: T, index: () => number) => Node,
-  options?: EachOptions<T>,
+  options?: EachOptions<T> & { reactive?: false },
 ): Node;
 export function each<T>(
   list: () => readonly T[],
   render: (item: T, index: () => number) => Node,
   fallback?: () => Node,
-  options?: EachOptions<T>,
+  options?: EachOptions<T> & { reactive?: false },
 ): Node;
 export function each<T>(
   list: () => readonly T[],
-  render: (item: T, index: () => number) => Node,
+  render: ((item: T, index: () => number) => Node) | ((item: ReadSignal<T>, index: () => number) => Node),
   fallbackOrOptions?: (() => Node) | EachOptions<T>,
   maybeOptions?: EachOptions<T>,
 ): Node {
@@ -419,6 +443,7 @@ export function each<T>(
   } else {
     options = fallbackOrOptions ?? maybeOptions;
   }
+  const reactiveItem = !!options?.reactive;
   // During hydration the caller's `_insert` has already pushed a frame
   // for the real parent, so rendering each item inline lets its JSX
   // `cloneNode()` calls pop the SSR-rendered children via `adoptNext()`.
@@ -440,8 +465,11 @@ export function each<T>(
     node: Node;
     scope: Scope | null;
     item: T;
+    key: unknown;
     /** Null when the row function takes no index argument. */
     setIndex: ((index: number) => void) | null;
+    /** Present when `options.reactive` is true. */
+    setItem: ((item: T) => void) | null;
   };
 
   let entries: ItemEntry[] = [];
@@ -453,13 +481,21 @@ export function each<T>(
   // its rows skip the index signal and its two closures entirely.
   const usesIndex = render.length !== 1;
 
-  const createEntry = (item: T, i: number): ItemEntry => {
+  const createEntry = (item: T, i: number, key: unknown): ItemEntry => {
     let node: Node;
+    let itemArg: T | ReadSignal<T> = item;
+    let setItem: ((next: T) => void) | null = null;
+    if (reactiveItem) {
+      const [getItem, setItemRaw] = signal<T>(item);
+      itemArg = getItem;
+      setItem = (next: T) => setItemRaw(() => next);
+    }
+
     if (!usesIndex) {
       const scope = createLazyScope(() => {
-        node = renderBranch(() => (render as (item: T) => Node)(item));
+        node = renderBranch(() => (render as (item: unknown) => Node)(itemArg));
       });
-      return { node: node!, scope, item, setIndex: null };
+      return { node: node!, scope, item, key, setIndex: null, setItem };
     }
     let indexValue = i;
     let getIndex: (() => number) | null = null;
@@ -477,17 +513,18 @@ export function each<T>(
       setIndexImpl?.(next);
     };
     const scope = createLazyScope(() => {
-      node = renderBranch(() => render(item, index));
+      node = renderBranch(() => (render as (item: unknown, index: () => number) => Node)(itemArg, index));
     });
-    return { node: node!, scope, item, setIndex };
+    return { node: node!, scope, item, key, setIndex, setItem };
   };
 
   if (options?.static) {
     const createStaticNode = (item: T, i: number): Node => {
       let node: Node;
       const index = () => i;
+      const itemArg = reactiveItem ? signal<T>(item)[0] : item;
       createLazyScope(() => {
-        node = untrack(() => render(item, index));
+        node = untrack(() => (render as (item: unknown, index: () => number) => Node)(itemArg, index));
       });
       return node!;
     };
@@ -564,7 +601,8 @@ export function each<T>(
         // cloneNode → adoptNext.
         const fresh: ItemEntry[] = new Array(items.length);
         for (let i = 0; i < items.length; i++) {
-          fresh[i] = createEntry(items[i], i);
+          const item = items[i];
+          fresh[i] = createEntry(item, i, keyFn(item, i));
         }
         entries = fresh;
       }
@@ -612,8 +650,8 @@ export function each<T>(
       const seenKeys = __DEV__ ? new Set<unknown>() : null;
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
+        const key = keyFn(item, i);
         if (__DEV__) {
-          const key = keyFn(item);
           if (seenKeys!.has(key)) {
             console.warn(
               `[mikata] Duplicate key "${String(key)}" in each(). ` +
@@ -623,7 +661,7 @@ export function each<T>(
           }
           seenKeys!.add(key);
         }
-        const entry = createEntry(item, i);
+        const entry = createEntry(item, i, key);
         fresh[i] = entry;
         frag.appendChild(entry.node);
       }
@@ -635,7 +673,7 @@ export function each<T>(
     if (__DEV__) {
       const newKeys = new Set<unknown>();
       for (let i = 0; i < items.length; i++) {
-        const key = keyFn(items[i]);
+        const key = keyFn(items[i], i);
         if (newKeys.has(key)) {
           console.warn(
             `[mikata] Duplicate key "${String(key)}" in each(). ` +
@@ -657,12 +695,30 @@ export function each<T>(
     let newEnd = newLength - 1;
     while (
       start <= oldEnd && start <= newEnd &&
-      keyFn(entries[start].item) === keyFn(items[start])
-    ) start++;
+      entries[start].key === keyFn(items[start], start)
+    ) {
+      if (reactiveItem) {
+        const entry = entries[start];
+        const nextItem = items[start];
+        if (!Object.is(entry.item, nextItem)) {
+          entry.item = nextItem;
+          entry.setItem!(nextItem);
+        }
+      }
+      start++;
+    }
     while (
       oldEnd >= start && newEnd >= start &&
-      keyFn(entries[oldEnd].item) === keyFn(items[newEnd])
+      entries[oldEnd].key === keyFn(items[newEnd], newEnd)
     ) {
+      if (reactiveItem) {
+        const entry = entries[oldEnd];
+        const nextItem = items[newEnd];
+        if (!Object.is(entry.item, nextItem)) {
+          entry.item = nextItem;
+          entry.setItem!(nextItem);
+        }
+      }
       oldEnd--;
       newEnd--;
     }
@@ -681,7 +737,8 @@ export function each<T>(
       // Pure insertion between prefix and suffix, as one DOM insert.
       const frag = document.createDocumentFragment();
       for (let i = start; i <= newEnd; i++) {
-        const entry = createEntry(items[i], i);
+        const item = items[i];
+        const entry = createEntry(item, i, keyFn(item, i));
         newEntries[i] = entry;
         frag.appendChild(entry.node);
       }
@@ -690,12 +747,10 @@ export function each<T>(
       // Pure removal.
       for (let i = start; i <= oldEnd; i++) disposeEntry(entries[i]);
     } else {
-      // Build old-key -> oldIndex map for the middle so we can track which
-      // new positions correspond to which old positions (needed for
-      // LIS-based move minimization).
+      // Build old-key -> oldIndex map for the middle using cached keys.
       const oldKeyToIndex = new Map<unknown, number>();
       for (let i = start; i <= oldEnd; i++) {
-        oldKeyToIndex.set(keyFn(entries[i].item), i);
+        oldKeyToIndex.set(entries[i].key, i);
       }
 
       // `sources[j]` is the oldIndex for newEntries[start + j], or -1 if
@@ -703,46 +758,83 @@ export function each<T>(
       const middleLength = newEnd - start + 1;
       const sources: number[] = new Array(middleLength);
       const reused = new Uint8Array(oldEnd - start + 1);
+      let reusedCount = 0;
+      let moved = false;
+      let maxOldIndexSoFar = -1;
 
       for (let i = start; i <= newEnd; i++) {
         const item = items[i];
-        const oldIndex = oldKeyToIndex.get(keyFn(item));
+        const key = keyFn(item, i);
+        const oldIndex = oldKeyToIndex.get(key);
         if (oldIndex !== undefined && !reused[oldIndex - start]) {
           reused[oldIndex - start] = 1;
+          reusedCount++;
+          if (oldIndex < maxOldIndexSoFar) moved = true;
+          else maxOldIndexSoFar = oldIndex;
           const entry = entries[oldIndex];
+          entry.key = key;
           entry.setIndex?.(i);
+          if (reactiveItem && !Object.is(entry.item, item)) {
+            entry.item = item;
+            entry.setItem!(item);
+          }
           newEntries[i] = entry;
           sources[i - start] = oldIndex;
         } else {
-          newEntries[i] = createEntry(item, i);
+          newEntries[i] = createEntry(item, i, key);
           sources[i - start] = -1;
         }
       }
 
-      // Dispose removed entries (any old middle entry not reused).
-      for (let i = start; i <= oldEnd; i++) {
-        if (!reused[i - start]) disposeEntry(entries[i]);
-      }
-
-      // Compute LIS of `sources` (ignoring -1 entries). Any reused entry
-      // whose index sits in the LIS is already in the correct relative DOM
-      // position and doesn't need to move — only non-LIS entries and
-      // freshly-created entries are inserted, so swapping two rows moves
-      // at most two nodes however long the list is.
-      const lisIndices = longestIncreasingSubsequence(sources);
-      let lisPtr = lisIndices.length - 1;
-      let nextRef: Node = anchor;
-      for (let j = middleLength - 1; j >= 0; j--) {
-        const node = newEntries[start + j].node;
-        if (sources[j] !== -1 && lisPtr >= 0 && lisIndices[lisPtr] === j) {
-          // In the LIS: leave in place, but it still anchors nextRef for
-          // items to its left. DOM order of LIS nodes is already correct
-          // relative to each other because LIS is increasing in oldIndex.
-          lisPtr--;
-        } else if (node.nextSibling !== nextRef) {
-          parent.insertBefore(node, nextRef);
+      if (reusedCount === 0) {
+        // Zero middle items reused: skip LIS and batch the new nodes into
+        // one DocumentFragment. When replacing the entire list, clearEntries()
+        // can clear the parent with a single `textContent = ''`.
+        if (start === 0 && oldEnd === oldLength - 1) {
+          clearEntries(parent);
+        } else {
+          for (let i = start; i <= oldEnd; i++) disposeEntry(entries[i]);
         }
-        nextRef = node;
+        const frag = document.createDocumentFragment();
+        for (let i = start; i <= newEnd; i++) frag.appendChild(newEntries[i].node);
+        parent.insertBefore(frag, anchor);
+      } else {
+        // Dispose removed entries (any old middle entry not reused).
+        for (let i = start; i <= oldEnd; i++) {
+          if (!reused[i - start]) disposeEntry(entries[i]);
+        }
+
+        if (!moved) {
+          // Reused items are already in increasing order: only insert fresh
+          // nodes without running LIS.
+          let nextRef: Node = anchor;
+          for (let j = middleLength - 1; j >= 0; j--) {
+            const node = newEntries[start + j].node;
+            if (sources[j] === -1) parent.insertBefore(node, nextRef);
+            nextRef = node;
+          }
+        } else {
+          // Compute LIS of `sources` (ignoring -1 entries). Any reused entry
+          // whose index sits in the LIS is already in the correct relative DOM
+          // position and doesn't need to move — only non-LIS entries and
+          // freshly-created entries are inserted, so swapping two rows moves
+          // at most two nodes however long the list is.
+          const lisIndices = longestIncreasingSubsequence(sources);
+          let lisPtr = lisIndices.length - 1;
+          let nextRef: Node = anchor;
+          for (let j = middleLength - 1; j >= 0; j--) {
+            const node = newEntries[start + j].node;
+            if (sources[j] !== -1 && lisPtr >= 0 && lisIndices[lisPtr] === j) {
+              // In the LIS: leave in place, but it still anchors nextRef for
+              // items to its left. DOM order of LIS nodes is already correct
+              // relative to each other because LIS is increasing in oldIndex.
+              lisPtr--;
+            } else if (node.nextSibling !== nextRef) {
+              parent.insertBefore(node, nextRef);
+            }
+            nextRef = node;
+          }
+        }
       }
     }
 
@@ -842,10 +934,9 @@ export function switchMatch<T extends string | number>(
     let newNode: Node;
 
     if (renderFn) {
-      const scope = createScope(() => {
+      currentScope = createLazyScope(() => {
         newNode = renderBranch(renderFn);
       });
-      currentScope = scope;
     } else {
       if (__DEV__) {
         console.warn(
@@ -921,10 +1012,9 @@ export function Dynamic(props: DynamicProps): Node {
       newNode = document.createComment('dynamic:empty');
     } else {
       let instance: Node | null = null;
-      const scope = createScope(() => {
+      currentScope = createLazyScope(() => {
         instance = renderBranch(() => _createComponent(Comp, forwarded));
       });
-      currentScope = scope;
       newNode = instance!;
     }
 

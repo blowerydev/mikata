@@ -59,7 +59,7 @@ describe('JSX transform', () => {
   it('wraps dynamic attributes in renderEffect', () => {
     const output = transform(`const el = <div class={active()}>test</div>;`);
     expect(output).toContain('renderEffect');
-    expect(output).toContain('_setProp');
+    expect(output).toContain('_setClass');
     expect(output).toContain('active()');
   });
 
@@ -79,7 +79,7 @@ describe('JSX transform', () => {
   it('wraps object-literal native attributes when nested values are reactive', () => {
     const output = transform(`const el = <div class={{ active: isActive() }} />;`);
     expect(output).toContain('renderEffect');
-    expect(output).toContain('_setProp');
+    expect(output).toContain('_setClass');
     expect(output).toContain('isActive()');
   });
 
@@ -196,7 +196,7 @@ describe('JSX transform', () => {
     const output = transform(
       `const el = <p>Start <Link to="/a">A</Link>, then <Link to="/b">B</Link>.</p>;`,
     );
-    const firstInsert = output.indexOf('_insert(');
+    const firstInsert = output.indexOf('_insertNode(');
     const secondSlotRef = output.indexOf('firstChild.nextSibling.nextSibling.nextSibling');
 
     expect(firstInsert).toBeGreaterThan(-1);
@@ -482,5 +482,50 @@ describe('component spread ordering', () => {
     expect(idxVariant).toBeGreaterThan(-1);
     expect(idxOverrides).toBeGreaterThan(idxVariant);
     expect(idxDisabled).toBeGreaterThan(idxOverrides);
+  });
+});
+
+describe('SSR string-emitter target (generate: "ssr")', () => {
+  function transformSSR(code: string): string {
+    const result = transformSync(code, {
+      filename: 'test.tsx',
+      plugins: [
+        ['@babel/plugin-syntax-typescript', { isTSX: true }],
+        [mikataJSXPlugin, { generate: 'ssr', labels: false }],
+      ],
+    });
+    return result?.code ?? '';
+  }
+
+  it('bakes static nested trees into a single _ssr string without _template or runtime imports', () => {
+    const output = transformSSR(
+      `const el = <article class="card"><h1>Hello</h1><p>Static body</p></article>;`,
+    );
+    expect(output).toContain('from "@mikata/server"');
+    expect(output).not.toContain('@mikata/runtime');
+    expect(output).not.toContain('_template');
+    expect(output).toContain('_ssr("<article class=\\"card\\"><h1>Hello</h1><p>Static body</p></article>")');
+  });
+
+  it('drops event handlers and refs, and emits specialized attribute and child helpers', () => {
+    const output = transformSSR(
+      `const el = <button ref={btnRef} onClick={handle} class={cls()} style={st()} data-id={id} {...rest}>{name()}</button>;`,
+    );
+    expect(output).not.toContain('handle');
+    expect(output).not.toContain('btnRef');
+    expect(output).not.toContain('renderEffect');
+    expect(output).toContain('_ssrClass(cls())');
+    expect(output).toContain('_ssrStyle(st())');
+    expect(output).toContain('_ssrAttr("data-id", id)');
+    expect(output).toContain('_ssrSpread(rest)');
+    expect(output).toContain('_ssrInsert(name())');
+  });
+
+  it('uses _ssrEscape for text-guaranteed expressions and _ssrComponent for components', () => {
+    const output = transformSSR(
+      `const el = <div><Badge label={title} /><span>{String(count)}</span></div>;`,
+    );
+    expect(output).toContain('_ssrComponent(Badge,');
+    expect(output).toContain('_ssrEscape(String(count))');
   });
 });

@@ -5,7 +5,16 @@
  * scroll restoration), and exposes the Router interface.
  */
 
-import { signal, computed } from '@mikata/reactivity';
+import {
+  signal,
+  computed,
+  createScope,
+  createSelector,
+  renderEffect,
+  runWithOwner,
+  untrack,
+  type ReadSignal,
+} from '@mikata/reactivity';
 import type {
   Router,
   RouterOptions,
@@ -26,6 +35,115 @@ import { createNavigation } from './navigation';
 import { runGuards } from './guards';
 import { createScrollManager, type ScrollManager } from './scroll';
 import { normalizeBase, requestUrl, resolveTarget } from './path';
+
+const EMPTY_LOCATION: HistoryLocation = {
+  pathname: '/',
+  search: '',
+  hash: '',
+  state: null,
+  key: '',
+};
+
+/** Normalize trailing slashes on a logical route pathname (`'/a/'` -> `'/a'`, `'/'` -> `'/'`). */
+export function normalizeLogicalPath(path: string): string {
+  let end = path.length;
+  while (end > 0 && path.charCodeAt(end - 1) === 47) end--;
+  return end === 0 ? '/' : end === path.length ? path : path.slice(0, end);
+}
+
+function collectStrictPrefixes(normalized: string, out: Set<string>): void {
+  out.clear();
+  if (normalized.length <= 1) return;
+  let idx = normalized.indexOf('/', 1);
+  while (idx > 0) {
+    out.add(normalized.slice(0, idx));
+    idx = normalized.indexOf('/', idx + 1);
+  }
+}
+
+export interface ActivePathMatcher {
+  isExact: (logicalPath: string) => boolean;
+  acquirePrefix: (logicalPath: string) => ReadSignal<boolean>;
+  releasePrefix: (logicalPath: string) => void;
+  dispose: () => void;
+}
+
+const activePathMatchers = new WeakMap<Router, ActivePathMatcher>();
+
+/**
+ * Shared router-level active-state selector for `<Link>` components.
+ * Collapses O(N links) reactive updates per navigation to O(depth), notifying
+ * only links whose exact or prefix match status actually flipped.
+ */
+export function getActivePathMatcher(router: Router): ActivePathMatcher {
+  let matcher = activePathMatchers.get(router);
+  if (matcher) return matcher;
+
+  let isExact!: (logicalPath: string) => boolean;
+  let activePrefixes = new Set<string>();
+  let nextPrefixes = new Set<string>();
+  const prefixEntries = new Map<
+    string,
+    { read: ReadSignal<boolean>; write: (v: boolean) => void; refs: number }
+  >();
+
+  const scope = runWithOwner(null, () =>
+    createScope(() => {
+      const normalizedPath = computed(() => normalizeLogicalPath(router.path()));
+      isExact = createSelector(normalizedPath);
+      collectStrictPrefixes(untrack(normalizedPath), activePrefixes);
+
+      renderEffect(() => {
+        const next = normalizedPath();
+        collectStrictPrefixes(next, nextPrefixes);
+        for (const p of activePrefixes) {
+          if (!nextPrefixes.has(p)) {
+            prefixEntries.get(p)?.write(false);
+          }
+        }
+        for (const p of nextPrefixes) {
+          if (!activePrefixes.has(p)) {
+            prefixEntries.get(p)?.write(true);
+          }
+        }
+        const tmp = activePrefixes;
+        activePrefixes = nextPrefixes;
+        nextPrefixes = tmp;
+      });
+    }),
+  );
+
+  matcher = {
+    isExact,
+    acquirePrefix(logicalPath: string): ReadSignal<boolean> {
+      let entry = prefixEntries.get(logicalPath);
+      if (!entry) {
+        const [read, write] = signal(activePrefixes.has(logicalPath));
+        entry = { read, write, refs: 0 };
+        prefixEntries.set(logicalPath, entry);
+      }
+      entry.refs++;
+      return entry.read;
+    },
+    releasePrefix(logicalPath: string): void {
+      const entry = prefixEntries.get(logicalPath);
+      if (!entry) return;
+      entry.refs--;
+      if (entry.refs <= 0) {
+        prefixEntries.delete(logicalPath);
+      }
+    },
+    dispose(): void {
+      scope.dispose();
+      prefixEntries.clear();
+      activePrefixes.clear();
+      nextPrefixes.clear();
+    },
+  };
+
+  activePathMatchers.set(router, matcher);
+  return matcher;
+}
 
 // ---------------------------------------------------------------------------
 // createRouter
@@ -271,7 +389,15 @@ export function createRouter(options: RouterOptions): Router {
   // ---------------------------------------------------------------------------
 
   function resolve(to: NavigateTarget) {
-    return resolveTarget(to, base, location(), historyMode === 'hash');
+    const raw = typeof to === 'string' ? to : to.path;
+    const isRelative =
+      raw.length > 0 && (raw.charCodeAt(0) === 63 || raw.charCodeAt(0) === 35);
+    return resolveTarget(
+      to,
+      base,
+      isRelative ? location() : EMPTY_LOCATION,
+      historyMode === 'hash',
+    );
   }
 
   async function navigate(
@@ -332,10 +458,11 @@ export function createRouter(options: RouterOptions): Router {
       currentIndex = history.location.index;
 
       setLocation(history.location);
-      // Update reactive state
-      resolveAndSet(pathname, search, hashPart);
+      // Reuse the provisional match we already built for guards instead of
+      // re-matching the route tree and re-parsing search params.
+      setCurrentRoute(provisionalRoute);
 
-      const newRoute = currentRoute();
+      const newRoute = provisionalRoute;
       work.start(newRoute, history.location, false, () => {
         if (opts.scroll === false || !scrollManager) return;
         if (typeof opts.scroll === 'object') {
@@ -439,6 +566,11 @@ export function createRouter(options: RouterOptions): Router {
     dispose() {
       if (disposed) return;
       disposed = true;
+      const matcher = activePathMatchers.get(router);
+      if (matcher) {
+        matcher.dispose();
+        activePathMatchers.delete(router);
+      }
       attempt?.abort();
       setIsNavigating(false);
       componentGuards.clear();

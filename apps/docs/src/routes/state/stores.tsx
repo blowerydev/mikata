@@ -111,7 +111,7 @@ export default function Stores() {
             <td>
               <code>setStore(draft =&gt; ...)</code>
             </td>
-            <td>Mutates the internal reactive draft inside a batch.</td>
+            <td>Mutates the internal reactive draft; consecutive updates auto-batch on the microtask.</td>
           </tr>
         </tbody>
       </table>

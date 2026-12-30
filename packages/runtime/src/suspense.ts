@@ -23,6 +23,7 @@ import { renderBranch } from './control-flow';
 import { resolveChildren } from './error-boundary';
 import { withoutHydration } from './adopt';
 import { _latestNode } from './replaced-nodes';
+import { isSSR } from './env';
 
 /**
  * Wire protocol between `Suspense` (runtime) and `createQuery` (store):
@@ -30,6 +31,30 @@ import { _latestNode } from './replaced-nodes';
  * to import the other. The registered shape is `{ register(isLoading) }`.
  */
 export const SUSPENSE_CONTEXT_KEY: symbol = Symbol.for('mikata:suspense-boundary');
+
+/**
+ * Wire protocol between `Suspense` (runtime) and `renderToStream` (server)
+ * for per-boundary out-of-order streaming.
+ */
+const SSR_STREAM_COLLECTOR_KEY: symbol = Symbol.for('mikata:ssr-stream-collector');
+
+interface SSRStreamCollector {
+  registerBoundary(
+    fallbackNode: Node,
+    getChildNode: () => Node,
+    ready: ReadSignal<boolean>,
+  ): Node;
+}
+
+function findSSRStreamCollector(): SSRStreamCollector | null {
+  let scope = getCurrentScope();
+  while (scope) {
+    const entry = scope.getContext(SSR_STREAM_COLLECTOR_KEY);
+    if (entry) return entry as SSRStreamCollector;
+    scope = scope.parent;
+  }
+  return null;
+}
 
 export interface SuspenseBoundary {
   /** Called by a suspending async source at creation. */
@@ -116,6 +141,16 @@ export function Suspense(props: SuspenseProps): Node {
   // fallback in over them until the data arrives.
   if (childNode.parentNode) {
     childNode.parentNode.replaceChild(fallbackNode, childNode);
+  }
+
+  // Per-boundary out-of-order streaming: during `renderToStream()`, wrap only
+  // this Suspense boundary's fallback in a replaceable slot so the outer
+  // static shell stays untouched and sibling boundaries stream independently.
+  if (isSSR()) {
+    const collector = findSSRStreamCollector();
+    if (collector) {
+      return collector.registerBoundary(fallbackNode, () => _latestNode(childNode), ready);
+    }
   }
 
   let currentNode: Node = fallbackNode;

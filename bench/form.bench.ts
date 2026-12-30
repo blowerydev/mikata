@@ -1,4 +1,5 @@
-import { bench, describe } from 'vitest';
+import { afterAll, bench, describe } from 'vitest';
+import { createScope, effect, flushSync, renderEffect } from '@mikata/reactivity';
 import { createForm, getPath, setPath } from '@mikata/form';
 
 let sink = 0;
@@ -72,6 +73,53 @@ describe('@mikata/form', () => {
       rows.move(i, 499 - i);
       sink += rows.entries().length;
     }
+  });
+
+  // Realistic 100-field bound form with per-field value + error bindings and dirty indicator
+  const boundInitial: Record<string, string> = {};
+  for (let i = 0; i < 100; i++) boundInitial[`f${i}`] = `initial-${i}`;
+  const boundForm = createForm({
+    initialValues: boundInitial,
+    clearInputErrorOnChange: true,
+  });
+  let boundUpdates = 0;
+  const boundScope = createScope(() => {
+    for (let i = 0; i < 100; i++) {
+      const props = boundForm.getInputProps(`f${i}`, { withFocus: false });
+      renderEffect(() => {
+        boundUpdates += String(props.value ?? '').length;
+      });
+      renderEffect(() => {
+        boundUpdates += props.error?.() ? 1 : 0;
+      });
+    }
+    effect(() => {
+      boundUpdates += boundForm.isDirty() ? 1 : 0;
+    });
+  });
+  flushSync();
+
+  bench('type into 1 field on 100-field bound form 500 times', () => {
+    for (let i = 0; i < 500; i++) {
+      if (i % 10 === 0) boundForm.setFieldError('f0', 'Invalid');
+      boundForm.setFieldValue('f0', `typed-${i}`);
+    }
+    flushSync();
+    sink = boundUpdates;
+  });
+
+  bench('consecutive setFieldValue across 10 fields 100 times', () => {
+    for (let i = 0; i < 100; i++) {
+      for (let f = 0; f < 10; f++) {
+        boundForm.setFieldValue(`f${f}`, `batch-${i}-${f}`);
+      }
+    }
+    flushSync();
+    sink = boundUpdates;
+  });
+
+  afterAll(() => {
+    boundScope.dispose();
   });
 });
 

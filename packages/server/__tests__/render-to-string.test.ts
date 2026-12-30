@@ -411,4 +411,133 @@ describe('concurrent SSR and renderToStream', () => {
     expect(end.done).toBe(true);
     expect(onAllReady).toHaveBeenCalledTimes(1);
   });
+
+  it('renderToStream streams independent Suspense boundaries out-of-order without wrapping static shell', async () => {
+    const { renderToStream } = await import('../src/index');
+    const { Suspense } = await import('@mikata/runtime');
+    const { createQuery } = await import('@mikata/store');
+
+    let resolveFast!: (val: string) => void;
+    let resolveSlow!: (val: string) => void;
+
+    const stream = renderToStream(() => {
+      const main = document.createElement('main');
+      const header = document.createElement('h1');
+      header.textContent = 'Static Shell';
+      main.appendChild(header);
+
+      main.appendChild(
+        Suspense({
+          fallback: () => {
+            const p = document.createElement('p');
+            p.textContent = 'Loading fast...';
+            return p;
+          },
+          children: () => {
+            const q = createQuery({
+              key: () => 'fast-boundary',
+              fn: () => new Promise<string>((r) => { resolveFast = r; }),
+              suspend: true,
+            });
+            const span = document.createElement('span');
+            _insert(span, () => q.data() ?? 'pending');
+            return span;
+          },
+        }),
+      );
+
+      main.appendChild(
+        Suspense({
+          fallback: () => {
+            const p = document.createElement('p');
+            p.textContent = 'Loading slow...';
+            return p;
+          },
+          children: () => {
+            const q = createQuery({
+              key: () => 'slow-boundary',
+              fn: () => new Promise<string>((r) => { resolveSlow = r; }),
+              suspend: true,
+            });
+            const span = document.createElement('span');
+            _insert(span, () => q.data() ?? 'pending');
+            return span;
+          },
+        }),
+      );
+
+      return main;
+    });
+
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+
+    // Chunk 1: unwrapped static shell + two per-boundary fallback slots
+    const chunk1 = await reader.read();
+    expect(chunk1.done).toBe(false);
+    const html1 = decoder.decode(chunk1.value);
+    expect(html1.startsWith('<main><h1>Static Shell</h1>')).toBe(true);
+    expect(html1).toContain('Loading fast...');
+    expect(html1).toContain('Loading slow...');
+
+    // Resolve fast boundary while slow is still pending — streams immediately!
+    resolveFast('FastData');
+    const chunk2 = await reader.read();
+    expect(chunk2.done).toBe(false);
+    const html2 = decoder.decode(chunk2.value);
+    expect(html2).toContain('<span>FastData</span>');
+    expect(html2).not.toContain('SlowData');
+    expect(html2).not.toContain('__MIKATA_STATE__');
+
+    // Resolve slow boundary — streams final boundary + state script
+    resolveSlow('SlowData');
+    const chunk3 = await reader.read();
+    expect(chunk3.done).toBe(false);
+    const html3 = decoder.decode(chunk3.value);
+    expect(html3).toContain('<span>SlowData</span>');
+    expect(html3).toContain('__MIKATA_STATE__');
+
+    const end = await reader.read();
+    expect(end.done).toBe(true);
+  });
+});
+
+describe('SSR string-emitter helpers (_ssr*)', () => {
+  it('distinguishes trusted _ssr markup from untrusted user strings and renders attrs/styles safely', async () => {
+    const {
+      _ssr,
+      _ssrEscape,
+      _ssrInsert,
+      _ssrClass,
+      _ssrStyle,
+      _ssrAttr,
+      _ssrSpread,
+      _ssrComponent,
+      renderToStaticString,
+      renderToString,
+    } = await import('../src/index');
+
+    const Child = (props: { label: string }) =>
+      _ssr(`<em>${_ssrEscape(props.label)}</em>`);
+
+    const renderPage = () =>
+      _ssr(
+        `<div${_ssrClass(['card', { active: true, hidden: false }])}` +
+        `${_ssrStyle({ backgroundColor: '#fff', opacity: 1 })}` +
+        `${_ssrAttr('data-id', '42')}` +
+        `${_ssrSpread({ title: 'a"b', disabled: true, onClick: () => {}, 'bad attr': 'x' })}>` +
+        `${_ssrInsert('<script>alert(1)</script>')}` +
+        `${_ssrInsert(_ssrComponent(Child, { label: 'Safe & Sound' }))}` +
+        `</div>`,
+      );
+
+    const expected =
+      '<div class="card active" style="background-color: #fff; opacity: 1;" data-id="42" title="a&quot;b" disabled>' +
+      '&lt;script&gt;alert(1)&lt;/script&gt;' +
+      '<em>Safe &amp; Sound</em>' +
+      '</div>';
+
+    expect(renderToStaticString(renderPage).html).toBe(expected);
+    expect((await renderToString(renderPage, { skipQueryCollection: true })).html).toBe(expected);
+  });
 });

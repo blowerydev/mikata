@@ -15,6 +15,7 @@ import {
   DELEGATED_EVENTS,
   REACTIVITY_MODULE,
   RUNTIME_MODULE,
+  SERVER_MODULE,
   VOID_ELEMENTS,
   type DeferredOp,
   type ElementPlan,
@@ -65,6 +66,14 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
   function addReactivityImport(state: PluginState, name: string): void {
     state.reactivityImports.add(name);
+  }
+
+  function addServerImport(state: PluginState, name: string): void {
+    state.serverImports.add(name);
+  }
+
+  function isSSRTarget(state: PluginState): boolean {
+    return state.opts.generate === 'ssr';
   }
 
   function buildElementPlan(
@@ -151,13 +160,18 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       } else if (t.isJSXElement(child)) {
         if (isComponent(child.openingElement.name)) {
           // Component child — treat as opaque Node to insert via marker.
-          const compExpr = transformComponent(child, state, scope);
+          const compExpr = isSSRTarget(state)
+            ? transformComponentSSR(child, state, scope)
+            : transformComponent(child, state, scope);
           plan.children.push({ kind: 'node', expr: compExpr });
         } else {
           plan.children.push(buildElementPlan(child, state, scope));
         }
       } else if (t.isJSXFragment(child)) {
-        plan.children.push({ kind: 'node', expr: transformFragment(child, state, scope) });
+        const fragExpr = isSSRTarget(state)
+          ? transformFragmentSSR(child, state, scope)
+          : transformFragment(child, state, scope);
+        plan.children.push({ kind: 'node', expr: fragExpr });
       }
     }
 
@@ -303,6 +317,36 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     return c.kind === 'dynamic' || c.kind === 'node';
   }
 
+  function buildPropWriteCall(
+    targetId: BabelTypes.Identifier,
+    propName: string,
+    expr: BabelTypes.Expression,
+    state: PluginState,
+  ): BabelTypes.CallExpression {
+    if (propName === 'class' || propName === 'className') {
+      addRuntimeImport(state, '_setClass');
+      return t.callExpression(t.identifier('_setClass'), [targetId, expr]);
+    }
+    if (propName === 'style') {
+      addRuntimeImport(state, '_setStyle');
+      return t.callExpression(t.identifier('_setStyle'), [targetId, expr]);
+    }
+    if (propName.startsWith('data-') || propName.startsWith('aria-')) {
+      addRuntimeImport(state, '_setAttr');
+      return t.callExpression(t.identifier('_setAttr'), [
+        targetId,
+        t.stringLiteral(propName),
+        expr,
+      ]);
+    }
+    addRuntimeImport(state, '_setProp');
+    return t.callExpression(t.identifier('_setProp'), [
+      targetId,
+      t.stringLiteral(propName),
+      expr,
+    ]);
+  }
+
   function emitOp(
     op: DeferredOp,
     targetId: BabelTypes.Identifier,
@@ -326,21 +370,15 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         ));
       }
     } else if (op.kind === 'reactive-attr') {
-      addRuntimeImport(state, '_setProp');
       addReactivityImport(state, 'renderEffect');
       stmts.push(t.expressionStatement(
         t.callExpression(t.identifier('renderEffect'), [
-          t.arrowFunctionExpression([], t.callExpression(t.identifier('_setProp'), [
-            targetId, t.stringLiteral(op.name), op.expr,
-          ])),
+          t.arrowFunctionExpression([], buildPropWriteCall(targetId, op.name, op.expr, state)),
         ])
       ));
     } else if (op.kind === 'runtime-attr') {
-      addRuntimeImport(state, '_setProp');
       stmts.push(t.expressionStatement(
-        t.callExpression(t.identifier('_setProp'), [
-          targetId, t.stringLiteral(op.name), op.expr,
-        ])
+        buildPropWriteCall(targetId, op.name, op.expr, state)
       ));
     } else if (op.kind === 'ref') {
       stmts.push(t.expressionStatement(t.callExpression(op.expr, [targetId])));
@@ -361,26 +399,23 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     state: PluginState,
     stmts: BabelTypes.Statement[]
   ): void {
-    addRuntimeImport(state, '_insert');
-    let valueArg: BabelTypes.Expression;
-    if (child.kind === 'dynamic') {
-      valueArg = child.reactive
-        ? t.arrowFunctionExpression([], child.expr)
-        : child.expr;
-    } else if (child.kind === 'node') {
-      // Wrap component / fragment insertions in an arrow so `_insert`'s
-      // function-accessor path evaluates them AFTER it has pushed a
-      // hydration frame for the target parent. If we pass the raw node
-      // expression, `_createComponent` runs before `_insert` — its
-      // internal `cloneNode` then adopts from whatever outer frame was
-      // active, which can grab the wrong SSR node and leave the real
-      // children as dead orphans. Adds a disposed-immediately
-      // renderEffect (no tracked sources → auto-dispose), negligible
-      // overhead.
-      valueArg = t.arrowFunctionExpression([], child.expr);
-    } else {
+    if (child.kind === 'node') {
+      // Static component / fragment child: `_insertNode` frames the parent
+      // during hydration without allocating an auto-disposed `renderEffect`.
+      addRuntimeImport(state, '_insertNode');
+      const args: BabelTypes.Expression[] = [
+        parentId,
+        t.arrowFunctionExpression([], child.expr),
+      ];
+      if (markerId) args.push(markerId);
+      stmts.push(t.expressionStatement(t.callExpression(t.identifier('_insertNode'), args)));
       return;
     }
+    if (child.kind !== 'dynamic') return;
+    addRuntimeImport(state, '_insert');
+    const valueArg: BabelTypes.Expression = child.reactive
+      ? t.arrowFunctionExpression([], child.expr)
+      : child.expr;
     const args: BabelTypes.Expression[] = [parentId, valueArg];
     if (markerId) args.push(markerId);
     stmts.push(t.expressionStatement(t.callExpression(t.identifier('_insert'), args)));
@@ -536,6 +571,306 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     stmts.push(t.returnStatement(rootId));
     return t.callExpression(t.arrowFunctionExpression([], t.blockStatement(stmts)), []);
+  }
+
+  // ---------------------------------------------------------------------------
+  // SSR string-emitter target (`generate: 'ssr'`)
+  // ---------------------------------------------------------------------------
+
+  type SSRPart = string | BabelTypes.Expression;
+
+  function pushSSRStatic(parts: SSRPart[], text: string): void {
+    if (!text) return;
+    if (parts.length > 0 && typeof parts[parts.length - 1] === 'string') {
+      parts[parts.length - 1] = (parts[parts.length - 1] as string) + text;
+    } else {
+      parts.push(text);
+    }
+  }
+
+  function escapeTemplateRaw(s: string): string {
+    return s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+  }
+
+  function buildSSRExpr(parts: SSRPart[]): BabelTypes.Expression {
+    if (parts.length === 0) return t.stringLiteral('');
+    if (parts.length === 1 && typeof parts[0] === 'string') {
+      return t.stringLiteral(parts[0]);
+    }
+    const quasis: BabelTypes.TemplateElement[] = [];
+    const expressions: BabelTypes.Expression[] = [];
+    let currentStatic = '';
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
+      if (typeof part === 'string') {
+        currentStatic += part;
+      } else {
+        quasis.push(
+          t.templateElement({ raw: escapeTemplateRaw(currentStatic), cooked: currentStatic }, false),
+        );
+        currentStatic = '';
+        expressions.push(part);
+      }
+    }
+    quasis.push(
+      t.templateElement({ raw: escapeTemplateRaw(currentStatic), cooked: currentStatic }, true),
+    );
+    return t.templateLiteral(quasis, expressions);
+  }
+
+  function emitPlanSSR(
+    plan: Plan,
+    parts: SSRPart[],
+    state: PluginState,
+    scope?: Scope,
+    parentTag?: string,
+  ): void {
+    if (plan.kind === 'text') {
+      pushSSRStatic(
+        parts,
+        parentTag === 'style' || parentTag === 'script' ? plan.text : escapeHtml(plan.text),
+      );
+      return;
+    }
+    if (plan.kind === 'dynamic') {
+      if (isText(plan.expr, scope)) {
+        addServerImport(state, '_ssrEscape');
+        parts.push(t.callExpression(t.identifier('_ssrEscape'), [plan.expr]));
+      } else {
+        addServerImport(state, '_ssrInsert');
+        parts.push(t.callExpression(t.identifier('_ssrInsert'), [plan.expr]));
+      }
+      return;
+    }
+    if (plan.kind === 'node') {
+      addServerImport(state, '_ssrInsert');
+      parts.push(t.callExpression(t.identifier('_ssrInsert'), [plan.expr]));
+      return;
+    }
+
+    const tag = plan.tag.toLowerCase();
+    let open = `<${tag}`;
+    for (const [name, value] of plan.bakedAttrs) {
+      open += value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`;
+    }
+    pushSSRStatic(parts, open);
+
+    let rawInnerHtmlExpr: BabelTypes.Expression | null = null;
+    let textContentExpr: BabelTypes.Expression | null = null;
+
+    for (const op of plan.deferredOps) {
+      if (op.kind === 'event' || op.kind === 'ref') continue;
+      if (op.kind === 'spread') {
+        addServerImport(state, '_ssrSpread');
+        parts.push(t.callExpression(t.identifier('_ssrSpread'), [op.expr]));
+      } else {
+        const name = op.name;
+        if (name === 'innerHTML') {
+          rawInnerHtmlExpr = op.expr;
+        } else if (name === 'textContent' || name === 'innerText') {
+          textContentExpr = op.expr;
+        } else if (name === 'class' || name === 'className') {
+          addServerImport(state, '_ssrClass');
+          parts.push(t.callExpression(t.identifier('_ssrClass'), [op.expr]));
+        } else if (name === 'style') {
+          addServerImport(state, '_ssrStyle');
+          parts.push(t.callExpression(t.identifier('_ssrStyle'), [op.expr]));
+        } else {
+          const htmlName = Object.hasOwn(HTML_NAMES, name) ? HTML_NAMES[name]! : name;
+          addServerImport(state, '_ssrAttr');
+          parts.push(
+            t.callExpression(t.identifier('_ssrAttr'), [t.stringLiteral(htmlName), op.expr]),
+          );
+        }
+      }
+    }
+
+    pushSSRStatic(parts, '>');
+    if (VOID_ELEMENTS.has(tag)) return;
+
+    if (rawInnerHtmlExpr) {
+      parts.push(t.logicalExpression('??', rawInnerHtmlExpr, t.stringLiteral('')));
+    } else if (textContentExpr) {
+      addServerImport(state, '_ssrEscape');
+      parts.push(t.callExpression(t.identifier('_ssrEscape'), [textContentExpr]));
+    } else {
+      for (let i = 0; i < plan.children.length; i++) {
+        emitPlanSSR(plan.children[i]!, parts, state, scope, tag);
+      }
+    }
+    pushSSRStatic(parts, `</${tag}>`);
+  }
+
+  function transformNativeElementSSR(
+    node: BabelTypes.JSXElement,
+    state: PluginState,
+    scope?: Scope,
+  ): BabelTypes.Expression {
+    const plan = buildElementPlan(node, state, scope);
+    const parts: SSRPart[] = [];
+    emitPlanSSR(plan, parts, state, scope);
+    addServerImport(state, '_ssr');
+    return t.callExpression(t.identifier('_ssr'), [buildSSRExpr(parts)]);
+  }
+
+  function transformComponentSSR(
+    node: BabelTypes.JSXElement,
+    state: PluginState,
+    scope?: Scope,
+  ): BabelTypes.Expression {
+    const opening = node.openingElement;
+    const componentExpr = jsxNameToExpression(opening.name);
+
+    addServerImport(state, '_ssrComponent');
+
+    const mergeChunks: BabelTypes.Expression[] = [];
+    let propsProperties: BabelTypes.ObjectProperty[] = [];
+    let hasSpread = false;
+
+    const flushPropsChunk = (): void => {
+      if (propsProperties.length > 0) {
+        mergeChunks.push(t.objectExpression(propsProperties as any[]));
+        propsProperties = [];
+      }
+    };
+
+    for (const attr of opening.attributes) {
+      if (t.isJSXSpreadAttribute(attr)) {
+        hasSpread = true;
+        flushPropsChunk();
+        mergeChunks.push(attr.argument);
+        continue;
+      }
+
+      const name = (attr as BabelTypes.JSXAttribute).name;
+      if (!t.isJSXIdentifier(name)) continue;
+      const propName = name.name;
+      const value = getAttrValue((attr as BabelTypes.JSXAttribute).value);
+
+      const isValidIdentifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(propName);
+      const keyNode: BabelTypes.Identifier | BabelTypes.StringLiteral = isValidIdentifier
+        ? t.identifier(propName)
+        : t.stringLiteral(propName);
+
+      if (isPotentiallyReactive(value, scope)) {
+        propsProperties.push(
+          t.objectMethod(
+            'get',
+            keyNode,
+            [],
+            t.blockStatement([t.returnStatement(value)]),
+          ) as any,
+        );
+      } else {
+        propsProperties.push(t.objectProperty(keyNode, value));
+      }
+    }
+
+    const rawChildren = node.children.filter(
+      (child) => !t.isJSXText(child) || child.value.trim() !== '',
+    );
+
+    if (rawChildren.length > 0) {
+      const childExprs: BabelTypes.Expression[] = [];
+      for (const child of rawChildren) {
+        if (t.isJSXText(child)) {
+          const text = child.value.replace(/\s+/g, ' ').trim();
+          if (text) childExprs.push(t.stringLiteral(text));
+        } else if (t.isJSXExpressionContainer(child)) {
+          if (!t.isJSXEmptyExpression(child.expression)) {
+            childExprs.push(child.expression);
+          }
+        } else if (t.isJSXElement(child)) {
+          if (isComponent(child.openingElement.name)) {
+            childExprs.push(transformComponentSSR(child, state, scope));
+          } else {
+            childExprs.push(transformNativeElementSSR(child, state, scope));
+          }
+        } else if (t.isJSXFragment(child)) {
+          childExprs.push(transformFragmentSSR(child, state, scope));
+        }
+      }
+
+      if (childExprs.length === 1) {
+        propsProperties.push(
+          t.objectMethod(
+            'get',
+            t.identifier('children'),
+            [],
+            t.blockStatement([t.returnStatement(childExprs[0]!)]),
+          ) as any,
+        );
+      } else if (childExprs.length > 1) {
+        propsProperties.push(
+          t.objectMethod(
+            'get',
+            t.identifier('children'),
+            [],
+            t.blockStatement([t.returnStatement(t.arrayExpression(childExprs))]),
+          ) as any,
+        );
+      }
+    }
+
+    if (hasSpread) {
+      flushPropsChunk();
+      addServerImport(state, '_ssrMergeProps');
+      return t.callExpression(t.identifier('_ssrComponent'), [
+        componentExpr,
+        t.callExpression(t.identifier('_ssrMergeProps'), mergeChunks),
+      ]);
+    }
+
+    const propsObj = t.objectExpression(propsProperties as any[]);
+    return t.callExpression(t.identifier('_ssrComponent'), [componentExpr, propsObj]);
+  }
+
+  function transformFragmentSSR(
+    node: BabelTypes.JSXFragment,
+    state: PluginState,
+    scope?: Scope,
+  ): BabelTypes.Expression {
+    const parts: SSRPart[] = [];
+    for (const child of node.children) {
+      if (t.isJSXText(child)) {
+        const text = cleanJSXText(child.value);
+        if (text) pushSSRStatic(parts, escapeHtml(text));
+      } else if (t.isJSXExpressionContainer(child)) {
+        if (!t.isJSXEmptyExpression(child.expression)) {
+          const expr = child.expression;
+          if (t.isStringLiteral(expr) || t.isNumericLiteral(expr)) {
+            pushSSRStatic(parts, escapeHtml(String(expr.value)));
+          } else if (isText(expr, scope)) {
+            addServerImport(state, '_ssrEscape');
+            parts.push(t.callExpression(t.identifier('_ssrEscape'), [expr]));
+          } else {
+            addServerImport(state, '_ssrInsert');
+            parts.push(t.callExpression(t.identifier('_ssrInsert'), [expr]));
+          }
+        }
+      } else if (t.isJSXElement(child)) {
+        if (isComponent(child.openingElement.name)) {
+          addServerImport(state, '_ssrInsert');
+          parts.push(
+            t.callExpression(t.identifier('_ssrInsert'), [
+              transformComponentSSR(child, state, scope),
+            ]),
+          );
+        } else {
+          const plan = buildElementPlan(child, state, scope);
+          emitPlanSSR(plan, parts, state, scope);
+        }
+      } else if (t.isJSXFragment(child)) {
+        addServerImport(state, '_ssrInsert');
+        parts.push(
+          t.callExpression(t.identifier('_ssrInsert'), [
+            transformFragmentSSR(child, state, scope),
+          ]),
+        );
+      }
+    }
+    addServerImport(state, '_ssr');
+    return t.callExpression(t.identifier('_ssr'), [buildSSRExpr(parts)]);
   }
 
   function transformComponent(
@@ -710,6 +1045,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     pre() {
       this.runtimeImports = new Set();
       this.reactivityImports = new Set();
+      this.serverImports = new Set();
       this.templateCount = 0;
       this.templateDeclarations = [];
     },
@@ -727,9 +1063,13 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
             return;
           }
           const node = path.node;
-          const result = isComponent(node.openingElement.name)
-            ? transformComponent(node, state, path.scope)
-            : transformNativeElement(node, state, path.scope);
+          const result = isSSRTarget(state)
+            ? isComponent(node.openingElement.name)
+              ? transformComponentSSR(node, state, path.scope)
+              : transformNativeElementSSR(node, state, path.scope)
+            : isComponent(node.openingElement.name)
+              ? transformComponent(node, state, path.scope)
+              : transformNativeElement(node, state, path.scope);
           path.replaceWith(result);
         },
       },
@@ -739,7 +1079,11 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           if (path.findParent((p) => t.isJSXElement(p.node) || t.isJSXFragment(p.node))) {
             return;
           }
-          path.replaceWith(transformFragment(path.node, state, path.scope));
+          path.replaceWith(
+            isSSRTarget(state)
+              ? transformFragmentSSR(path.node, state, path.scope)
+              : transformFragment(path.node, state, path.scope),
+          );
         },
       },
 
@@ -793,6 +1137,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       const program = state.ast.program;
       const runtimeSource = this.opts.runtimeImportSource ?? RUNTIME_MODULE;
       const reactivitySource = this.opts.reactivityImportSource ?? REACTIVITY_MODULE;
+      const serverSource = this.opts.serverImportSource ?? SERVER_MODULE;
 
       // Template declarations — emit after imports so `_template` is bound.
       if (this.templateDeclarations.length > 0) {
@@ -805,6 +1150,18 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           ])
         );
         program.body.unshift(...decls);
+      }
+
+      if (this.serverImports.size > 0) {
+        const specifiers = [...this.serverImports].map((name) =>
+          t.importSpecifier(t.identifier(name), t.identifier(name))
+        );
+        program.body.unshift(
+          t.importDeclaration(
+            specifiers,
+            t.stringLiteral(serverSource),
+          )
+        );
       }
 
       if (this.runtimeImports.size > 0) {

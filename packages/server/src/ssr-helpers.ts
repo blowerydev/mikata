@@ -1,0 +1,212 @@
+/**
+ * Runtime helpers emitted by `@mikata/compiler` when `generate: 'ssr'` is enabled.
+ *
+ * All exports are prefixed with `_` (compiler internals). Rendered elements
+ * return a branded `_SSRHtml` wrapper so `_ssrInsert` can distinguish trusted
+ * compiled markup from untrusted user strings (which are HTML-escaped).
+ */
+
+import { isValidAttributeName, type SNode } from './dom-shim';
+import { escapeAttr, escapeText, serializeNode } from './serialize';
+
+const SSR_HTML_BRAND = Symbol.for('mikata:ssr-html');
+
+export interface _SSRHtml {
+  readonly [SSR_HTML_BRAND]: true;
+  readonly t: string;
+  toString(): string;
+}
+
+class SSRHtml implements _SSRHtml {
+  readonly [SSR_HTML_BRAND] = true as const;
+  readonly t: string;
+
+  constructor(t: string) {
+    this.t = t;
+  }
+
+  toString(): string {
+    return this.t;
+  }
+}
+
+export function _isSSRHtml(value: unknown): value is _SSRHtml {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    (value as { [SSR_HTML_BRAND]?: unknown })[SSR_HTML_BRAND] === true
+  );
+}
+
+/** Wrap a trusted compiler-emitted HTML string as an `_SSRHtml` fragment. */
+export function _ssr(html: string): _SSRHtml {
+  return new SSRHtml(html);
+}
+
+/** Escape a dynamic text expression for SSR string output. */
+export function _ssrEscape(value: unknown): string {
+  if (value == null || typeof value === 'boolean') return '';
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'string') return escapeText(value);
+  if (_isSSRHtml(value)) return value.t;
+  return escapeText(String(value));
+}
+
+/** Render a general dynamic child (text, array, signal/getter, `_SSRHtml`, or `SNode`). */
+export function _ssrInsert(value: unknown): string {
+  while (typeof value === 'function') {
+    value = (value as () => unknown)();
+  }
+  if (value == null || typeof value === 'boolean') return '';
+  if (typeof value === 'string') return escapeText(value);
+  if (typeof value === 'number') return String(value);
+  if (_isSSRHtml(value)) return value.t;
+  if (Array.isArray(value)) {
+    let out = '';
+    for (let i = 0; i < value.length; i++) {
+      out += _ssrInsert(value[i]);
+    }
+    return out;
+  }
+  if (typeof value === 'object' && 'nodeType' in value) {
+    return serializeNode(value as SNode);
+  }
+  return escapeText(String(value));
+}
+
+function resolveSSRClass(value: unknown): string {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    let out = '';
+    for (let i = 0; i < value.length; i++) {
+      const part = resolveSSRClass(value[i]);
+      if (part) out = out ? `${out} ${part}` : part;
+    }
+    return out;
+  }
+  if (typeof value === 'object') {
+    let out = '';
+    const record = value as Record<string, unknown>;
+    for (const k in record) {
+      if (record[k]) out = out ? `${out} ${k}` : k;
+    }
+    return out;
+  }
+  return '';
+}
+
+/** Emit a ` class="..."` attribute fragment (or empty string if empty). */
+export function _ssrClass(value: unknown): string {
+  const cls = resolveSSRClass(value);
+  return cls ? ` class="${escapeAttr(cls)}"` : '';
+}
+
+const MAX_KEBAB_CACHE = 512;
+const KEBAB_CACHE = new Map<string, string>();
+
+function toKebabCase(prop: string): string {
+  if (prop.charCodeAt(0) === 45) return prop; // CSS custom property `--*`
+  let cached = KEBAB_CACHE.get(prop);
+  if (cached !== undefined) return cached;
+  cached = prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+  if (KEBAB_CACHE.size >= MAX_KEBAB_CACHE) KEBAB_CACHE.clear();
+  KEBAB_CACHE.set(prop, cached);
+  return cached;
+}
+
+/** Emit a ` style="..."` attribute fragment from a string or style object. */
+export function _ssrStyle(value: unknown): string {
+  if (value == null || value === false) return '';
+  if (typeof value === 'string') {
+    return value ? ` style="${escapeAttr(value)}"` : '';
+  }
+  if (typeof value === 'object') {
+    let css = '';
+    const record = value as Record<string, unknown>;
+    for (const k in record) {
+      const v = record[k];
+      if (v == null || v === false) continue;
+      const decl = `${toKebabCase(k)}: ${String(v)};`;
+      css = css ? `${css} ${decl}` : decl;
+    }
+    return css ? ` style="${escapeAttr(css)}"` : '';
+  }
+  return '';
+}
+
+const SSR_ATTR_NAMES: Record<string, string> = {
+  className: 'class',
+  htmlFor: 'for',
+  defaultValue: 'value',
+  defaultChecked: 'checked',
+  acceptCharset: 'accept-charset',
+  httpEquiv: 'http-equiv',
+};
+
+function isEventPropName(key: string): boolean {
+  if (key.length < 3 || key.charCodeAt(0) !== 111 || key.charCodeAt(1) !== 110) return false;
+  const c2 = key.charCodeAt(2);
+  if (c2 >= 65 && c2 <= 90) return true;
+  if (c2 < 97 || c2 > 122) return false;
+  for (let i = 3; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    if (c < 97 || c > 122) return false;
+  }
+  return true;
+}
+
+/** Emit a single HTML attribute fragment (or empty string if omitted/unsafe). */
+export function _ssrAttr(name: string, value: unknown): string {
+  if (
+    name === 'children' ||
+    name === 'ref' ||
+    name === 'key' ||
+    name === 'innerHTML' ||
+    name === 'textContent' ||
+    name === 'innerText' ||
+    name === 'indeterminate' ||
+    isEventPropName(name)
+  ) {
+    return '';
+  }
+  if (name === 'class' || name === 'className') return _ssrClass(value);
+  if (name === 'style') return _ssrStyle(value);
+  if (value == null || value === false) return '';
+  const attrName = Object.hasOwn(SSR_ATTR_NAMES, name) ? SSR_ATTR_NAMES[name]! : name;
+  if (!isValidAttributeName(attrName)) return '';
+  if (value === true) return ` ${attrName}`;
+  return ` ${attrName}="${escapeAttr(String(value))}"`;
+}
+
+/** Emit HTML attribute fragments for a JSX `{...spread}` object. */
+export function _ssrSpread(props: Record<string, unknown> | null | undefined): string {
+  if (!props || typeof props !== 'object') return '';
+  let out = '';
+  for (const k in props) {
+    out += _ssrAttr(k, props[k]);
+  }
+  return out;
+}
+
+/** Invoke a component function directly in SSR string-emitter mode. */
+export function _ssrComponent<P>(
+  component: (props: P) => unknown,
+  props: P,
+): unknown {
+  return component(props);
+}
+
+/** Merge props objects while preserving reactive getters in SSR string-emitter mode. */
+export function _ssrMergeProps(
+  ...sources: Array<Record<string, unknown> | null | undefined>
+): Record<string, unknown> {
+  const target: Record<string, unknown> = {};
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i];
+    if (!src) continue;
+    const descriptors = Object.getOwnPropertyDescriptors(src);
+    Object.defineProperties(target, descriptors);
+  }
+  return target;
+}

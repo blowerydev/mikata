@@ -14,7 +14,6 @@ import {
   type ReactiveNode,
   cleanupSources,
   cleanupStaleSources,
-  cleanupPropertySources,
   clearSubscribers,
   beginDependencyTracking,
   pushSubscriber,
@@ -46,18 +45,18 @@ class EffectNode implements ReactiveNode {
   _subscribers: ReactiveNode[] = NO_NODES;
   _version = 0;
   _dirty = false;
-  _hasPropertyDeps = false;
   _priority: 'render' | 'user';
   _cleanup: (() => void) | void = undefined;
   /**
    * Version snapshot used to skip effect re-runs when computed sources
    * revalidate to the same value. The one-source case is kept in scalar
    * fields because it is the hot path for DOM bindings and fanout effects;
-   * multi-source effects lazily allocate the Map.
+   * multi-source effects lazily allocate a parallel number array aligned
+   * with `_sources` (avoiding per-run Map allocation and hashing).
    */
   _singleSource: ReactiveNode | undefined = undefined;
   _singleSourceVersion: number | undefined = undefined;
-  _sourceVersions: Map<ReactiveNode, number> | undefined = undefined;
+  _sourceVersions: number[] = NO_NUMBERS;
   /**
    * Owns what one run creates: nested effects, child scopes and
    * `onCleanup` callbacks. Reset before every re-run and disposed with
@@ -91,9 +90,12 @@ class EffectNode implements ReactiveNode {
   }
 
   _dispose(): void {
-    unregisterNode(this);
+    if (__DEV__) unregisterNode(this);
     this._run = undefined;
     this._dirty = false;
+    this._singleSource = undefined;
+    this._singleSourceVersion = undefined;
+    if (this._sourceVersions.length > 0) this._sourceVersions.length = 0;
     try {
       try {
         this._runCleanup();
@@ -103,7 +105,6 @@ class EffectNode implements ReactiveNode {
     } finally {
       this._runScope = null;
       cleanupSources(this);
-      cleanupPropertySources(this);
       clearSubscribers(this);
       // Manual dispose: drop the owner's reference so a long-lived
       // scope doesn't accumulate dead effects.
@@ -118,25 +119,39 @@ EffectNode.prototype._run = function run(this: EffectNode): void {
   // Before re-running, force-revalidate computed sources and check
   // if any source actually changed value. This prevents re-running
   // effects when a computed recomputes to the same value.
-  // Skip this optimization when the effect has reactive proxy property
-  // deps, since those aren't tracked in _sources/_sourceVersions.
-  if (!this._hasPropertyDeps) {
-    const singleSource = this._singleSource;
-    const versions = this._sourceVersions;
-    if (singleSource) {
-      singleSource._revalidate?.();
-      if (singleSource._version === this._singleSourceVersion) return;
-    } else if (versions && versions.size > 0) {
-      // Force computeds to recompute
-      for (const source of this._sources) {
-        if (source._revalidate) {
-          source._revalidate();
+  const singleSource = this._singleSource;
+  if (singleSource) {
+    if (singleSource._revalidate) {
+      try {
+        if (!singleSource._revalidate() && singleSource._version === this._singleSourceVersion) {
+          return;
         }
+      } catch {
+        // Let `this._fn()` observe and handle/rethrow the upstream error.
       }
-      // Check if any version actually changed
+    } else if (singleSource._version === this._singleSourceVersion) {
+      return;
+    }
+  } else {
+    const sources = this._sources;
+    const versions = this._sourceVersions;
+    const len = sources.length;
+    if (len > 1 && versions.length === len) {
       let changed = false;
-      for (const [source, version] of versions) {
-        if (source._version !== version) {
+      for (let i = 0; i < len; i++) {
+        const source = sources[i]!;
+        if (source._revalidate) {
+          try {
+            if (source._revalidate()) {
+              changed = true;
+              break;
+            }
+          } catch {
+            changed = true;
+            break;
+          }
+        }
+        if (source._version !== versions[i]) {
           changed = true;
           break;
         }
@@ -157,8 +172,6 @@ EffectNode.prototype._run = function run(this: EffectNode): void {
   // Stable DOM bindings keep their indexed edges instead of unlinking
   // and re-linking on every flush.
   const trackEpoch = beginDependencyTracking();
-  cleanupPropertySources(this);
-  this._hasPropertyDeps = false;
 
   // Execute and track new dependencies inside the run scope.
   pushSubscriber(this, trackEpoch);
@@ -179,22 +192,29 @@ EffectNode.prototype._run = function run(this: EffectNode): void {
 
   // Snapshot source versions for next dirty check.
   const sources = this._sources;
-  if (sources.length === 1) {
+  const len = sources.length;
+  if (len === 1) {
     const source = sources[0]!;
     this._singleSource = source;
     this._singleSourceVersion = source._version;
+    if (this._sourceVersions.length > 0) this._sourceVersions.length = 0;
+  } else if (len > 1) {
+    this._singleSource = undefined;
+    this._singleSourceVersion = undefined;
+    let versions = this._sourceVersions;
+    if (versions === NO_NUMBERS) {
+      versions = new Array<number>(len);
+      this._sourceVersions = versions;
+    } else {
+      versions.length = len;
+    }
+    for (let i = 0; i < len; i++) {
+      versions[i] = sources[i]!._version;
+    }
   } else {
     this._singleSource = undefined;
     this._singleSourceVersion = undefined;
-  }
-  if (sources.length > 1) {
-    const map = this._sourceVersions ?? (this._sourceVersions = new Map());
-    if (map.size > 0) map.clear();
-    for (const source of sources) {
-      map.set(source, source._version);
-    }
-  } else if (this._sourceVersions && this._sourceVersions.size > 0) {
-    this._sourceVersions.clear();
+    if (this._sourceVersions.length > 0) this._sourceVersions.length = 0;
   }
 
   if (__DEV__) {
@@ -236,7 +256,6 @@ function createEffectNode(
   if (
     isRender &&
     node._sources.length === 0 &&
-    !node._hasPropertyDeps &&
     !node._cleanup
   ) {
     if (__DEV__) unregisterNode(node);

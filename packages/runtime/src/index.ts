@@ -2,7 +2,11 @@
 export {
   _createElement,
   _setProp,
+  _setClass,
+  _setStyle,
+  _setAttr,
   _insert,
+  _insertNode,
   _createFragment,
   _fragmentRoot,
   _spread,

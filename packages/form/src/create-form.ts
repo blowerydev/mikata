@@ -1,7 +1,6 @@
 import {
   signal,
   computed,
-  batch,
   untrack,
   effect,
   getCurrentScope,
@@ -68,6 +67,15 @@ export function createForm<Values extends object>(
   // Per-path signals for fine-grained field reads so typing into one field
   // doesn't notify inputs bound to unrelated fields.
   const fieldSignals = new Map<string, Signal<unknown>>();
+  let hasNestedFieldPaths = false;
+  // Per-path error & touched signals so setting/clearing one field's error or
+  // touched flag doesn't fan out to every other field in the form.
+  const errorSignals = new Map<string, Signal<FormError | undefined>>();
+  const touchedSignals = new Map<string, Signal<boolean>>();
+  // Incremental top-level dirty tracking: `isDirty()` stays O(1) on keystrokes
+  // instead of recursively deep-comparing the entire form object every time.
+  const dirtyRootKeys = new Set<string>();
+  const [isDirtySignal, setIsDirtySignal] = signal(false);
   // Memoized field-array handles per path so repeated calls share key state.
   const fieldArrays = new Map<string, FieldArrayHandle<any>>();
 
@@ -84,8 +92,27 @@ export function createForm<Values extends object>(
   function getFieldSignal(path: string): Signal<unknown> {
     let entry = fieldSignals.get(path);
     if (!entry) {
+      if (path.indexOf('.') >= 0) hasNestedFieldPaths = true;
       entry = signal<unknown>(getPath(untrack(valuesSignal), path));
       fieldSignals.set(path, entry);
+    }
+    return entry;
+  }
+
+  function getErrorSignal(path: string): Signal<FormError | undefined> {
+    let entry = errorSignals.get(path);
+    if (!entry) {
+      entry = signal<FormError | undefined>(untrack(errorsSignal)[path]);
+      errorSignals.set(path, entry);
+    }
+    return entry;
+  }
+
+  function getTouchedSignal(path: string): Signal<boolean> {
+    let entry = touchedSignals.get(path);
+    if (!entry) {
+      entry = signal<boolean>(!!untrack(touchedSignal)[path]);
+      touchedSignals.set(path, entry);
     }
     return entry;
   }
@@ -94,8 +121,59 @@ export function createForm<Values extends object>(
     return a === b || a.startsWith(b + '.') || b.startsWith(a + '.');
   }
 
+  function syncDirtyForRootKey(init: Values, cur: Values, rootKey: string): void {
+    const initHas = Object.prototype.hasOwnProperty.call(init, rootKey);
+    const curHas = Object.prototype.hasOwnProperty.call(cur, rootKey);
+    const equal =
+      initHas === curHas &&
+      deepEqual(
+        (init as Record<string, unknown>)[rootKey],
+        (cur as Record<string, unknown>)[rootKey],
+      );
+    if (equal) dirtyRootKeys.delete(rootKey);
+    else dirtyRootKeys.add(rootKey);
+    setIsDirtySignal(dirtyRootKeys.size > 0);
+  }
+
+  function recomputeAllDirty(init: Values, cur: Values): void {
+    dirtyRootKeys.clear();
+    const initRec = init as Record<string, unknown>;
+    const curRec = cur as Record<string, unknown>;
+    for (const k of Object.keys(initRec)) {
+      if (
+        !Object.prototype.hasOwnProperty.call(curRec, k) ||
+        !deepEqual(initRec[k], curRec[k])
+      ) {
+        dirtyRootKeys.add(k);
+      }
+    }
+    for (const k of Object.keys(curRec)) {
+      if (!Object.prototype.hasOwnProperty.call(initRec, k)) {
+        dirtyRootKeys.add(k);
+      }
+    }
+    setIsDirtySignal(dirtyRootKeys.size > 0);
+  }
+
   function writeValues(next: Values, changedPath?: string): void {
     setValuesSignal(() => next);
+    const init = untrack(initialSnapshot);
+    if (changedPath !== undefined) {
+      const dot = changedPath.indexOf('.');
+      const rootKey = dot >= 0 ? changedPath.slice(0, dot) : changedPath;
+      syncDirtyForRootKey(init, next, rootKey);
+      if (!hasNestedFieldPaths && dot < 0) {
+        const entry = fieldSignals.get(changedPath);
+        if (entry) {
+          const nextVal = (next as Record<string, unknown>)[changedPath];
+          entry[1](() => nextVal);
+        }
+        return;
+      }
+    } else {
+      recomputeAllDirty(init, next);
+    }
+
     for (const [path, [, setField]] of fieldSignals) {
       if (changedPath === undefined || pathsOverlap(path, changedPath)) {
         const nextVal = getPath(next, path);
@@ -104,7 +182,31 @@ export function createForm<Values extends object>(
     }
   }
 
-  const isDirtyComputed = computed(() => !deepEqual(initialSnapshot(), valuesSignal()));
+  function writeErrors(next: FormErrors, changedPath?: string): void {
+    setErrorsSignal(next);
+    if (changedPath !== undefined) {
+      const entry = errorSignals.get(changedPath);
+      if (entry) entry[1](() => next[changedPath]);
+      return;
+    }
+    for (const [path, [, setErr]] of errorSignals) {
+      const nextErr = next[path];
+      setErr(() => nextErr);
+    }
+  }
+
+  function writeTouched(next: Record<string, boolean>, changedPath?: string): void {
+    setTouchedSignal(next);
+    if (changedPath !== undefined) {
+      const entry = touchedSignals.get(changedPath);
+      if (entry) entry[1](!!next[changedPath]);
+      return;
+    }
+    for (const [path, [, setTouched]] of touchedSignals) {
+      setTouched(!!next[path]);
+    }
+  }
+
   const isValidComputed = computed(() => Object.keys(errorsSignal()).length === 0);
 
   function getValue<P extends FieldPath<Values>>(path: P): FieldPathValue<Values, P> {
@@ -175,72 +277,66 @@ export function createForm<Values extends object>(
     path: P,
     value: FieldPathValue<Values, P>,
   ): void {
-    batch(() => {
-      writeValues(setPath(untrack(valuesSignal), path, value), path);
-      if (clearInputErrorOnChange) clearFieldError(path);
-      if (validateInputOnChange) {
-        scheduleFieldValidation(path);
-      }
-    });
+    writeValues(setPath(untrack(valuesSignal), path, value), path);
+    if (clearInputErrorOnChange) clearFieldError(path);
+    if (validateInputOnChange) {
+      scheduleFieldValidation(path);
+    }
   }
 
   function setValues(next: Partial<Values> | ((prev: Values) => Values)): void {
-    batch(() => {
-      const current = untrack(valuesSignal);
-      const updated = typeof next === 'function'
-        ? next(current)
-        : ({ ...current, ...next } as Values);
-      writeValues(updated);
-    });
+    const current = untrack(valuesSignal);
+    const updated = typeof next === 'function'
+      ? next(current)
+      : ({ ...current, ...next } as Values);
+    writeValues(updated);
   }
 
   function reset(): void {
-    batch(() => {
-      writeValues(deepClone(untrack(initialSnapshot)));
-      setErrorsSignal({});
-      setTouchedSignal({});
-    });
+    writeValues(deepClone(untrack(initialSnapshot)));
+    writeErrors({});
+    writeTouched({});
   }
 
   function initialize(values: Values): void {
-    batch(() => {
-      const cloned = deepClone(values);
-      setInitialSnapshot(() => cloned);
-      writeValues(deepClone(cloned));
-      setErrorsSignal({});
-      setTouchedSignal({});
-    });
+    const cloned = deepClone(values);
+    setInitialSnapshot(() => cloned);
+    writeValues(deepClone(cloned));
+    writeErrors({});
+    writeTouched({});
   }
 
   function setErrors(errors: FormErrors): void {
-    setErrorsSignal({ ...errors });
+    writeErrors({ ...errors });
   }
 
   function setFieldError(path: string, error: FormError): void {
-    setErrorsSignal({ ...errorsSignal(), [path]: error });
+    const cur = untrack(errorsSignal);
+    if (Object.is(cur[path], error)) return;
+    writeErrors({ ...cur, [path]: error }, path);
   }
 
   function clearErrors(): void {
-    setErrorsSignal({});
+    writeErrors({});
   }
 
   function clearFieldError(path: string): void {
-    const cur = errorsSignal();
+    const cur = untrack(errorsSignal);
     if (!(path in cur)) return;
     const next = { ...cur };
     delete next[path];
-    setErrorsSignal(next);
+    writeErrors(next, path);
   }
 
   function validate(): { hasErrors: boolean; errors: FormErrors } {
     const errors = runValidator(validatorSpec, untrack(valuesSignal));
-    setErrorsSignal(errors);
+    writeErrors(errors);
     return { hasErrors: Object.keys(errors).length > 0, errors };
   }
 
   async function validateAsync(): Promise<{ hasErrors: boolean; errors: FormErrors }> {
     const errors = await runValidatorMaybeAsync(validatorSpec, untrack(valuesSignal));
-    setErrorsSignal(errors);
+    writeErrors(errors);
     return { hasErrors: Object.keys(errors).length > 0, errors };
   }
 
@@ -251,7 +347,7 @@ export function createForm<Values extends object>(
       runFieldValidation(path);
       // Return the current known state; the async result will update errors
       // when it resolves.
-      const existing = errorsSignal()[path] ?? null;
+      const existing = untrack(errorsSignal)[path] ?? null;
       return { hasError: !!existing, error: (existing as FormError) ?? null };
     }
     if (raw) {
@@ -269,14 +365,14 @@ export function createForm<Values extends object>(
   }
 
   function isDirty(path?: FieldPath<Values>): boolean {
-    if (path == null) return isDirtyComputed();
+    if (path == null) return isDirtySignal();
     return !deepEqual(getPath(initialSnapshot(), path), getFieldSignal(path)[0]());
   }
 
   function isTouched(path?: string): boolean {
+    if (path != null) return getTouchedSignal(path)[0]();
     const t = touchedSignal();
-    if (path == null) return Object.values(t).some(Boolean);
-    return !!t[path];
+    return Object.values(t).some(Boolean);
   }
 
   function getTouched(): Record<string, boolean> {
@@ -292,18 +388,20 @@ export function createForm<Values extends object>(
   }
 
   function resetTouched(): void {
-    setTouchedSignal({});
+    writeTouched({});
   }
 
   function resetDirty(): void {
     const snap = deepClone(untrack(valuesSignal));
     setInitialSnapshot(() => snap);
+    dirtyRootKeys.clear();
+    setIsDirtySignal(false);
   }
 
   function markTouched(path: string): void {
-    const cur = touchedSignal();
+    const cur = untrack(touchedSignal);
     if (cur[path]) return;
-    setTouchedSignal({ ...cur, [path]: true });
+    writeTouched({ ...cur, [path]: true }, path);
   }
 
   function getInputProps(path: string, opts: GetInputPropsOptions = {}): InputProps {
@@ -372,7 +470,7 @@ export function createForm<Values extends object>(
     }
 
     if (withError) {
-      props.error = () => errorsSignal()[path];
+      props.error = getErrorSignal(path)[0];
     }
 
     if (withFocus) {
@@ -387,49 +485,41 @@ export function createForm<Values extends object>(
 
   // ── Array helpers ────────────────────────────────
   function insertListItem(path: string, item: unknown, index?: number): void {
-    batch(() => {
-      const current = untrack(valuesSignal);
-      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
-      const next = list.slice();
-      if (index == null || index >= next.length) next.push(item);
-      else next.splice(index, 0, item);
-      writeValues(setPath(current, path, next), path);
-    });
+    const current = untrack(valuesSignal);
+    const list = (getPath(current, path) as unknown[] | undefined) ?? [];
+    const next = list.slice();
+    if (index == null || index >= next.length) next.push(item);
+    else next.splice(index, 0, item);
+    writeValues(setPath(current, path, next), path);
   }
 
   function removeListItem(path: string, index: number): void {
-    batch(() => {
-      const current = untrack(valuesSignal);
-      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
-      const next = list.slice();
-      next.splice(index, 1);
-      writeValues(setPath(current, path, next), path);
-      // Shift errors/touched for following indices.
-      shiftPathMap(path, index, -1, untrack(errorsSignal), setErrorsSignal);
-      shiftPathMap(path, index, -1, untrack(touchedSignal), setTouchedSignal);
-    });
+    const current = untrack(valuesSignal);
+    const list = (getPath(current, path) as unknown[] | undefined) ?? [];
+    const next = list.slice();
+    next.splice(index, 1);
+    writeValues(setPath(current, path, next), path);
+    // Shift errors/touched for following indices.
+    shiftPathMap(path, index, -1, untrack(errorsSignal), writeErrors);
+    shiftPathMap(path, index, -1, untrack(touchedSignal), writeTouched);
   }
 
   function reorderListItem(path: string, { from, to }: { from: number; to: number }): void {
-    batch(() => {
-      const current = untrack(valuesSignal);
-      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
-      if (from === to) return;
-      const next = list.slice();
-      const [item] = next.splice(from, 1);
-      next.splice(to, 0, item);
-      writeValues(setPath(current, path, next), path);
-    });
+    const current = untrack(valuesSignal);
+    const list = (getPath(current, path) as unknown[] | undefined) ?? [];
+    if (from === to) return;
+    const next = list.slice();
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    writeValues(setPath(current, path, next), path);
   }
 
   function replaceListItem(path: string, index: number, item: unknown): void {
-    batch(() => {
-      const current = untrack(valuesSignal);
-      const list = (getPath(current, path) as unknown[] | undefined) ?? [];
-      const next = list.slice();
-      next[index] = item;
-      writeValues(setPath(current, path, next), path);
-    });
+    const current = untrack(valuesSignal);
+    const list = (getPath(current, path) as unknown[] | undefined) ?? [];
+    const next = list.slice();
+    next[index] = item;
+    writeValues(setPath(current, path, next), path);
   }
 
   function getOrCreateFieldArray<T = unknown>(path: string): FieldArrayHandle<T> {
@@ -447,10 +537,10 @@ export function createForm<Values extends object>(
     onValid: (values: Values, event: Event) => void | Promise<void>,
     onInvalid?: (errors: FormErrors, event: Event) => void,
   ): void {
-    setErrorsSignal(errors);
+    writeErrors(errors);
     if (Object.keys(errors).length > 0) {
       // Mark all errored fields as touched so error UI shows immediately.
-      setTouchedSignal({
+      writeTouched({
         ...untrack(touchedSignal),
         ...Object.fromEntries(Object.keys(errors).map((k) => [k, true])),
       });

@@ -20,10 +20,14 @@ export interface MikataPluginOptions {
   dev?: boolean;
   /** Enable Hot Module Replacement (default: true in dev) */
   hmr?: boolean;
+  /** Output target: `'dom'` (default) or `'ssr'` string-emitter mode. */
+  generate?: 'dom' | 'ssr';
   /** Module specifier for compiled runtime helpers (default: '@mikata/runtime'). */
   runtimeImportSource?: string;
   /** Module specifier for compiled reactivity helpers (default: '@mikata/reactivity'). */
   reactivityImportSource?: string;
+  /** Module specifier for compiled SSR helpers (default: '@mikata/server'). */
+  serverImportSource?: string;
 }
 
 export default function mikata(options: MikataPluginOptions = {}): Plugin {
@@ -62,8 +66,10 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
           [syntaxTypeScript, { isTSX: true }],
           [mikataJSXPlugin, {
             labels: isDev,
+            generate: options.generate,
             runtimeImportSource: options.runtimeImportSource,
             reactivityImportSource: options.reactivityImportSource,
+            serverImportSource: options.serverImportSource,
           }],
         ],
         sourceMaps: true,
@@ -73,8 +79,8 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
 
       let transformedCode = result.code;
 
-      // Inject HMR boundary code in dev mode
-      if (enableHMR) {
+      // Inject HMR boundary code in dev mode (DOM target only)
+      if (enableHMR && options.generate !== 'ssr') {
         transformedCode = injectHMR(transformedCode, id);
       }
 

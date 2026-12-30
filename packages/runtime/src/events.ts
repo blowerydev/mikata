@@ -9,28 +9,34 @@ import { isSSR } from './env';
  * walking from `e.target` up through parents.
  */
 const DELEGATED_EVENTS = new Set<string>();
+const DELEGATED_EVENT_PROPS = new Map<string, string>();
 
 function delegatedEventHandler(e: Event): void {
-  const prop = `$$${e.type}`;
+  const prop = DELEGATED_EVENT_PROPS.get(e.type) ?? `$$${e.type}`;
+  const target = e.target as Node | null;
   let node: Node | null =
-    ((e.composedPath && e.composedPath()[0]) as Node) || (e.target as Node);
-  // Override currentTarget so handlers read the element they were attached to,
-  // not document. Retained across the walk — handlers typically read it once.
-  if (node) {
-    Object.defineProperty(e, 'currentTarget', {
-      configurable: true,
-      get() {
-        return node || document;
-      },
-    });
-  }
+    target && (target as { shadowRoot?: ShadowRoot | null }).shadowRoot && e.composedPath
+      ? ((e.composedPath()[0] as Node | undefined) ?? target)
+      : target;
+  let definedCurrentTarget = false;
   while (node) {
-    const handler = (node as any)[prop];
-    if (handler && !(node as any).disabled) {
+    const handler = (node as unknown as Record<string, EventListener | undefined>)[prop];
+    if (handler && !(node as unknown as { disabled?: boolean }).disabled) {
+      // Override currentTarget lazily only when a handler is actually invoked,
+      // avoiding Object.defineProperty overhead on non-matching bubbling events.
+      if (!definedCurrentTarget) {
+        definedCurrentTarget = true;
+        Object.defineProperty(e, 'currentTarget', {
+          configurable: true,
+          get() {
+            return node || document;
+          },
+        });
+      }
       handler.call(node, e);
       if (e.cancelBubble) return;
     }
-    node = node.parentNode || ((node as any).host as Node | null);
+    node = node.parentNode || ((node as unknown as { host?: Node | null }).host ?? null);
   }
 }
 
@@ -44,7 +50,12 @@ export function _delegate(
   // document would claim the event and the real `document.addEventListener`
   // wouldn't get attached the next time we run on the client.
   if (isSSR()) return;
-  (el as any)[`$$${eventName}`] = handler;
+  let prop = DELEGATED_EVENT_PROPS.get(eventName);
+  if (!prop) {
+    prop = `$$${eventName}`;
+    DELEGATED_EVENT_PROPS.set(eventName, prop);
+  }
+  (el as unknown as Record<string, EventListener>)[prop] = handler;
   if (!DELEGATED_EVENTS.has(eventName)) {
     DELEGATED_EVENTS.add(eventName);
     // Page-lifetime listener registered once per event type. Suppressed

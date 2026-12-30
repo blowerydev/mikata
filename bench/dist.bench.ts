@@ -19,6 +19,8 @@ const {
   signal,
 } = await import('../packages/reactivity/dist/node/index.js');
 
+const prodReactivity = await import('../packages/reactivity/dist/prod/index.js');
+
 let sink = 0;
 
 describe('@mikata/reactivity dist (node build)', () => {
@@ -70,6 +72,20 @@ describe('@mikata/reactivity dist (node build)', () => {
       flushSync();
     }
     sink = cleanups;
+  });
+
+  bench('prod dist: create and dispose 1k signals and render effects', () => {
+    let total = 0;
+    const scope = prodReactivity.createScope(() => {
+      for (let i = 0; i < 1_000; i++) {
+        const [get] = prodReactivity.signal(i);
+        prodReactivity.renderEffect(() => {
+          total += get();
+        });
+      }
+    });
+    scope.dispose();
+    sink = total;
   });
 
   afterAll(() => {

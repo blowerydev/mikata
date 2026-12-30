@@ -781,7 +781,7 @@ Pass the whole manifest, not just its `routes`. It also carries the not-found pa
 
 ### Streaming SSR & concurrent requests
 
-`renderToString()` uses `AsyncLocalStorage` when available so concurrent SSR requests resolve async queries in parallel without blocking one another. For streaming responses, `renderToStream(component, options?)` returns a Web `ReadableStream<Uint8Array>` that flushes the initial `<Suspense>` shell immediately and streams resolved replacement markup plus the hydration state script as queries complete.
+`renderToString()` uses `AsyncLocalStorage` when available so concurrent SSR requests resolve async queries in parallel without blocking one another. For streaming responses, `renderToStream(component, options?)` returns a Web `ReadableStream<Uint8Array>` that flushes the unwrapped static shell and initial `<Suspense>` fallbacks immediately, then streams each `<Suspense>` boundary out-of-order as its own queries settle followed by the hydration state script.
 
 ### Server middleware
 
@@ -789,7 +789,7 @@ Export an optional `handle` function (typed `KitMiddleware`) from `entry-server.
 
 ### String emitters
 
-`renderToStaticString()` is the fast path for compiler targets or custom renderers that already emit escaped HTML strings. It bypasses the DOM shim, query collection, and hydration verification while keeping the SSR runtime flag active during the render. Use `renderToString()` when you need component SSR, query state, or verification. Use `escapeText()` and `escapeAttr()` whenever string output includes user data.
+`renderToStaticString()` is the fast path for `@mikata/compiler` builds using `generate: 'ssr'` or custom renderers that emit escaped HTML strings directly. It bypasses the DOM shim, query collection, and hydration verification while keeping the SSR runtime flag active during the render. Use `renderToString()` when you need DOM-shim component SSR, query collection, or hydration verification. Use `escapeText()` and `escapeAttr()` whenever hand-written string output includes user data.
 
 ```ts
 import { escapeText, renderToStaticString } from '@mikata/server';

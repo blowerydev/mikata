@@ -7,9 +7,14 @@
  */
 
 import {
+  type ReactiveNode,
   trackProperty,
-  getPropertySubscribers,
+  getPropertyNode,
+  getPropertyMap,
   isInsideComputed,
+  beginNotify,
+  endNotify,
+  reactiveClock,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
 
@@ -18,24 +23,6 @@ const RAW_SYMBOL = Symbol('mikata:raw');
 
 const proxyCache = new WeakMap<object, object>();
 
-// Array methods that mutate and need special handling
-const ARRAY_MUTATING_METHODS = new Set([
-  'push',
-  'pop',
-  'shift',
-  'unshift',
-  'splice',
-  'sort',
-  'reverse',
-  'fill',
-  'copyWithin',
-]);
-
-// Reordering mutators move values between arbitrary slots, so we must
-// re-fire every existing index subscriber - tracking the affected range
-// per-method would be more surgical but the safer default is to invalidate
-// all indices that existed before or after the call. push/pop only touch
-// the end and are handled below by length + the single end index.
 const ARRAY_REORDERING_METHODS = new Set([
   'shift',
   'unshift',
@@ -46,17 +33,101 @@ const ARRAY_REORDERING_METHODS = new Set([
   'copyWithin',
 ]);
 
-function triggerProperty(target: object, key: PropertyKey): void {
-  const deps = getPropertySubscribers(target, key);
-  if (deps) {
-    for (const sub of deps) {
+function notifyPropertyNode(propNode: ReactiveNode): void {
+  propNode._version++;
+  reactiveClock.version++;
+  const subscribers = propNode._subscribers;
+  const len = subscribers.length;
+  if (len === 0) return;
+  if (len === 1) {
+    const sub = subscribers[0]!;
+    if (!sub._markDirty) {
+      scheduleDirty(sub);
+      return;
+    }
+    beginNotify();
+    try {
+      sub._markDirty();
+    } finally {
+      endNotify();
+    }
+    return;
+  }
+  beginNotify();
+  try {
+    for (let i = 0; i < len; i++) {
+      const sub = subscribers[i]!;
       if (sub._markDirty) {
         sub._markDirty();
       } else {
         scheduleDirty(sub);
       }
     }
+  } finally {
+    endNotify();
   }
+}
+
+function triggerProperty(target: object, key: PropertyKey): void {
+  const propNode = getPropertyNode(target, key);
+  if (propNode) notifyPropertyNode(propNode);
+  else reactiveClock.version++;
+}
+
+/**
+ * Notify only the numeric index keys actually tracked on `target` within
+ * `[minIndex, maxIndex)`. Avoids O(array.length) string allocations and Map
+ * lookups when mutating large arrays whose individual indices aren't tracked.
+ */
+function triggerArrayIndexRange(target: object, minIndex: number, maxIndex: number): void {
+  const depsMap = getPropertyMap(target);
+  if (!depsMap || depsMap.size === 0) return;
+  for (const [key, propNode] of depsMap) {
+    if (typeof key !== 'string') continue;
+    const idx = Number(key);
+    if (idx >= minIndex && idx < maxIndex && String(idx) === key) {
+      notifyPropertyNode(propNode);
+    }
+  }
+}
+
+// Shared per-method mutator wrappers so accessing `arr.push` / `arr.splice`
+// never allocates a fresh closure.
+const ARRAY_MUTATOR_WRAPPERS: Record<string, Function> = Object.create(null);
+for (const methodName of [
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'splice',
+  'sort',
+  'reverse',
+  'fill',
+  'copyWithin',
+] as const) {
+  const nativeMethod = Array.prototype[methodName] as Function;
+  const isReordering = ARRAY_REORDERING_METHODS.has(methodName);
+  ARRAY_MUTATOR_WRAPPERS[methodName] = function (this: unknown, ...args: unknown[]) {
+    const target = ((this as any)?.[RAW_SYMBOL] ?? this) as unknown[];
+    const oldLength = target.length;
+    const result = nativeMethod.apply(target, args);
+    const newLength = target.length;
+
+    // Notify length, the method itself, and iteration consumers.
+    triggerProperty(target, 'length');
+    triggerProperty(target, methodName);
+    triggerProperty(target, Symbol.iterator);
+
+    if (isReordering) {
+      const max = oldLength > newLength ? oldLength : newLength;
+      if (max > 0) triggerArrayIndexRange(target, 0, max);
+    } else if (methodName === 'push') {
+      if (newLength > oldLength) triggerArrayIndexRange(target, oldLength, newLength);
+    } else if (methodName === 'pop') {
+      if (oldLength > 0) triggerProperty(target, String(oldLength - 1));
+    }
+    return result;
+  };
 }
 
 function createProxy<T extends object>(target: T): T {
@@ -73,50 +144,18 @@ function createProxy<T extends object>(target: T): T {
       if (key === RAW_SYMBOL) return target;
       if (key === REACTIVE_BRAND) return true;
 
+      // For arrays, return the shared mutator wrapper without allocating.
+      if (isArray && typeof key === 'string') {
+        const wrapper = ARRAY_MUTATOR_WRAPPERS[key];
+        if (wrapper && Reflect.get(target, key, receiver) === (Array.prototype as any)[key]) {
+          return wrapper;
+        }
+      }
+
       const value = Reflect.get(target, key, receiver);
 
       // Don't track symbol properties (internal stuff)
       if (typeof key === 'symbol') return value;
-
-      // For arrays, intercept mutating methods to batch their effects
-      if (isArray && typeof value === 'function' && ARRAY_MUTATING_METHODS.has(key as string)) {
-        return function (this: unknown, ...args: unknown[]) {
-          const arr = target as unknown as unknown[];
-          const oldLength = arr.length;
-          const methodName = key as string;
-          const result = (value as Function).apply(target, args);
-          const newLength = arr.length;
-
-          // Notify length, the method itself, and iteration consumers
-          // (Object.keys / spread / for..of) when any structural change
-          // occurred. Methods like sort/reverse keep length stable but
-          // still alter iteration order, so always fire iteration on
-          // mutators - it's a single notification per call.
-          triggerProperty(target, 'length');
-          triggerProperty(target, methodName);
-          triggerProperty(target, Symbol.iterator);
-
-          if (ARRAY_REORDERING_METHODS.has(methodName)) {
-            // Conservatively fire every index that existed before or
-            // after the mutation. Subscribers to an index whose value
-            // didn't change re-run too.
-            const max = oldLength > newLength ? oldLength : newLength;
-            for (let i = 0; i < max; i++) {
-              triggerProperty(target, String(i));
-            }
-          } else if (methodName === 'push') {
-            // push appends one or more items at the tail; only the
-            // new indices need invalidating.
-            for (let i = oldLength; i < newLength; i++) {
-              triggerProperty(target, String(i));
-            }
-          } else if (methodName === 'pop') {
-            // pop drops the final index, if any.
-            if (oldLength > 0) triggerProperty(target, String(oldLength - 1));
-          }
-          return result;
-        };
-      }
 
       // Track the property read
       trackProperty(target, key);

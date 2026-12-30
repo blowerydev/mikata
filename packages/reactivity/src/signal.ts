@@ -18,6 +18,7 @@ import {
   enqueueSyncListener,
   pushSubscriber,
   popSubscriber,
+  reactiveClock,
   NO_NODES,
 } from './tracking';
 import { scheduleDirty } from './scheduler';
@@ -52,8 +53,19 @@ export interface SubscribableNode<T> extends ReactiveNode {
   _read?(): T;
 }
 
-interface SignalNode<T> extends SubscribableNode<T> {
-  _value: T;
+class SignalNode<T> implements SubscribableNode<T> {
+  // `_sources` omitted — signals are sources only, never subscribers.
+  // `_subscribers` is shared until the first subscriber links.
+  _subscribers: ReactiveNode[] = NO_NODES;
+  _version = 0;
+  _dirty = false;
+
+  constructor(public _value: T) {}
+
+  _dispose(): void {
+    if (__DEV__) unregisterNode(this);
+    clearSubscribers(this);
+  }
 }
 
 export function signal<T>(
@@ -63,18 +75,7 @@ export function signal<T>(
   const label = typeof labelOrOptions === 'string' ? labelOrOptions : labelOrOptions?.label;
   const equals = typeof labelOrOptions === 'object' ? labelOrOptions?.equals : undefined;
 
-  const node: SignalNode<T> = {
-    _value: initialValue,
-    // `_sources` omitted — signals are sources only, never subscribers.
-    // `_subscribers` is shared until the first subscriber links.
-    _subscribers: NO_NODES,
-    _version: 0,
-    _dirty: false,
-    _dispose() {
-      unregisterNode(this);
-      clearSubscribers(this);
-    },
-  };
+  const node = new SignalNode(initialValue);
 
   if (__DEV__) {
     registerNode(node, 'signal', label, () => node._value);
@@ -112,15 +113,31 @@ export function signal<T>(
     if (!same) {
       node._value = newValue;
       node._version++;
-      // Snapshot before notifying so subscribers can unsubscribe during
-      // callbacks without shifting later subscribers out of this update.
-      // A subscriber disposed mid-loop is still visited, but that is a
-      // no-op: disposed effects have no `_run` (scheduleDirty ignores
-      // them) and `subscribe()` listeners check their own `disposed` flag.
-      const subscribers = node._subscribers.slice();
+      reactiveClock.version++;
+      // Notification never runs user code directly: effects only queue into
+      // the scheduler, computeds only propagate dirty flags, and `subscribe()`
+      // callbacks defer to `endNotify()` via `enqueueSyncListener()`. So
+      // `node._subscribers` cannot be mutated mid-loop and needs no `.slice()`.
+      const subscribers = node._subscribers;
+      const len = subscribers.length;
+      if (len === 0) return;
+      if (len === 1) {
+        const sub = subscribers[0]!;
+        if (!sub._markDirty) {
+          scheduleDirty(sub);
+          return;
+        }
+        beginNotify();
+        try {
+          sub._markDirty();
+        } finally {
+          endNotify();
+        }
+        return;
+      }
       beginNotify();
       try {
-        for (let i = 0; i < subscribers.length; i++) {
+        for (let i = 0; i < len; i++) {
           const sub = subscribers[i]!;
           if (sub._markDirty) {
             sub._markDirty();
@@ -187,7 +204,10 @@ export function subscribe<T>(
     _markDirty() {
       if (disposed) return;
       if (!isComputed) {
-        fn(sourceNode._value as T);
+        const value = sourceNode._value as T;
+        enqueueSyncListener(() => {
+          if (!disposed) fn(value);
+        });
         return;
       }
       if (queued) return;

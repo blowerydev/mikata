@@ -2,9 +2,16 @@
  * Link component - declarative navigation with active state.
  */
 
-import { computed, renderEffect, suppressLeakTracking, onCleanup } from '@mikata/reactivity';
+import {
+  computed,
+  renderEffect,
+  suppressLeakTracking,
+  onCleanup,
+  type ReadSignal,
+} from '@mikata/reactivity';
 import { adoptElement, inject, splitProps, _insert } from '@mikata/runtime';
 import { RouterContext } from './outlet';
+import { getActivePathMatcher, normalizeLogicalPath } from './router';
 import type { NavigateTarget } from './types';
 
 // Schemes we consider safe on <a href>. Anything else (javascript:, data:,
@@ -48,11 +55,14 @@ export function Link(props: LinkProps): Node {
   const { router } = inject(RouterContext);
   const [local, rest] = splitProps(props, LINK_KEYS);
 
+  const matcher = getActivePathMatcher(router);
+
   return adoptElement<HTMLAnchorElement>('a', (el) => {
     const target = computed(() => router.resolve(local.to));
     const href = () => target().href;
 
     // Keep href in sync reactively when `props.to` or router base changes
+    let prevHref: string | undefined;
     renderEffect(() => {
       const value = href();
       if (!isSafeHref(value)) {
@@ -62,38 +72,77 @@ export function Link(props: LinkProps): Node {
             'javascript:, data:, and similar schemes can execute arbitrary code when clicked.',
           );
         }
-        el.setAttribute('href', '#');
+        if (prevHref !== '#') {
+          prevHref = '#';
+          el.setAttribute('href', '#');
+        }
         return;
       }
-      el.setAttribute('href', value);
+      if (prevHref !== value) {
+        prevHref = value;
+        el.setAttribute('href', value);
+      }
     });
 
-    const logicalTarget = computed(() => target().pathname.replace(/\/+$/, '') || '/');
-    const current = computed(() => router.path().replace(/\/+$/, '') || '/');
-    const isExactActive = computed(() => !target().external && current() === logicalTarget());
-    const isActive = computed(() => isExactActive() || current().startsWith(logicalTarget() + '/'));
+    // Subscribe via the router-level active-path selector so navigations only
+    // re-run links whose exact or prefix match status actually changed.
+    let trackedPrefixKey: string | null = null;
+    let trackedPrefixSignal: ReadSignal<boolean> | null = null;
+    onCleanup(() => {
+      if (trackedPrefixKey !== null) {
+        matcher.releasePrefix(trackedPrefixKey);
+        trackedPrefixKey = null;
+        trackedPrefixSignal = null;
+      }
+    });
 
-    // Apply classes reactively (including reactive `props.class`, `activeClass`, `exactActiveClass`)
+    let prevClass: string | undefined;
+    let prevExact: boolean | undefined;
     renderEffect(() => {
-      const classes: string[] = [];
+      const resolved = target();
+      let exact = false;
+      let active = false;
+      if (!resolved.external) {
+        const key = normalizeLogicalPath(resolved.pathname);
+        exact = matcher.isExact(key);
+        if (exact) {
+          active = true;
+        } else {
+          if (trackedPrefixKey !== key) {
+            if (trackedPrefixKey !== null) matcher.releasePrefix(trackedPrefixKey);
+            trackedPrefixKey = key;
+            trackedPrefixSignal = matcher.acquirePrefix(key);
+          }
+          active = trackedPrefixSignal!();
+        }
+      }
+
       const className = local.class;
       const activeClass = local.activeClass !== undefined ? local.activeClass : 'active';
       const exactActiveClass = local.exactActiveClass;
-      if (className) classes.push(className);
-      if (isActive() && activeClass) classes.push(activeClass);
-      if (isExactActive() && exactActiveClass) classes.push(exactActiveClass);
-      el.className = classes.join(' ');
-    });
+      let nextClass = className || '';
+      if (active && activeClass) {
+        nextClass = nextClass ? `${nextClass} ${activeClass}` : activeClass;
+      }
+      if (exact && exactActiveClass) {
+        nextClass = nextClass ? `${nextClass} ${exactActiveClass}` : exactActiveClass;
+      }
+      if (prevClass !== nextClass) {
+        prevClass = nextClass;
+        el.className = nextClass;
+      }
 
-    // `aria-current="page"` on the exact-match anchor. Screen readers
-    // announce it and CSS can target `a[aria-current='page']` without a
-    // per-app active-class convention. Removed (not set to `false`) when
-    // inactive — the attribute's absence is the "not current" state.
-    renderEffect(() => {
-      if (isExactActive()) {
-        el.setAttribute('aria-current', 'page');
-      } else {
-        el.removeAttribute('aria-current');
+      // `aria-current="page"` on the exact-match anchor. Screen readers
+      // announce it and CSS can target `a[aria-current='page']` without a
+      // per-app active-class convention. Removed (not set to `false`) when
+      // inactive — the attribute's absence is the "not current" state.
+      if (prevExact !== exact) {
+        prevExact = exact;
+        if (exact) {
+          el.setAttribute('aria-current', 'page');
+        } else {
+          el.removeAttribute('aria-current');
+        }
       }
     });
 

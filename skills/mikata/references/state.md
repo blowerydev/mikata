@@ -36,7 +36,7 @@ setCart({ coupon: 'WELCOME' });
 | --- | --- |
 | `createStore(initial)` | Creates a reactive object and `setStore` function. |
 | `setStore(partial)` | Assigns one or more top-level fields. |
-| `setStore(draft =>...)` | Mutates the internal reactive draft inside a batch. |
+| `setStore(draft =>...)` | Mutates the internal reactive draft; consecutive updates auto-batch on the microtask. |
 
 ### Selectors
 

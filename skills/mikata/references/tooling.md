@@ -135,6 +135,8 @@ Keep JSX preserved so the compiler sees it. The scaffold uses `jsxImportSource: 
 | --- | --- | --- |
 | `dev` | On unless Vite runs in `production` mode | Enables development diagnostics and sets `__DEV__`. |
 | `hmr` | `true` in dev | Registers top-level component functions for hot replacement. |
+| `generate` | `'dom'` | Output target: `'dom'` emits template-based DOM operations; `'ssr'` emits escaped HTML string concatenation for `@mikata/server` (disables HMR). |
+| `serverImportSource` | `'@mikata/server'` | Module specifier for compiled SSR helpers when `generate: 'ssr'` is enabled. |
 
 ### Supported component shapes for HMR
 

@@ -20,48 +20,122 @@ const SUSPICIOUS_INNER_HTML = /<script\b|javascript:|\son\w+\s*=/i;
  */
 function resolveClass(value: unknown): string {
   if (typeof value === 'string') return value;
-  if (Array.isArray(value)) return value.map(resolveClass).filter(Boolean).join(' ');
-  if (value && typeof value === 'object') {
-    return Object.entries(value)
-      .filter(([, v]) => v)
-      .map(([k]) => k)
-      .join(' ');
+  if (!value) return '';
+  if (Array.isArray(value)) {
+    let out = '';
+    for (let i = 0; i < value.length; i++) {
+      const part = resolveClass(value[i]);
+      if (part) out = out ? `${out} ${part}` : part;
+    }
+    return out;
   }
-  return value ? String(value) : '';
-}
-
-/** CSS properties set by each element's last style object, so dropped ones can be removed. */
-const STYLE_OBJECT_KEYS = new WeakMap<HTMLElement, Set<string>>();
-
-/**
- * Apply a style object to an element, converting camelCase to kebab-case.
- */
-function applyStyleObject(el: HTMLElement, styles: Record<string, unknown>): void {
-  const nextKeys = new Set<string>();
-  const previousKeys = STYLE_OBJECT_KEYS.get(el);
-
-  for (const prop of Object.keys(styles)) {
-    nextKeys.add(prop.replace(/[A-Z]/g, m => '-' + m.toLowerCase()));
-  }
-
-  if (previousKeys) {
-    for (const prop of previousKeys) {
-      if (!nextKeys.has(prop)) {
-        el.style.removeProperty(prop);
+  if (typeof value === 'object') {
+    let out = '';
+    const record = value as Record<string, unknown>;
+    for (const k in record) {
+      if (Object.prototype.hasOwnProperty.call(record, k) && record[k]) {
+        out = out ? `${out} ${k}` : k;
       }
     }
+    return out;
+  }
+  return String(value);
+}
+
+/** Bounded cache of camelCase -> kebab-case CSS property names. */
+const KEBAB_CACHE = new Map<string, string>();
+const MAX_KEBAB_CACHE = 512;
+
+function toCssProperty(prop: string): string {
+  let cached = KEBAB_CACHE.get(prop);
+  if (cached !== undefined) return cached;
+  cached = prop.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase());
+  if (KEBAB_CACHE.size >= MAX_KEBAB_CACHE) {
+    KEBAB_CACHE.delete(KEBAB_CACHE.keys().next().value!);
+  }
+  KEBAB_CACHE.set(prop, cached);
+  return cached;
+}
+
+/** Previous CSS property values set by each element's last style object. */
+const STYLE_OBJECT_VALUES = new WeakMap<HTMLElement, Map<string, string>>();
+
+/**
+ * Apply a style object to an element in a single pass, skipping unchanged
+ * values and removing properties that disappeared from the previous object.
+ */
+function applyStyleObject(el: HTMLElement, styles: Record<string, unknown>): void {
+  const prev = STYLE_OBJECT_VALUES.get(el);
+  const style = el.style;
+  if (!prev) {
+    const map = new Map<string, string>();
+    for (const prop in styles) {
+      if (!Object.prototype.hasOwnProperty.call(styles, prop)) continue;
+      const val = styles[prop];
+      const cssProp = toCssProperty(prop);
+      if (val == null || val === false) {
+        style.removeProperty(cssProp);
+      } else {
+        const str = String(val);
+        style.setProperty(cssProp, str);
+        map.set(cssProp, str);
+      }
+    }
+    STYLE_OBJECT_VALUES.set(el, map);
+    return;
   }
 
-  for (const [prop, val] of Object.entries(styles)) {
-    const cssProp = prop.replace(/[A-Z]/g, m => '-' + m.toLowerCase());
+  const next = new Map<string, string>();
+  for (const prop in styles) {
+    if (!Object.prototype.hasOwnProperty.call(styles, prop)) continue;
+    const val = styles[prop];
+    const cssProp = toCssProperty(prop);
     if (val == null || val === false) {
-      el.style.removeProperty(cssProp);
+      if (prev.has(cssProp)) style.removeProperty(cssProp);
     } else {
-      el.style.setProperty(cssProp, String(val));
+      const str = String(val);
+      if (prev.get(cssProp) !== str) {
+        style.setProperty(cssProp, str);
+      }
+      next.set(cssProp, str);
     }
   }
 
-  STYLE_OBJECT_KEYS.set(el, nextKeys);
+  for (const cssProp of prev.keys()) {
+    if (!next.has(cssProp)) {
+      style.removeProperty(cssProp);
+    }
+  }
+
+  STYLE_OBJECT_VALUES.set(el, next);
+}
+
+/** Specialized compiler helper for `class` / `className`. */
+export function _setClass(el: HTMLElement, value: unknown): void {
+  const next = resolveClass(value);
+  if (el.className !== next) el.className = next;
+}
+
+/** Specialized compiler helper for `style`. */
+export function _setStyle(el: HTMLElement, value: unknown): void {
+  if (typeof value === 'string') {
+    if (el.style.cssText !== value) el.style.cssText = value;
+    STYLE_OBJECT_VALUES.delete(el);
+  } else if (typeof value === 'object' && value !== null) {
+    applyStyleObject(el, value as Record<string, unknown>);
+  } else if (value == null || value === false) {
+    if (el.style.cssText) el.style.cssText = '';
+    STYLE_OBJECT_VALUES.delete(el);
+  }
+}
+
+/** Specialized compiler helper for plain HTML attributes (`data-*`, `aria-*`). */
+export function _setAttr(el: HTMLElement, key: string, value: unknown): void {
+  if (value == null || value === false) {
+    el.removeAttribute(key);
+  } else {
+    el.setAttribute(key, value === true ? '' : String(value));
+  }
 }
 
 /**
@@ -198,17 +272,9 @@ export function _setProp(
     }
     return;
   } else if (key === 'class' || key === 'className') {
-    el.className = resolveClass(value);
+    _setClass(el, value);
   } else if (key === 'style') {
-    if (typeof value === 'string') {
-      el.style.cssText = value;
-      STYLE_OBJECT_KEYS.delete(el);
-    } else if (typeof value === 'object' && value !== null) {
-      applyStyleObject(el, value as Record<string, unknown>);
-    } else if (value == null || value === false) {
-      el.style.cssText = '';
-      STYLE_OBJECT_KEYS.delete(el);
-    }
+    _setStyle(el, value);
   } else if (key === 'innerHTML' || key === 'textContent') {
     if (__DEV__ && key === 'innerHTML' && typeof value === 'string' && SUSPICIOUS_INNER_HTML.test(value)) {
       console.warn(
@@ -335,14 +401,27 @@ export function _insert(
 
       try {
         const value = (accessor as () => unknown)();
-        const newNodes = resolveNodes(value);
-        markEmptySlot(marker, newNodes);
 
         if (hydrate) {
-          // Primitive results allocate a detached Text. Retain the actual
-          // server text so the next update replaces it instead of appending.
-          // The client's value wins when they differ, e.g. one read from
-          // localStorage.
+          // Primitive text fast path during hydration: adopt the server text
+          // node in place without allocating and discarding a detached Text.
+          if (typeof value === 'string' || typeof value === 'number') {
+            const host = slot ?? parent;
+            const existing = slot ? slot.firstChild : marker ?? parent.firstChild;
+            const text = String(value);
+            if (existing?.nodeType === 3) {
+              const ownsText = marker !== undefined || host.childNodes.length === 1;
+              if (existing.nodeValue === text || ownsText) {
+                if (existing.nodeValue !== text) existing.nodeValue = text;
+                currentNodes = [existing];
+                effectiveMarker = slot ? undefined : existing.nextSibling ?? undefined;
+                return;
+              }
+            }
+          }
+
+          const newNodes = resolveNodes(value);
+          markEmptySlot(marker, newNodes);
           const host = slot ?? parent;
           const existing = slot ? slot.firstChild : marker ?? parent.firstChild;
           if (existing?.nodeType === 3 && newNodes.length === 1 &&
@@ -365,6 +444,28 @@ export function _insert(
           }
           return;
         }
+
+        // Fast path for non-hydrating primitive text updates when a single
+        // Text node is already mounted outside a `<mkt-slot>`: mutate `.data`
+        // directly without calling `resolveNodes` / `createTextNode`.
+        if (
+          !slot &&
+          currentNodes.length === 1 &&
+          (typeof value === 'string' || typeof value === 'number')
+        ) {
+          const existingNode = __DEV__ ? _latestNode(currentNodes[0]!) : currentNodes[0]!;
+          if (existingNode.nodeType === 3 && existingNode.parentNode === parent) {
+            const nextText = String(value);
+            if ((existingNode as Text).data !== nextText) {
+              (existingNode as Text).data = nextText;
+            }
+            if (__DEV__) currentNodes[0] = existingNode;
+            return;
+          }
+        }
+
+        const newNodes = resolveNodes(value);
+        markEmptySlot(marker, newNodes);
 
         // Non-hydrating path.
 
@@ -450,10 +551,17 @@ export function _insert(
     // Static insert. During hydration, the server already emitted these
     // nodes — skip the DOM op and just advance the cursor.
     if (isHydrating()) {
+      if (isEmptySlot(marker)) {
+        const nodes = resolveNodes(withoutHydration(() => accessor));
+        for (const node of nodes) parent.insertBefore(node, marker!);
+        return;
+      }
+      if (typeof accessor === 'string' || typeof accessor === 'number' || accessor == null || typeof accessor === 'boolean') {
+        return;
+      }
       pushFrame(parent, marker ?? null);
       try {
-        const nodes = resolveNodes(accessor);
-        if (isEmptySlot(marker)) for (const node of nodes) parent.insertBefore(node, marker!);
+        resolveNodes(accessor);
       } finally {
         popFrame();
       }
@@ -468,6 +576,68 @@ export function _insert(
       } else {
         parent.appendChild(node);
       }
+    }
+  }
+}
+
+/**
+ * Insert a static component or fragment child into `parent` without creating
+ * an auto-disposed `renderEffect`. The callback runs after pushing the
+ * hydration frame for `parent` (so child `cloneNode()` calls adopt from the
+ * right server slot).
+ */
+export function _insertNode(
+  parent: HTMLElement,
+  render: () => unknown,
+  marker?: Node,
+): void {
+  if (isHydrating()) {
+    if (isEmptySlot(marker)) {
+      const nodes = resolveNodes(withoutHydration(render));
+      for (const node of nodes) parent.insertBefore(node, marker!);
+      return;
+    }
+    if (isMktSlot(marker)) {
+      pushFrame(marker as HTMLElement, 0);
+    } else {
+      pushFrame(parent, marker ?? null);
+    }
+    try {
+      render();
+    } finally {
+      popFrame();
+    }
+    return;
+  }
+
+  const value = render();
+  if (isNodeLike(value)) {
+    const node = value as Node;
+    if (marker) {
+      if (node.nodeType === 11 && node.childNodes.length > 1) {
+        const slot = document.createElement('mkt-slot');
+        slot.setAttribute('style', 'display:contents');
+        slot.appendChild(node);
+        parent.insertBefore(slot, marker);
+      } else {
+        parent.insertBefore(node, marker);
+      }
+    } else {
+      parent.appendChild(node);
+    }
+    return;
+  }
+
+  let nodes = resolveNodes(value);
+  markEmptySlot(marker, nodes);
+  if ((nodes.length > 1 && marker !== undefined) || mergesWithText(marker, nodes)) {
+    nodes = [createSlot(nodes)];
+  }
+  for (const node of nodes) {
+    if (marker) {
+      parent.insertBefore(node, marker);
+    } else {
+      parent.appendChild(node);
     }
   }
 }
@@ -558,48 +728,68 @@ export function _fragmentRoot(render: () => Node): Node {
  * each time props change, so repeated spread updates don't accumulate listeners.
  * Non-handler props fall through to `_setProp`.
  */
+function isEventPropKey(key: string): boolean {
+  if (key.length < 3 || key.charCodeAt(0) !== 111 || key.charCodeAt(1) !== 110) return false;
+  const c = key.charCodeAt(2);
+  return c >= 65 && c <= 90;
+}
+
 export function _spread(
   el: HTMLElement,
   accessor: () => Readonly<Record<string, unknown>>,
 ): void {
-  // Track the last handler attached per event name so we can remove it before
-  // attaching the next one on subsequent runs.
+  // Track the last handler attached per event name and last value applied per
+  // non-event prop so unchanged props skip DOM writes and dropped handlers are
+  // removed cleanly.
   const attached = new Map<string, EventListener>();
+  const prevProps = new Map<string, unknown>();
 
-  renderEffect(() => {
+  const apply = (): void => {
     const props = accessor();
-    const seenEvents = new Set<string>();
+    const seenEvents = attached.size > 0 ? new Set<string>() : null;
 
-    // Listener swapping is paired (remove-prev + add-next) inside the
-    // same renderEffect run, and the orphan sweep below removes any
-    // handler that drops out of `props`. Suppressed from leak counting
-    // because the runtime guarantees the matching teardown.
-    suppressLeakTracking(() => {
-      for (const [key, value] of Object.entries(props)) {
-        if (/^on[A-Z]/.test(key)) {
-          const eventName = key.slice(2).toLowerCase();
-          seenEvents.add(eventName);
-          const prev = attached.get(eventName);
-          if (prev === value) continue;
-          if (prev) el.removeEventListener(eventName, prev);
-          if (typeof value === 'function') {
-            el.addEventListener(eventName, value as EventListener);
-            attached.set(eventName, value as EventListener);
-          } else {
-            attached.delete(eventName);
-          }
+    for (const key in props) {
+      if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
+      const value = props[key];
+      if (isEventPropKey(key)) {
+        const eventName = key.slice(2).toLowerCase();
+        seenEvents?.add(eventName);
+        const prev = attached.get(eventName);
+        if (prev === value) continue;
+        if (prev) el.removeEventListener(eventName, prev);
+        if (typeof value === 'function') {
+          el.addEventListener(eventName, value as EventListener);
+          attached.set(eventName, value as EventListener);
         } else {
-          _setProp(el, key, value);
+          attached.delete(eventName);
         }
+      } else {
+        if (prevProps.has(key) && Object.is(prevProps.get(key), value)) continue;
+        prevProps.set(key, value);
+        _setProp(el, key, value);
       }
+    }
 
-      // Any handler registered last run but omitted this run must be removed.
+    // Any handler registered last run but omitted this run must be removed.
+    if (seenEvents) {
       for (const [eventName, handler] of attached) {
         if (!seenEvents.has(eventName)) {
           el.removeEventListener(eventName, handler);
           attached.delete(eventName);
         }
       }
-    });
+    }
+  };
+
+  renderEffect(() => {
+    if (__DEV__) {
+      // Listener swapping is paired (remove-prev + add-next) inside the
+      // same renderEffect run, and the orphan sweep above removes any
+      // handler that drops out of `props`. Suppressed from leak counting
+      // because the runtime guarantees the matching teardown.
+      suppressLeakTracking(apply);
+    } else {
+      apply();
+    }
   });
 }

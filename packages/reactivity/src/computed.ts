@@ -11,12 +11,12 @@ import {
   subscribe as linkSource,
   cleanupSources,
   cleanupStaleSources,
-  cleanupPropertySources,
   clearSubscribers,
   beginDependencyTracking,
   pushSubscriber,
   popSubscriber,
   setInsideComputed,
+  reactiveClock,
   NO_NODES,
   NO_NUMBERS,
 } from './tracking';
@@ -53,7 +53,6 @@ class ComputedNode<T> implements ReactiveNode {
   _subscribers: ReactiveNode[] = NO_NODES;
   _version = 0;
   _dirty = true;
-  _hasPropertyDeps?: boolean;
 
   _value: T | undefined = undefined;
   _initialized = false;
@@ -65,14 +64,35 @@ class ComputedNode<T> implements ReactiveNode {
   _hasError = false;
   // Forward-only list of sources and their observed versions from the last
   // evaluation. Kept even when unlinked so standalone reads can cache-hit
-  // without holding back-references from sources to this node.
-  _observedSources: ReactiveNode[] = [];
-  _sourceVersions: number[] = [];
+  // without holding back-references from sources to this node. Lazily
+  // allocated on first evaluation / unlink.
+  _observedSources: ReactiveNode[] = NO_NODES;
+  _sourceVersions: number[] = NO_NUMBERS;
+  _checkedVersion = -1;
+  _observeOnly = false;
+  _observedCount = 0;
 
   constructor(
     readonly _fn: () => T,
     readonly _equals?: false | ((prev: T, next: T) => boolean),
   ) {}
+
+  _recordObserved(source: ReactiveNode): void {
+    const count = this._observedCount;
+    const observed = this._observedSources;
+    if (observed === NO_NODES) {
+      this._observedSources = [source];
+      this._observedCount = 1;
+      return;
+    }
+    if (count > 0 && count <= 16) {
+      for (let i = 0; i < count; i++) {
+        if (observed[i] === source) return;
+      }
+    }
+    observed[count] = source;
+    this._observedCount = count + 1;
+  }
 
   _recompute(): boolean {
     if (__DEV__ && this._computing) {
@@ -82,9 +102,11 @@ class ComputedNode<T> implements ReactiveNode {
       );
     }
     this._computing = true;
+    const evalVersion = reactiveClock.version;
+    const observeOnly = this._subscribers.length === 0;
+    this._observeOnly = observeOnly;
+    if (observeOnly) this._observedCount = 0;
     const trackEpoch = beginDependencyTracking();
-    cleanupPropertySources(this);
-    this._hasPropertyDeps = false;
     pushSubscriber(this, trackEpoch);
     const wasInsideComputed = __DEV__ ? setInsideComputed(true) : false;
     // Leaving the error state is a change even when the value matches the
@@ -122,57 +144,95 @@ class ComputedNode<T> implements ReactiveNode {
     } finally {
       if (__DEV__) setInsideComputed(wasInsideComputed);
       popSubscriber();
-      cleanupStaleSources(this, trackEpoch);
       this._computing = false;
-      const sources = this._sources;
-      const observed = this._observedSources;
-      const versions = this._sourceVersions;
-      observed.length = sources.length;
-      versions.length = sources.length;
-      for (let i = 0; i < sources.length; i++) {
-        const src = sources[i]!;
-        observed[i] = src;
-        versions[i] = src._version;
-      }
-      if (this._subscribers.length === 0) {
-        // No downstream observers: drop back-references from sources so
-        // this computed cannot leak memory. Preserve `_hasPropertyDeps` so
-        // subsequent unobserved reads know to re-evaluate.
-        const hadPropDeps = this._hasPropertyDeps;
-        cleanupSources(this);
-        cleanupPropertySources(this);
-        this._hasPropertyDeps = hadPropDeps;
+      this._observeOnly = false;
+      if (observeOnly) {
+        const count = this._observedCount;
+        const observed = this._observedSources;
+        if (count === 0) {
+          if (observed !== NO_NODES) observed.length = 0;
+          if (this._sourceVersions.length > 0) this._sourceVersions.length = 0;
+        } else {
+          observed.length = count;
+          let versions = this._sourceVersions;
+          if (versions === NO_NUMBERS) {
+            versions = new Array<number>(count);
+            this._sourceVersions = versions;
+          } else {
+            versions.length = count;
+          }
+          for (let i = 0; i < count; i++) {
+            versions[i] = observed[i]!._version;
+          }
+        }
+        // In case anything linked us before `_observeOnly`, ensure clean state.
+        if (this._sources.length > 0) cleanupSources(this);
         this._linked = false;
+        this._checkedVersion = evalVersion;
       } else {
-        this._linked = true;
+        cleanupStaleSources(this, trackEpoch);
+        const sources = this._sources;
+        const len = sources.length;
+        if (len === 0) {
+          if (this._sourceVersions.length > 0) this._sourceVersions.length = 0;
+        } else {
+          let versions = this._sourceVersions;
+          if (versions === NO_NUMBERS) {
+            versions = new Array<number>(len);
+            this._sourceVersions = versions;
+          } else {
+            versions.length = len;
+          }
+          for (let i = 0; i < len; i++) {
+            versions[i] = sources[i]!._version;
+          }
+        }
+        if (this._subscribers.length === 0) {
+          if (len > 0) {
+            let observed = this._observedSources;
+            if (observed === NO_NODES) {
+              observed = new Array<ReactiveNode>(len);
+              this._observedSources = observed;
+            } else {
+              observed.length = len;
+            }
+            for (let i = 0; i < len; i++) observed[i] = sources[i]!;
+          }
+          cleanupSources(this);
+          this._linked = false;
+        } else {
+          this._linked = true;
+        }
+        this._checkedVersion = evalVersion;
       }
     }
   }
 
   /**
    * Bring the value up to date. Revalidates computed sources first, then
-   * re-runs `fn` only if one of them actually changed. Reactive-proxy
-   * property deps aren't versioned, so their presence forces a re-run.
+   * re-runs `fn` only if one of them actually changed.
    */
   _update(forceOnError = true): boolean {
-    if (!this._initialized || this._hasPropertyDeps || (forceOnError && this._hasError)) {
+    if (!this._initialized || (forceOnError && this._hasError)) {
       return this._recompute();
     }
     const sources = this._linked ? this._sources : this._observedSources;
     const versions = this._sourceVersions;
-    for (let i = 0; i < sources.length; i++) {
-      try {
-        sources[i]!._revalidate?.();
-      } catch {
-        // An upstream computed threw. Re-run `fn` so the error is read
-        // through our own getter and cached here; returning early would
-        // leave this node serving its pre-error value on the next read.
-        return this._recompute();
+    const len = sources.length;
+    if (len !== versions.length) return this._recompute();
+    for (let i = 0; i < len; i++) {
+      const src = sources[i]!;
+      if (src._revalidate) {
+        try {
+          if (src._revalidate()) return this._recompute();
+        } catch {
+          // An upstream computed threw. Re-run `fn` so the error is read
+          // through our own getter and cached here; returning early would
+          // leave this node serving its pre-error value on the next read.
+          return this._recompute();
+        }
       }
-    }
-    if (sources.length !== versions.length) return this._recompute();
-    for (let i = 0; i < sources.length; i++) {
-      if (sources[i]!._version !== versions[i]) return this._recompute();
+      if (src._version !== versions[i]) return this._recompute();
     }
     return false;
   }
@@ -185,25 +245,40 @@ class ComputedNode<T> implements ReactiveNode {
     }
     // Re-link into our observed sources so push notifications flow again.
     // Mark dirty so the next read/revalidation catches any change that
-    // occurred while unlinked (including reactive proxy property deps).
+    // occurred while unlinked.
     const observed = this._observedSources;
-    if (!this._hasPropertyDeps && observed.length > 0) {
+    if (observed.length > 0) {
       for (let i = 0; i < observed.length; i++) {
         linkSource(observed[i]!, this);
       }
       this._linked = true;
     }
     this._dirty = true;
+    this._checkedVersion = -1;
   }
 
   _onUnsubscribed(): void {
     if (!this._linked) return;
     this._linked = false;
     this._dirty = true;
-    const hadPropDeps = this._hasPropertyDeps;
+    this._checkedVersion = -1;
+    // Snapshot `_sources` into `_observedSources` before unlinking so
+    // standalone reads after deactivation can still check source versions.
+    const sources = this._sources;
+    const len = sources.length;
+    if (len > 0) {
+      let observed = this._observedSources;
+      if (observed === NO_NODES) {
+        observed = new Array<ReactiveNode>(len);
+        this._observedSources = observed;
+      } else {
+        observed.length = len;
+      }
+      for (let i = 0; i < len; i++) observed[i] = sources[i]!;
+    } else if (this._observedSources.length > 0) {
+      this._observedSources.length = 0;
+    }
     cleanupSources(this);
-    cleanupPropertySources(this);
-    this._hasPropertyDeps = hadPropDeps;
   }
 
   _markDirty(): void {
@@ -221,9 +296,15 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   _revalidate(): boolean {
+    if (this._initialized && !this._dirty && this._checkedVersion === reactiveClock.version) {
+      return false;
+    }
     if (!this._initialized || this._dirty || !this._linked) {
+      const evalVersion = reactiveClock.version;
       try {
-        return this._update(this._linked);
+        const changed = this._update(this._linked);
+        this._checkedVersion = evalVersion;
+        return changed;
       } finally {
         this._dirty = false;
       }
@@ -233,9 +314,15 @@ class ComputedNode<T> implements ReactiveNode {
 
   _read(): T {
     track(this);
-    if (!this._initialized || this._dirty || !this._linked) {
+    if (
+      !this._initialized ||
+      this._dirty ||
+      (!this._linked && this._checkedVersion !== reactiveClock.version)
+    ) {
+      const evalVersion = reactiveClock.version;
       try {
         this._update(this._linked);
+        this._checkedVersion = evalVersion;
       } finally {
         this._dirty = false;
       }
@@ -245,12 +332,13 @@ class ComputedNode<T> implements ReactiveNode {
   }
 
   _dispose(): void {
-    unregisterNode(this);
+    if (__DEV__) unregisterNode(this);
     this._linked = false;
-    this._observedSources.length = 0;
-    this._sourceVersions.length = 0;
+    this._observeOnly = false;
+    this._checkedVersion = -1;
+    if (this._observedSources.length > 0) this._observedSources.length = 0;
+    if (this._sourceVersions.length > 0) this._sourceVersions.length = 0;
     cleanupSources(this);
-    cleanupPropertySources(this);
     clearSubscribers(this);
   }
 }

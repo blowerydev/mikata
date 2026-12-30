@@ -921,6 +921,21 @@ describe('renderRoute', () => {
     expect(unwrapped(html)).toContain('options 404');
     expect(html).not.toContain('manifest 404');
   });
+
+  it('does not invoke notFound loader on matched 200 routes', async () => {
+    const Home = staticNode('<h1>home <!>!</h1>', 'ok');
+    let notFoundCalls = 0;
+    const routes = [{ path: '/', component: () => _createComponent(Home, {}) }];
+    const { status } = await renderRoute(routes, {
+      url: '/',
+      notFound: async () => {
+        notFoundCalls++;
+        return { default: () => _createComponent(Home, {}) as unknown as Node | null };
+      },
+    });
+    expect(status).toBe(200);
+    expect(notFoundCalls).toBe(0);
+  });
 });
 
 function cookieNameValuePair(setCookie: string): string {

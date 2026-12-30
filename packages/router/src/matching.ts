@@ -86,15 +86,16 @@ function matchChildRoute(
   remaining: string,
   child: NormalizedRoute
 ): RouteMatch[] | null {
-  // Get the child's own path segments (not fullPath - that includes parent prefix)
-  const ownPath = child.segments;
-
-  // Compile a regex from the child's own segments
-  const { regex, paramNames } = compileSegments(ownPath);
-
   if (child.children.length > 0) {
-    // Child is also a parent - match as prefix
-    const { regex: prefixRegex, paramNames: prefixParamNames } = compileSegments(ownPath, { prefix: true });
+    // Child is also a parent - match as prefix using precompiled regex.
+    let prefixRegex = child.ownPrefixRegex;
+    let prefixParamNames = child.ownPrefixParamNames;
+    if (!prefixRegex || !prefixParamNames) {
+      const compiled = compileSegments(child.segments, { prefix: true });
+      prefixRegex = child.ownPrefixRegex = compiled.regex;
+      prefixParamNames = child.ownPrefixParamNames = compiled.paramNames;
+    }
+
     const prefixMatch = prefixRegex.exec(remaining);
     if (!prefixMatch) return null;
 
@@ -112,17 +113,34 @@ function matchChildRoute(
     }
 
     // Check exact match on this child
-    const exactMatch = regex.exec(remaining);
-    if (exactMatch && (child.component || child.lazy)) {
-      const exactParams: Record<string, string> = {};
-      if (!decodeParams(paramNames, exactMatch, exactParams)) return null;
-      return [{ route: child, params: exactParams }];
+    if (child.component || child.lazy) {
+      let exactRegex = child.ownRegex;
+      let exactParamNames = child.ownParamNames;
+      if (!exactRegex || !exactParamNames) {
+        const compiled = compileSegments(child.segments);
+        exactRegex = child.ownRegex = compiled.regex;
+        exactParamNames = child.ownParamNames = compiled.paramNames;
+      }
+      const exactMatch = exactRegex.exec(remaining);
+      if (exactMatch) {
+        const exactParams: Record<string, string> = {};
+        if (!decodeParams(exactParamNames, exactMatch, exactParams)) return null;
+        return [{ route: child, params: exactParams }];
+      }
     }
 
     return null;
   }
 
-  // Leaf child: exact match against remaining path
+  // Leaf child: exact match against remaining path using precompiled regex.
+  let regex = child.ownRegex;
+  let paramNames = child.ownParamNames;
+  if (!regex || !paramNames) {
+    const compiled = compileSegments(child.segments);
+    regex = child.ownRegex = compiled.regex;
+    paramNames = child.ownParamNames = compiled.paramNames;
+  }
+
   const match = regex.exec(remaining);
   if (!match) return null;
 
@@ -138,12 +156,18 @@ function matchAsPrefix(
   pathname: string,
   route: NormalizedRoute
 ): { params: Record<string, string>; remaining: string } | null {
-  const { regex, paramNames } = compilePattern(route.fullPath, { prefix: true });
-
   // For root path routes, everything is remaining
   if (route.fullPath === '/' || route.fullPath === '') {
     if (!pathname.startsWith('/')) return null;
     return { params: {}, remaining: pathname };
+  }
+
+  let regex = route.prefixRegex;
+  let paramNames = route.prefixParamNames;
+  if (!regex || !paramNames) {
+    const compiled = compilePattern(route.fullPath, { prefix: true });
+    regex = route.prefixRegex = compiled.regex;
+    paramNames = route.prefixParamNames = compiled.paramNames;
   }
 
   const match = regex.exec(pathname);

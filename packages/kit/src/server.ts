@@ -31,6 +31,7 @@ import {
   compilePattern,
   joinPaths,
   stripBase,
+  type CompiledPattern,
   type RouteDefinition,
   type RouterOptions,
 } from '@mikata/router';
@@ -231,226 +232,215 @@ export async function renderRoute(
     const loaderOnly = request?.method === 'GET' && request.headers.get(LOADER_HEADER) === '1';
     const csrfToken = loaderOnly ? '' : ensureCsrfToken(cookies, csrf);
 
-    // Load the 404 module up front: a component can't `await` during the
-    // render pass. Matching hasn't happened yet, so this runs for every
-    // page render when a 404 route is configured.
+    // Resolve the 404 module lazily — only if no route matches below.
     let notFoundComponent: (() => unknown) | undefined;
-    if (notFoundLoader && !loaderOnly) {
-      const mod = await notFoundLoader();
-      notFoundComponent = () => mod.default({});
-    }
 
-    // Pre-render pass: build the match chain so we know which loaders
-    // to invoke (and so we can surface a 404 status even before the
-    // render closure runs). Loaders must finish before the component
-    // tree renders so `useLoaderData()` returns seeded data on the
-    // first pass — there's no second pass in SSR.
-    //
     // Strip the configured `base` from the URL before constructing the
     // memory history. Browser history does this in `parseLocation()` so
     // matching always sees a base-relative path; memory history takes
     // the URL verbatim, so without this an app mounted at `/docs` would
     // SSR-404 on `/docs/api/...` because the matcher tries to match
     // `/docs/api/...` against route patterns like `/api/...`.
+    //
+    // Build one router and reuse it for both pre-render matching/loaders
+    // and the render pass so we only normalize routes and match once.
     const memoryUrl = normalizeMemoryUrl(url, routerRest.base ?? '');
-    const matcher = createRouter({
+    const router = createRouter({
       routes: [...resolvedRoutes],
       history: createMemoryHistory(memoryUrl),
       ...routerRest,
-      ...(notFoundComponent ? { notFound: notFoundComponent as () => Node } : {}),
+      ...(notFoundLoader
+        ? { notFound: (() => notFoundComponent?.()) as () => Node }
+        : {}),
     });
-    const matches = matcher.route().matches;
-    let status = matches.length === 0 ? 404 : 200;
+    try {
+      const matches = router.route().matches;
+      let status = matches.length === 0 ? 404 : 200;
 
-    // --- Action phase (non-GET only) ---------------------------------
-    // Only the leaf route's action runs — mutating parent actions would
-    // be surprising (the URL already identified the thing being mutated).
-    // A thrown action surfaces like a loader error: captured in
-    // actionData, status bumped to 500, re-raised client-side via
-    // useActionData() for an ErrorBoundary to catch.
-    const actionData: Record<string, ActionEntry> = {};
-    let redirectInfo: { url: string; status: number } | undefined;
-    const isMutatingRequest =
-      request !== undefined && request.method !== 'GET' && request.method !== 'HEAD';
-    if (isMutatingRequest && matches.length > 0) {
-      // Double-submit verify before anything destructive runs. Failure
-      // short-circuits with 403 and empty HTML; neither the action nor the
-      // loaders run. A legitimate form has the cookie from its own render,
-      // so a failure is typically a stale tab or a cross-site attempt.
-      const csrfOk = await verifyCsrfFromRequest(request!, cookies, csrf);
-      if (!csrfOk) {
-        matcher.dispose();
+      // --- Action phase (non-GET only) ---------------------------------
+      // Only the leaf route's action runs — mutating parent actions would
+      // be surprising (the URL already identified the thing being mutated).
+      // A thrown action surfaces like a loader error: captured in
+      // actionData, status bumped to 500, re-raised client-side via
+      // useActionData() for an ErrorBoundary to catch.
+      const actionData: Record<string, ActionEntry> = {};
+      let redirectInfo: { url: string; status: number } | undefined;
+      const isMutatingRequest =
+        request !== undefined && request.method !== 'GET' && request.method !== 'HEAD';
+      if (isMutatingRequest && matches.length > 0) {
+        // Double-submit verify before anything destructive runs. Failure
+        // short-circuits with 403 and empty HTML; neither the action nor the
+        // loaders run. A legitimate form has the cookie from its own render,
+        // so a failure is typically a stale tab or a cross-site attempt.
+        const csrfOk = await verifyCsrfFromRequest(request!, cookies, csrf);
+        if (!csrfOk) {
+          return {
+            html: '',
+            stateScript: '',
+            state: {},
+            status: 403,
+            headTags: '',
+            loaderData: {},
+            actionData: {},
+            setCookies: [...cookies.outgoing()],
+          };
+        }
+
+        const leaf = matches[matches.length - 1]!;
+        const action = handlers.get(leaf.route.component)?.action;
+        if (action) {
+          try {
+            const actionRequest = await applyFormMethodOverride(request!);
+            const result = await action({
+              request: actionRequest,
+              params: leaf.params,
+              url,
+              cookies,
+              locals,
+            });
+            if (result instanceof Response) {
+              const location = result.headers.get('Location');
+              if (location) {
+                redirectInfo = { url: location, status: result.status || 302 };
+              } else {
+                // A Response without a Location — treat its body as the
+                // action result. Most users want redirect() for Responses
+                // so this path is intentionally minimal.
+                actionData[leaf.route.fullPath] = {
+                  data: await tryReadResponseBody(result),
+                };
+              }
+            } else {
+              actionData[leaf.route.fullPath] = { data: result };
+            }
+          } catch (err) {
+            actionData[leaf.route.fullPath] = {
+              error: toClientError(err, 'action', leaf.route.fullPath),
+            };
+            if (status === 200) status = 500;
+          }
+        }
+      }
+
+      // Bail out before rendering when the action redirected. Loaders
+      // would run against the old URL and any work they did is wasted
+      // the instant the client follows the Location header.
+      if (redirectInfo) {
         return {
           html: '',
           stateScript: '',
           state: {},
-          status: 403,
+          status: redirectInfo.status,
           headTags: '',
           loaderData: {},
-          actionData: {},
+          actionData,
+          redirect: redirectInfo,
           setCookies: [...cookies.outgoing()],
         };
       }
 
-      const leaf = matches[matches.length - 1]!;
-      const action = handlers.get(leaf.route.component)?.action;
-      if (action) {
-        try {
-          const actionRequest = await applyFormMethodOverride(request!);
-          const result = await action({
-            request: actionRequest,
-            params: leaf.params,
-            url,
-            cookies,
-            locals,
-          });
-          if (result instanceof Response) {
-            const location = result.headers.get('Location');
-            if (location) {
-              redirectInfo = { url: location, status: result.status || 302 };
-            } else {
-              // A Response without a Location — treat its body as the
-              // action result. Most users want redirect() for Responses
-              // so this path is intentionally minimal.
-              actionData[leaf.route.fullPath] = {
-                data: await tryReadResponseBody(result),
-              };
-            }
-          } else {
-            actionData[leaf.route.fullPath] = { data: result };
+      // --- Loader phase ------------------------------------------------
+      // Invoke loaders in parallel, capturing both successes and failures
+      // so a thrown `load()` can surface via `useLoaderData()` → parent
+      // ErrorBoundary rather than rejecting `renderRoute` outright.
+      // When any loader threw, bump the status to 500 so the HTTP response
+      // reflects that the page had a problem even if the fallback rendered
+      // clean HTML.
+      const loaderData: Record<string, LoaderEntry> = {};
+      const serverOnlyMatches = matches.filter(
+        (m) => handlers.get(m.route.component)?.serverOnly,
+      );
+      const anyServerOnly = serverOnlyMatches.length > 0;
+      const targets = matchedLoaders(
+        loaderOnly ? serverOnlyMatches : matches,
+        (route) => handlers.get(route.component),
+        matches,
+      );
+      let anyLoaderErrored = false;
+      await Promise.all(
+        Array.from(targets, async ([dataKey, { load, params, fullPath }]) => {
+          if (!load) return;
+          try {
+            const value = await load({
+              params, url, cookies, locals,
+              signal: request?.signal ?? new AbortController().signal,
+            });
+            loaderData[dataKey] = { data: value };
+          } catch (err) {
+            if (request?.signal.aborted) return;
+            anyLoaderErrored = true;
+            loaderData[dataKey] = {
+              error: toClientError(err, 'loader', fullPath),
+            };
           }
-        } catch (err) {
-          actionData[leaf.route.fullPath] = {
-            error: toClientError(err, 'action', leaf.route.fullPath),
-          };
-          if (status === 200) status = 500;
-        }
+        }),
+      );
+      if (anyLoaderErrored && status === 200) status = 500;
+
+      if (loaderOnly) {
+        return {
+          loaderOnly, html: '', stateScript: '', state: {}, headTags: '',
+          status: anyServerOnly ? status : 404, loaderData, actionData: {},
+          setCookies: [...cookies.outgoing()],
+        };
       }
-    }
 
-    // Bail out before rendering when the action redirected. Loaders
-    // would run against the old URL and any work they did is wasted
-    // the instant the client follows the Location header.
-    if (redirectInfo) {
-      matcher.dispose();
+      if (matches.length === 0 && notFoundLoader) {
+        const mod = await notFoundLoader();
+        notFoundComponent = () => mod.default({});
+      }
+
+      const headRegistry = createCollectMetaRegistry();
+
+      const rendered = await renderToString(
+        () => {
+          function App() {
+            provideRouter(router);
+            provideLoaderData({ ...loaderData } as LoaderData);
+            provideActionData({ ...actionData } as ActionData);
+            provideMetaRegistry(headRegistry);
+            provideCsrfToken(csrfToken);
+            return routeOutlet();
+          }
+
+          return App();
+        },
+        { verifyHydration: options.verifyHydration ?? _getVerifyHydration() },
+      );
+
+      // Emit a second + third script that mirror the loader and action
+      // payloads onto the client. Kept separate from `__MIKATA_STATE__`
+      // so existing query-state consumers don't need to branch on
+      // whether kit is in use.
+      const loaderScript = Object.keys(loaderData).length
+        ? renderStateScript(loaderData, LOADER_DATA_GLOBAL)
+        : '';
+      const actionScript = Object.keys(actionData).length
+        ? renderStateScript(actionData, ACTION_DATA_GLOBAL)
+        : '';
+      // Hand the CSRF token off to the client so SPA-rendered forms (which
+      // mount after server HTML has already shipped) inject a token that
+      // verifies against the cookie.
+      const csrfScript = renderStateScript(csrfToken, CSRF_GLOBAL);
+
+      const htmlAttrs = headRegistry.getHtmlAttrs();
+      const bodyAttrs = headRegistry.getBodyAttrs();
       return {
-        html: '',
-        stateScript: '',
-        state: {},
-        status: redirectInfo.status,
-        headTags: '',
-        loaderData: {},
+        ...rendered,
+        ...(anyServerOnly ? { loaderOnly: false } : {}),
+        stateScript:
+          rendered.stateScript + loaderScript + actionScript + csrfScript,
+        status,
+        headTags: headRegistry.serialize(),
+        ...(Object.keys(htmlAttrs).length > 0 ? { htmlAttrs } : {}),
+        ...(Object.keys(bodyAttrs).length > 0 ? { bodyAttrs } : {}),
+        loaderData,
         actionData,
-        redirect: redirectInfo,
         setCookies: [...cookies.outgoing()],
       };
+    } finally {
+      router.dispose();
     }
-
-    // --- Loader phase ------------------------------------------------
-    // Invoke loaders in parallel, capturing both successes and failures
-    // so a thrown `load()` can surface via `useLoaderData()` → parent
-    // ErrorBoundary rather than rejecting `renderRoute` outright.
-    // When any loader threw, bump the status to 500 so the HTTP response
-    // reflects that the page had a problem even if the fallback rendered
-    // clean HTML.
-    const loaderData: Record<string, LoaderEntry> = {};
-    const serverOnlyMatches = matches.filter(
-      (m) => handlers.get(m.route.component)?.serverOnly,
-    );
-    const anyServerOnly = serverOnlyMatches.length > 0;
-    const targets = matchedLoaders(
-      loaderOnly ? serverOnlyMatches : matches,
-      (route) => handlers.get(route.component),
-      matches,
-    );
-    let anyLoaderErrored = false;
-    await Promise.all(
-      Array.from(targets, async ([dataKey, { load, params, fullPath }]) => {
-        if (!load) return;
-        try {
-          const value = await load({
-            params, url, cookies, locals,
-            signal: request?.signal ?? new AbortController().signal,
-          });
-          loaderData[dataKey] = { data: value };
-        } catch (err) {
-          if (request?.signal.aborted) return;
-          anyLoaderErrored = true;
-          loaderData[dataKey] = {
-            error: toClientError(err, 'loader', fullPath),
-          };
-        }
-      }),
-    );
-    if (anyLoaderErrored && status === 200) status = 500;
-    matcher.dispose();
-
-    if (loaderOnly) {
-      return {
-        loaderOnly, html: '', stateScript: '', state: {}, headTags: '',
-        status: anyServerOnly ? status : 404, loaderData, actionData: {},
-        setCookies: [...cookies.outgoing()],
-      };
-    }
-
-    const headRegistry = createCollectMetaRegistry();
-
-    const rendered = await renderToString(
-      () => {
-        const router = createRouter({
-          routes: [...resolvedRoutes],
-          // Same base-stripping as the pre-render matcher above; both
-          // sides of the render must see the base-relative path or the
-          // outlet pre-flight matches and the actual render disagree.
-          history: createMemoryHistory(memoryUrl),
-          ...routerRest,
-          ...(notFoundComponent ? { notFound: notFoundComponent as () => Node } : {}),
-        });
-
-        function App() {
-          provideRouter(router);
-          provideLoaderData({ ...loaderData } as LoaderData);
-          provideActionData({ ...actionData } as ActionData);
-          provideMetaRegistry(headRegistry);
-          provideCsrfToken(csrfToken);
-          return routeOutlet();
-        }
-
-        return App();
-      },
-      { verifyHydration: options.verifyHydration ?? _getVerifyHydration() },
-    );
-
-    // Emit a second + third script that mirror the loader and action
-    // payloads onto the client. Kept separate from `__MIKATA_STATE__`
-    // so existing query-state consumers don't need to branch on
-    // whether kit is in use.
-    const loaderScript = Object.keys(loaderData).length
-      ? renderStateScript(loaderData, LOADER_DATA_GLOBAL)
-      : '';
-    const actionScript = Object.keys(actionData).length
-      ? renderStateScript(actionData, ACTION_DATA_GLOBAL)
-      : '';
-    // Hand the CSRF token off to the client so SPA-rendered forms (which
-    // mount after server HTML has already shipped) inject a token that
-    // verifies against the cookie.
-    const csrfScript = renderStateScript(csrfToken, CSRF_GLOBAL);
-
-    const htmlAttrs = headRegistry.getHtmlAttrs();
-    const bodyAttrs = headRegistry.getBodyAttrs();
-    return {
-      ...rendered,
-      ...(anyServerOnly ? { loaderOnly: false } : {}),
-      stateScript:
-        rendered.stateScript + loaderScript + actionScript + csrfScript,
-      status,
-      headTags: headRegistry.serialize(),
-      ...(Object.keys(htmlAttrs).length > 0 ? { htmlAttrs } : {}),
-      ...(Object.keys(bodyAttrs).length > 0 ? { bodyAttrs } : {}),
-      loaderData,
-      actionData,
-      setCookies: [...cookies.outgoing()],
-    };
   } finally {
     shim.restore();
   }
@@ -562,7 +552,9 @@ async function resolveRoute(
   handlers: RouteHandlers,
 ): Promise<RouteDefinition> {
   const fullPath = joinPaths(parentPath, route.path);
-  const candidate = pathMightMatch(pathname, fullPath);
+  // If this route's prefix doesn't match the pathname, none of its
+  // descendants can participate in the match chain either.
+  if (!pathMightMatch(pathname, fullPath)) return route;
 
   const resolvedChildren: RouteDefinition[] | undefined = route.children
     ? await Promise.all(
@@ -574,7 +566,7 @@ async function resolveRoute(
 
   let component = route.component;
   let lazy = route.lazy;
-  if (candidate && lazy && !component) {
+  if (lazy && !component) {
     const mod = (await lazy()) as PageLoader & {
       default: NonNullable<RouteDefinition['component']>;
       action?: Action;
@@ -587,6 +579,9 @@ async function resolveRoute(
   return { ...route, component, lazy, children: resolvedChildren };
 }
 
+const MAX_PREFIX_PATTERNS = 1024;
+const prefixPatternCache = new Map<string, CompiledPattern>();
+
 /**
  * Cheap prefix match — the router does the authoritative match at
  * render time, but here we only need "could this route participate in
@@ -596,7 +591,16 @@ async function resolveRoute(
  * boundary. When in doubt, pre-load.
  */
 function pathMightMatch(pathname: string, fullPath: string): boolean {
-  return compilePattern(fullPath, { prefix: true }).regex.test(pathname);
+  if (fullPath === '/' || fullPath === '') return pathname.startsWith('/');
+  let compiled = prefixPatternCache.get(fullPath);
+  if (!compiled) {
+    compiled = compilePattern(fullPath, { prefix: true });
+    if (prefixPatternCache.size >= MAX_PREFIX_PATTERNS) {
+      prefixPatternCache.delete(prefixPatternCache.keys().next().value!);
+    }
+    prefixPatternCache.set(fullPath, compiled);
+  }
+  return compiled.regex.test(pathname);
 }
 
 /**

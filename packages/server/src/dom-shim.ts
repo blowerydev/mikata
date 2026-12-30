@@ -22,10 +22,13 @@ type NodeType =
   | typeof COMMENT_NODE
   | typeof DOCUMENT_FRAGMENT_NODE;
 
+const EMPTY_CHILD_NODES: SNode[] = [];
+const EMPTY_ATTRS: ReadonlyArray<[string, string]> = [];
+
 export abstract class SNode {
   abstract nodeType: NodeType;
   parentNode: SNode | null = null;
-  childNodes: SNode[] = [];
+  childNodes: SNode[] = EMPTY_CHILD_NODES;
   /**
    * Last known position in `parentNode.childNodes`. Only a hint: it is
    * verified before use and refreshed on a miss, so sibling walks (the
@@ -33,6 +36,13 @@ export abstract class SNode {
    * instead of an `indexOf` scan.
    */
   _idx = -1;
+
+  protected _ensureChildNodes(): SNode[] {
+    if (this.childNodes === EMPTY_CHILD_NODES) {
+      this.childNodes = [];
+    }
+    return this.childNodes;
+  }
 
   get firstChild(): SNode | null {
     const first = this.childNodes[0];
@@ -83,18 +93,23 @@ export abstract class SNode {
     if (child.nodeType === DOCUMENT_FRAGMENT_NODE) {
       const frag = child as unknown as SDocumentFragment;
       const kids = frag.childNodes;
-      for (const k of kids) {
+      if (kids.length === 0) return child;
+      const targetKids = this._ensureChildNodes();
+      for (let i = 0; i < kids.length; i++) {
+        const k = kids[i]!;
         if (k.parentNode && k.parentNode !== frag) k.parentNode.removeChild(k);
         k.parentNode = this;
+        k._idx = targetKids.length;
+        targetKids.push(k);
       }
-      this.childNodes.push(...kids);
-      frag.childNodes = [];
+      frag.childNodes = EMPTY_CHILD_NODES;
       return child;
     }
     if (child.parentNode) child.parentNode.removeChild(child);
+    const targetKids = this._ensureChildNodes();
     child.parentNode = this;
-    child._idx = this.childNodes.length;
-    this.childNodes.push(child);
+    child._idx = targetKids.length;
+    targetKids.push(child);
     return child;
   }
 
@@ -106,20 +121,23 @@ export abstract class SNode {
     }
     const idx = ref.parentNode === this ? ref._indexIn(this) : -1;
     if (idx < 0) return this.appendChild(child);
+    const targetKids = this._ensureChildNodes();
     if (child.nodeType === DOCUMENT_FRAGMENT_NODE) {
       const frag = child as unknown as SDocumentFragment;
       const kids = frag.childNodes;
-      for (const k of kids) {
+      if (kids.length === 0) return child;
+      for (let i = 0; i < kids.length; i++) {
+        const k = kids[i]!;
         if (k.parentNode && k.parentNode !== frag) k.parentNode.removeChild(k);
         k.parentNode = this;
       }
-      this.childNodes.splice(idx, 0, ...kids);
-      frag.childNodes = [];
+      targetKids.splice(idx, 0, ...kids);
+      frag.childNodes = EMPTY_CHILD_NODES;
       return child;
     }
     if (child.parentNode) child.parentNode.removeChild(child);
     child.parentNode = this;
-    this.childNodes.splice(idx, 0, child);
+    targetKids.splice(idx, 0, child);
     return child;
   }
 
@@ -151,7 +169,11 @@ export abstract class SNode {
    * idiomatic "clear children".
    */
   replaceChildren(...nodes: Array<SNode | string>): void {
-    for (const child of this.childNodes.slice()) this.removeChild(child);
+    const kids = this.childNodes;
+    for (let i = 0; i < kids.length; i++) {
+      kids[i]!.parentNode = null;
+    }
+    this.childNodes = EMPTY_CHILD_NODES;
     for (const entry of nodes) {
       const node =
         typeof entry === 'string' ? (new SText(entry) as unknown as SNode) : entry;
@@ -208,17 +230,22 @@ export class SComment extends SNode {
 
 class SStyle {
   private _text = '';
-  private _props: Array<[string, string]> = [];
+  private _props: Map<string, string> | null = null;
 
   get cssText(): string {
     if (this._text) return this._text;
-    if (this._props.length === 0) return '';
-    return this._props.map(([k, v]) => `${k}: ${v};`).join(' ');
+    const props = this._props;
+    if (!props || props.size === 0) return '';
+    let out = '';
+    for (const [k, v] of props) {
+      out += out ? ` ${k}: ${v};` : `${k}: ${v};`;
+    }
+    return out;
   }
 
   set cssText(v: string) {
     this._text = v;
-    this._props = [];
+    if (this._props) this._props.clear();
   }
 
   /** Split assigned `cssText` into properties, so one can be changed. */
@@ -235,21 +262,29 @@ class SStyle {
   }
 
   setProperty(prop: string, value: string): void {
-    this._parseText();
-    // A later set of the same property replaces the earlier one.
-    const i = this._props.findIndex(([k]) => k === prop);
-    if (i >= 0) this._props[i][1] = value;
-    else this._props.push([prop, value]);
+    if (this._text) this._parseText();
+    (this._props ??= new Map()).set(prop, value);
   }
 
   removeProperty(prop: string): string {
-    this._parseText();
-    const i = this._props.findIndex(([k]) => k === prop);
-    if (i >= 0) {
-      const [, v] = this._props.splice(i, 1)[0];
+    if (this._text) this._parseText();
+    const props = this._props;
+    if (!props) return '';
+    const v = props.get(prop);
+    if (v !== undefined) {
+      props.delete(prop);
       return v;
     }
     return '';
+  }
+
+  _clone(): SStyle {
+    const copy = new SStyle();
+    copy._text = this._text;
+    if (this._props && this._props.size > 0) {
+      copy._props = new Map(this._props);
+    }
+    return copy;
   }
 }
 
@@ -268,14 +303,22 @@ function invalidCharacterError(message: string): Error {
 export class SElement extends SNode {
   nodeType = ELEMENT_NODE as typeof ELEMENT_NODE;
   tagName: string; // uppercase, matches DOM
-  private _attrs: Map<string, string> = new Map();
-  private _style: SStyle = new SStyle();
+  /** Cached lowercase tag name for fast serialization and cloning. */
+  _lowerTag: string;
+  private _attrs: Map<string, string> | null = null;
+  private _style: SStyle | null = null;
   // Kept apart from `_attrs`; the serializer emits it as `class`.
   private _className = '';
 
-  constructor(tag: string) {
+  constructor(tag: string, lowerTag?: string) {
     super();
-    this.tagName = tag.toUpperCase();
+    if (lowerTag !== undefined) {
+      this.tagName = tag;
+      this._lowerTag = lowerTag;
+    } else {
+      this.tagName = tag.toUpperCase();
+      this._lowerTag = tag.toLowerCase();
+    }
   }
 
   get nodeName(): string {
@@ -291,24 +334,36 @@ export class SElement extends SNode {
     if (!isValidAttributeName(name)) {
       throw invalidCharacterError(`'${name}' is not a valid attribute name.`);
     }
-    this._attrs.set(name, String(value));
+    (this._attrs ??= new Map()).set(name, String(value));
   }
 
   getAttribute(name: string): string | null {
-    return this._attrs.has(name) ? this._attrs.get(name)! : null;
+    if (!this._attrs) return null;
+    const v = this._attrs.get(name);
+    return v !== undefined ? v : null;
   }
 
   hasAttribute(name: string): boolean {
-    return this._attrs.has(name);
+    return this._attrs !== null && this._attrs.has(name);
   }
 
   removeAttribute(name: string): void {
-    this._attrs.delete(name);
+    this._attrs?.delete(name);
   }
 
   /** Iterate all attributes — used by the serializer. */
   getAttributes(): Iterable<[string, string]> {
-    return this._attrs.entries();
+    return this._attrs ? this._attrs.entries() : EMPTY_ATTRS;
+  }
+
+  /** Internal fast access for serializer without allocating an iterator when empty. */
+  _getAttrsMap(): Map<string, string> | null {
+    return this._attrs;
+  }
+
+  /** Internal fast cssText read without lazily instantiating SStyle. */
+  _getCssText(): string {
+    return this._style ? this._style.cssText : '';
   }
 
   // ---- Reflected HTML boolean properties ----
@@ -381,12 +436,13 @@ export class SElement extends SNode {
   }
 
   get style(): SStyle {
-    return this._style;
+    return (this._style ??= new SStyle());
   }
 
   set style(v: string | SStyle) {
     if (typeof v === 'string') {
-      this._style.cssText = v;
+      if (!v && !this._style) return;
+      (this._style ??= new SStyle()).cssText = v;
     } else {
       this._style = v;
     }
@@ -398,25 +454,25 @@ export class SElement extends SNode {
   private _dataset: DOMStringMap | null = null;
   get dataset(): DOMStringMap {
     if (!this._dataset) {
-      const attrs = this._attrs;
+      const self = this;
       this._dataset = new Proxy({} as DOMStringMap, {
         get: (_t, prop) => {
           if (typeof prop !== 'string') return undefined;
-          return attrs.get('data-' + camelToKebab(prop));
+          return self._attrs?.get('data-' + camelToKebab(prop));
         },
         set: (_t, prop, value) => {
           if (typeof prop !== 'string') return false;
-          attrs.set('data-' + camelToKebab(prop), String(value));
+          (self._attrs ??= new Map()).set('data-' + camelToKebab(prop), String(value));
           return true;
         },
         deleteProperty: (_t, prop) => {
           if (typeof prop !== 'string') return false;
-          attrs.delete('data-' + camelToKebab(prop));
+          self._attrs?.delete('data-' + camelToKebab(prop));
           return true;
         },
         has: (_t, prop) => {
           if (typeof prop !== 'string') return false;
-          return attrs.has('data-' + camelToKebab(prop));
+          return self._attrs !== null && self._attrs.has('data-' + camelToKebab(prop));
         },
       });
     }
@@ -433,11 +489,13 @@ export class SElement extends SNode {
   }
 
   set textContent(v: string) {
-    this.childNodes = [];
     if (v) {
       const t = new SText(v);
       t.parentNode = this;
-      this.childNodes.push(t);
+      t._idx = 0;
+      this.childNodes = [t];
+    } else {
+      this.childNodes = EMPTY_CHILD_NODES;
     }
   }
 
@@ -449,11 +507,11 @@ export class SElement extends SNode {
   }
 
   set innerHTML(v: string) {
-    this.childNodes = [];
+    this.childNodes = EMPTY_CHILD_NODES;
     if (this.tagName === 'TEMPLATE') {
       // <template>'s children live under .content.
       const content = (this as unknown as STemplateElement).content;
-      content.childNodes = [];
+      content.childNodes = EMPTY_CHILD_NODES;
       parseHTMLInto(v, content);
       return;
     }
@@ -463,17 +521,25 @@ export class SElement extends SNode {
   // ---- cloning ----
 
   cloneNode(deep?: boolean): SElement {
-    const clone = new SElement(this.tagName);
-    for (const [k, val] of this._attrs) clone._attrs.set(k, val);
+    const clone = new SElement(this.tagName, this._lowerTag);
+    if (this._attrs && this._attrs.size > 0) {
+      clone._attrs = new Map(this._attrs);
+    }
     clone._className = this._className;
-    // New style object — cloned nodes shouldn't share mutation state.
-    const s = new SStyle();
-    s.cssText = this._style.cssText;
-    clone._style = s;
-    if (deep) {
-      for (const child of this.childNodes) {
-        clone.appendChild(child.cloneNode(true));
+    if (this._style) {
+      clone._style = this._style._clone();
+    }
+    if (deep && this.childNodes.length > 0) {
+      const srcKids = this.childNodes;
+      const n = srcKids.length;
+      const dstKids = new Array<SNode>(n);
+      for (let i = 0; i < n; i++) {
+        const kid = srcKids[i]!.cloneNode(true);
+        kid.parentNode = clone;
+        kid._idx = i;
+        dstKids[i] = kid;
       }
+      clone.childNodes = dstKids;
     }
     return clone;
   }
@@ -622,63 +688,64 @@ export function installShim(): ShimHandle {
   };
 }
 
+// Reusable stateless server document and hoisted global shim stubs.
+// Sharing one SDocument instance across requests lets `_template()`'s
+// `WeakMap<Document, Map<string, Node>>` cache hit across SSR renders.
+const SHARED_SDOCUMENT = new SDocument();
+const rafNoop = (_cb: FrameRequestCallback): number => 0;
+const cafNoop = (_handle: number): void => undefined;
+class NoopObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+  takeRecords(): unknown[] {
+    return [];
+  }
+}
+const matchMediaNoop = (query: string) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => false,
+});
+const GLOBAL_ALIASES: ReadonlyArray<[string, unknown]> = [
+  ['Node', SNode],
+  ['Element', SElement],
+  ['HTMLElement', SElement],
+  ['Text', SText],
+  ['Comment', SComment],
+  ['DocumentFragment', SDocumentFragment],
+  ['requestAnimationFrame', rafNoop],
+  ['cancelAnimationFrame', cafNoop],
+  ['requestIdleCallback', rafNoop],
+  ['cancelIdleCallback', cafNoop],
+  ['IntersectionObserver', NoopObserver],
+  ['ResizeObserver', NoopObserver],
+  ['MutationObserver', NoopObserver],
+  ['matchMedia', matchMediaNoop],
+];
+
 function createShim(): ActiveShim {
   const globals = globalThis as unknown as Record<string, unknown>;
   const previousDocument = globals.document;
   const hadDocument = 'document' in globals;
-  const doc = new SDocument();
+  const doc = SHARED_SDOCUMENT;
   globals.document = doc;
 
-  // Some components do `x instanceof Node` / `instanceof Element` to tell
-  // real DOM nodes from strings. Expose the shim's base classes under
-  // those names so those checks don't throw ReferenceError server-side.
-  // Also shim a handful of browser-only scheduler/observer globals that
-  // @mikata/ui components reach for (animations, intersection) - all
-  // no-ops since the server never paints or observes. Restored to
-  // whatever was there on shim teardown.
-  const rafNoop = (_cb: FrameRequestCallback): number => 0;
-  const cafNoop = (_handle: number): void => undefined;
-  class NoopObserver {
-    observe(): void {}
-    unobserve(): void {}
-    disconnect(): void {}
-    takeRecords(): unknown[] {
-      return [];
-    }
-  }
-  const matchMediaNoop = (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  });
-  const globalAliases: Array<[string, unknown]> = [
-    ['Node', SNode],
-    ['Element', SElement],
-    ['HTMLElement', SElement],
-    ['Text', SText],
-    ['Comment', SComment],
-    ['DocumentFragment', SDocumentFragment],
-    ['requestAnimationFrame', rafNoop],
-    ['cancelAnimationFrame', cafNoop],
-    ['requestIdleCallback', rafNoop],
-    ['cancelIdleCallback', cafNoop],
-    ['IntersectionObserver', NoopObserver],
-    ['ResizeObserver', NoopObserver],
-    ['MutationObserver', NoopObserver],
-    ['matchMedia', matchMediaNoop],
-  ];
-  const previousGlobals: Array<{ name: string; had: boolean; prev: unknown }> = [];
-  for (const [name, ctor] of globalAliases) {
-    previousGlobals.push({
+  const previousGlobals: Array<{ name: string; had: boolean; prev: unknown }> = new Array(
+    GLOBAL_ALIASES.length,
+  );
+  for (let i = 0; i < GLOBAL_ALIASES.length; i++) {
+    const [name, ctor] = GLOBAL_ALIASES[i]!;
+    previousGlobals[i] = {
       name,
       had: name in globals,
       prev: globals[name],
-    });
+    };
     globals[name] = ctor;
   }
 
@@ -688,7 +755,8 @@ function createShim(): ActiveShim {
     teardown() {
       if (hadDocument) globals.document = previousDocument;
       else delete globals.document;
-      for (const entry of previousGlobals) {
+      for (let i = 0; i < previousGlobals.length; i++) {
+        const entry = previousGlobals[i]!;
         if (entry.had) globals[entry.name] = entry.prev;
         else delete globals[entry.name];
       }
@@ -880,13 +948,16 @@ function serializeForInner(node: SNode, parentTag: string): string {
   if (node.nodeType === COMMENT_NODE) return `<!--${escapeComment((node as SComment).data)}-->`;
   if (node.nodeType === ELEMENT_NODE) {
     const el = node as SElement;
-    const tag = el.tagName.toLowerCase();
+    const tag = el._lowerTag;
     let out = `<${tag}`;
     if (el.className) out += ` class="${escapeAttr(el.className)}"`;
-    const cssText = el.style.cssText;
+    const cssText = el._getCssText();
     if (cssText) out += ` style="${escapeAttr(cssText)}"`;
-    for (const [k, v] of el.getAttributes()) {
-      out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
+    const attrs = el._getAttrsMap();
+    if (attrs && attrs.size > 0) {
+      for (const [k, v] of attrs) {
+        out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
+      }
     }
     out += '>';
     if (!VOID_ELEMENTS.has(tag)) {

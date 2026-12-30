@@ -21,7 +21,7 @@ type Ast =
   | { k: 'text'; v: string }
   | { k: 'arg'; name: string }
   | { k: 'fn'; name: string; fn: 'number' | 'date' | 'time'; style: string | undefined }
-  | { k: 'plural' | 'selectordinal'; name: string; arms: Record<string, Ast[]> }
+  | { k: 'plural' | 'selectordinal'; name: string; arms: Record<string, Ast[]>; hasExact: boolean }
   | { k: 'select'; name: string; arms: Record<string, Ast[]> }
   | { k: 'pound' };
 
@@ -33,14 +33,16 @@ const ICU_PROBE = /\{\s*\w+\s*,\s*(?:plural|select|selectordinal|number|date|tim
  * everything else, including messages with only bare `{arg}` placeholders.
  */
 export function looksLikeIcu(message: string): boolean {
-  return ICU_PROBE.test(message);
+  return message.indexOf('{') >= 0 && ICU_PROBE.test(message);
 }
 
+const MAX_AST_CACHE = 2048;
 const astCache = new Map<string, Ast[]>();
 
 export function parseIcu(message: string): Ast[] {
   let cached = astCache.get(message);
   if (!cached) {
+    if (astCache.size >= MAX_AST_CACHE) astCache.clear();
     cached = new Parser(message).parseBody();
     astCache.set(message, cached);
   }
@@ -107,10 +109,12 @@ class Parser {
       this.expect(',');
       this.skipWs();
       const arms: Record<string, Ast[]> = {};
+      let hasExact = false;
       while (this.i < this.src.length && this.peek() !== '}') {
         this.skipWs();
         let arm: string;
         if (this.peek() === '=') {
+          hasExact = true;
           arm = '=';
           this.i++;
           while (/[0-9]/.test(this.peek() ?? '')) arm += this.src[this.i++];
@@ -125,7 +129,8 @@ class Parser {
         this.skipWs();
       }
       this.expect('}');
-      return { k: type, name, arms } as Ast;
+      if (type === 'select') return { k: 'select', name, arms };
+      return { k: type, name, arms, hasExact };
     }
     throw new Error(
       `[mikata/i18n] Unknown ICU argument type "${type}" in "${this.src}".`
@@ -160,25 +165,40 @@ class Parser {
 
 // ─── Formatter caches ─────────────────────────────────────
 
+const defaultNumberFmtCache = new Map<string, Intl.NumberFormat>();
 const numberFmtCache = new Map<string, Intl.NumberFormat>();
 const dateFmtCache = new Map<string, Intl.DateTimeFormat>();
 const pluralRulesCache = new Map<string, Intl.PluralRules>();
 
-function getNumberFmt(locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
-  const key = `${locale}:${JSON.stringify(opts)}`;
+function getDefaultNumberFmt(locale: string): Intl.NumberFormat {
+  let fmt = defaultNumberFmtCache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale);
+    defaultNumberFmtCache.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function getNumberFmt(locale: string, style: string | undefined): Intl.NumberFormat {
+  if (!style) return getDefaultNumberFmt(locale);
+  const key = `${locale}:${style}`;
   let fmt = numberFmtCache.get(key);
   if (!fmt) {
-    fmt = new Intl.NumberFormat(locale, opts);
+    fmt = new Intl.NumberFormat(locale, numberOptionsFromStyle(style));
     numberFmtCache.set(key, fmt);
   }
   return fmt;
 }
 
-function getDateFmt(locale: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = `${locale}:${JSON.stringify(opts)}`;
+function getDateFmt(
+  locale: string,
+  kind: 'date' | 'time',
+  style: string | undefined,
+): Intl.DateTimeFormat {
+  const key = `${locale}:${kind}:${style ?? ''}`;
   let fmt = dateFmtCache.get(key);
   if (!fmt) {
-    fmt = new Intl.DateTimeFormat(locale, opts);
+    fmt = new Intl.DateTimeFormat(locale, dateOptionsFromStyle(style, kind));
     dateFmtCache.set(key, fmt);
   }
   return fmt;
@@ -262,7 +282,7 @@ function render(
       case 'pound':
         out +=
           poundValue !== undefined
-            ? getNumberFmt(locale, {}).format(poundValue)
+            ? getDefaultNumberFmt(locale).format(poundValue)
             : '#';
         break;
       case 'fn': {
@@ -272,23 +292,21 @@ function render(
           break;
         }
         if (node.fn === 'number') {
-          out += getNumberFmt(locale, numberOptionsFromStyle(node.style)).format(
-            Number(v)
-          );
+          out += getNumberFmt(locale, node.style).format(Number(v));
         } else {
           const date = v instanceof Date ? v : new Date(v as number | string);
-          out += getDateFmt(locale, dateOptionsFromStyle(node.style, node.fn)).format(
-            date
-          );
+          out += getDateFmt(locale, node.fn, node.style).format(date);
         }
         break;
       }
       case 'plural':
       case 'selectordinal': {
         const count = Number(params[node.name]);
-        const exact = node.arms[`=${count}`];
-        const rules = getPluralRules(locale, node.k === 'plural' ? 'cardinal' : 'ordinal');
-        const arm = exact ?? node.arms[rules.select(count)] ?? node.arms.other;
+        const exact = node.hasExact ? node.arms[`=${count}`] : undefined;
+        const arm =
+          exact ??
+          node.arms[getPluralRules(locale, node.k === 'plural' ? 'cardinal' : 'ordinal').select(count)] ??
+          node.arms.other;
         if (arm) out += render(arm, params, locale, count);
         break;
       }

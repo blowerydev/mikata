@@ -5,6 +5,7 @@ export type Binding = NonNullable<ReturnType<Scope['getBinding']>>;
 
 export const RUNTIME_MODULE = '@mikata/runtime';
 export const REACTIVITY_MODULE = '@mikata/reactivity';
+export const SERVER_MODULE = '@mikata/server';
 export const PUBLIC_RUNTIME_MODULES = new Set([RUNTIME_MODULE, 'mikata']);
 
 /**
@@ -38,16 +39,21 @@ export interface TemplateDecl {
 export interface PluginOptions {
   /** Label signals and computeds with their binding name (default: true). */
   labels?: boolean;
+  /** Output target: `'dom'` (default) emits DOM templates; `'ssr'` emits escaped HTML string concatenation. */
+  generate?: 'dom' | 'ssr';
   /** Module specifier for compiled runtime helpers (default: '@mikata/runtime'). */
   runtimeImportSource?: string;
   /** Module specifier for compiled reactivity helpers (default: '@mikata/reactivity'). */
   reactivityImportSource?: string;
+  /** Module specifier for compiled SSR helpers (default: '@mikata/server'). */
+  serverImportSource?: string;
 }
 
 export interface PluginState {
   opts: PluginOptions;
   runtimeImports: Set<string>;
   reactivityImports: Set<string>;
+  serverImports: Set<string>;
   templateCount: number;
   templateDeclarations: TemplateDecl[];
 }

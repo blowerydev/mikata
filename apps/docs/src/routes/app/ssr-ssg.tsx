@@ -151,9 +151,11 @@ export default function SsrSsg() {
         available so concurrent SSR requests resolve async queries in parallel
         without blocking one another. For streaming responses,{' '}
         <code>renderToStream(component, options?)</code> returns a Web{' '}
-        <code>ReadableStream&lt;Uint8Array&gt;</code> that flushes the initial{' '}
-        <code>&lt;Suspense&gt;</code> shell immediately and streams resolved
-        replacement markup plus the hydration state script as queries complete.
+        <code>ReadableStream&lt;Uint8Array&gt;</code> that flushes the unwrapped
+        static shell and initial <code>&lt;Suspense&gt;</code> fallbacks
+        immediately, then streams each <code>&lt;Suspense&gt;</code> boundary
+        out-of-order as its own queries settle followed by the hydration state
+        script.
       </p>
 
       <h2>Server middleware</h2>
@@ -170,13 +172,15 @@ export default function SsrSsg() {
 
       <h2>String emitters</h2>
       <p>
-        <code>renderToStaticString()</code> is the fast path for compiler
-        targets or custom renderers that already emit escaped HTML strings.
-        It bypasses the DOM shim, query collection, and hydration verification
-        while keeping the SSR runtime flag active during the render. Use{' '}
-        <code>renderToString()</code> when you need component SSR, query state,
-        or verification. Use <code>escapeText()</code> and{' '}
-        <code>escapeAttr()</code> whenever string output includes user data.
+        <code>renderToStaticString()</code> is the fast path for{' '}
+        <code>@mikata/compiler</code> builds using{' '}
+        <code>generate: 'ssr'</code> or custom renderers that emit escaped HTML
+        strings directly. It bypasses the DOM shim, query collection, and
+        hydration verification while keeping the SSR runtime flag active during
+        the render. Use <code>renderToString()</code> when you need DOM-shim
+        component SSR, query collection, or hydration verification. Use{' '}
+        <code>escapeText()</code> and <code>escapeAttr()</code> whenever
+        hand-written string output includes user data.
       </p>
       <CodeBlock html={stringEmitterExample} />
 

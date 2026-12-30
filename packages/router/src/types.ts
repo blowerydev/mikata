@@ -108,6 +108,24 @@ export interface NormalizedRoute {
   /** Param names extracted from path. */
   paramNames: string[];
 
+  /** Precompiled prefix regex for parent routes (fullPath). */
+  prefixRegex?: RegExp;
+
+  /** Param names for `prefixRegex`. */
+  prefixParamNames?: string[];
+
+  /** Precompiled exact regex for this route's own relative segments. */
+  ownRegex?: RegExp;
+
+  /** Param names for `ownRegex`. */
+  ownParamNames?: string[];
+
+  /** Precompiled prefix regex for this route's own relative segments (when it has children). */
+  ownPrefixRegex?: RegExp;
+
+  /** Param names for `ownPrefixRegex`. */
+  ownPrefixParamNames?: string[];
+
   /** Component factory. */
   component?: () => Node;
 

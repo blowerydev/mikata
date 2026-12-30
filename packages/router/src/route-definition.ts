@@ -4,7 +4,7 @@
  */
 
 import type { RouteDefinition, NormalizedRoute } from './types';
-import { parseSegments, compilePattern } from './pattern';
+import { parseSegments, compilePattern, compileSegments } from './pattern';
 import { joinPaths } from './path';
 
 // ---------------------------------------------------------------------------
@@ -41,13 +41,28 @@ export function normalizeRoutes(
 ): NormalizedRoute[] {
   return routes.map((route) => {
     const fullPath = joinPaths(parentPath, route.path);
-    const { regex, paramNames } = compilePattern(fullPath);
+    const segments = parseSegments(route.path);
+    const own = compileSegments(segments);
+    const full = parentPath ? compilePattern(fullPath) : own;
+    const hasChildren = !!(route.children && route.children.length > 0);
+    const ownPrefix = hasChildren ? compileSegments(segments, { prefix: true }) : undefined;
+    const prefix = hasChildren
+      ? parentPath
+        ? compilePattern(fullPath, { prefix: true })
+        : ownPrefix
+      : undefined;
 
     const normalized: NormalizedRoute = {
       fullPath,
-      segments: parseSegments(route.path),
-      regex,
-      paramNames,
+      segments,
+      regex: full.regex,
+      paramNames: full.paramNames,
+      prefixRegex: prefix?.regex,
+      prefixParamNames: prefix?.paramNames,
+      ownRegex: own.regex,
+      ownParamNames: own.paramNames,
+      ownPrefixRegex: ownPrefix?.regex,
+      ownPrefixParamNames: ownPrefix?.paramNames,
       component: route.component,
       lazy: route.lazy,
       search: route.search,
