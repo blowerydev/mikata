@@ -74,8 +74,8 @@ const groups = [
     components: ['Button', 'ActionIcon', 'CloseButton', 'ButtonGroup'],
   },
   {
-    title: 'Typography & misc',
-    href: '/ui/components?category=Typography',
+    title: 'Typography',
+    href: '/ui/typography',
     description: 'Display headings, prose, code, shortcuts, and swatches.',
     components: ['Text', 'Title', 'Anchor', 'Code', 'Kbd', 'ThemeIcon', 'ColorSwatch'],
   },

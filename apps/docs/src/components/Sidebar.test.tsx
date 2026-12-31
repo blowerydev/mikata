@@ -133,4 +133,119 @@ describe('Docs hydration against prerendered HTML', () => {
     );
     expect(html).toContain('component-card-grid');
   });
+
+  it('expands hydrated category groups when toggled and keeps Typography grouped with categories', () => {
+    const staticFile = resolve(process.cwd(), 'dist/static', 'ui/components/index.html');
+    const root = document.createElement('div');
+    document.body.append(root);
+    const router = createTestRouter(
+      [{ path: '*', component: () => document.createElement('div') }],
+      '/ui/components',
+    );
+    const makeView = () => () => <WithRouter router={router} render={() => <Sidebar />} />;
+
+    try {
+      let html: string;
+      if (existsSync(staticFile)) {
+        const full = readFileSync(staticFile, 'utf8');
+        const match = full.match(/<aside[^>]*class="docs-sidebar"[\s\S]*?<\/aside>/);
+        if (!match) throw new Error(`Could not find sidebar in ${staticFile}`);
+        html = match[0];
+      } else {
+        const dispose = render(makeView(), root);
+        flushSync();
+        html = root.innerHTML.replaceAll('<!---->', '');
+        dispose();
+      }
+
+      root.innerHTML = html;
+      const detach = hydrate(makeView(), root);
+      try {
+        flushSync();
+
+        // Only "All components" should be active on /ui/components — not Typography.
+        const currentLinks = Array.from(root.querySelectorAll('a[aria-current="page"]'))
+          .map((a) => a.textContent?.trim());
+        expect(currentLinks).toEqual(['All components']);
+
+        // Typography should sit with the other component categories, before All components and UI utilities.
+        const uiSection = Array.from(root.querySelectorAll('.docs-sidebar-section'))
+          .find((el) => el.querySelector('.docs-sidebar-title')?.textContent?.trim() === 'UI')!;
+        const topLevelLabels = Array.from(
+          uiSection.querySelectorAll(':scope > ul > li > a, :scope > ul > li > .docs-sidebar-group-row > a'),
+        ).map((a) => a.textContent?.trim());
+        expect(topLevelLabels.indexOf('Typography')).toBeGreaterThan(topLevelLabels.indexOf('Actions'));
+        expect(topLevelLabels.indexOf('Typography')).toBeLessThan(topLevelLabels.indexOf('All components'));
+        expect(topLevelLabels.indexOf('All components')).toBeLessThan(topLevelLabels.indexOf('UI utilities'));
+
+        // Clicking a collapsed category caret after hydration must mount its nested component subpages.
+        const actionsToggle = root.querySelector<HTMLButtonElement>(
+          'button[aria-label="Toggle Actions components"]',
+        )!;
+        const actionsGroup = actionsToggle.closest('.docs-sidebar-group')!;
+        expect(actionsGroup.querySelector('.docs-sidebar-children')).toBeNull();
+        actionsToggle.click();
+        flushSync();
+        const actionLinks = Array.from(actionsGroup.querySelectorAll('.docs-sidebar-children a'))
+          .map((a) => a.textContent?.trim());
+        expect(actionLinks).toContain('Button');
+
+        const typoToggle = root.querySelector<HTMLButtonElement>(
+          'button[aria-label="Toggle Typography components"]',
+        )!;
+        const typoGroup = typoToggle.closest('.docs-sidebar-group')!;
+        typoToggle.click();
+        flushSync();
+        const typoLinks = Array.from(typoGroup.querySelectorAll('.docs-sidebar-children a'))
+          .map((a) => a.textContent?.trim());
+        expect(typoLinks).toContain('Text');
+        expect(typoLinks).toContain('Title');
+      } finally {
+        detach();
+      }
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('reactively updates UIComponentsGallery category filter on search param navigation', async () => {
+    const prevRO = globalThis.ResizeObserver;
+    if (typeof prevRO === 'undefined') {
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof ResizeObserver;
+    }
+    const root = document.createElement('div');
+    document.body.append(root);
+    const router = createTestRouter(
+      [{ path: '*', component: () => document.createElement('div') }],
+      '/ui/components',
+    );
+    const dispose = render(() => <WithRouter router={router} render={() => <UIComponentsGallery />} />, root);
+    try {
+      flushSync();
+      const totalCards = root.querySelectorAll('.component-card').length;
+      expect(totalCards).toBeGreaterThan(20);
+
+      await router.navigate('/ui/components?category=Typography');
+      flushSync();
+      const typoCards = root.querySelectorAll('.component-card').length;
+      expect(typoCards).toBe(10);
+      const activePill = root.querySelector('.gallery-pill[data-active="true"]');
+      expect(activePill?.textContent?.trim()).toBe('Typography');
+
+      await router.navigate('/ui/components');
+      flushSync();
+      expect(root.querySelectorAll('.component-card').length).toBe(totalCards);
+      expect(root.querySelector('.gallery-pill[data-active="true"]')?.textContent?.trim()).toBe('All');
+    } finally {
+      dispose();
+      root.remove();
+      if (typeof prevRO === 'undefined') {
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+      }
+    }
+  });
 });

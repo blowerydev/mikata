@@ -83,7 +83,7 @@ Trigger actions at different emphasis levels.
 
 [`Button`](https://blowerydev.github.io/mikata/ui/components/button.md), [`ActionIcon`](https://blowerydev.github.io/mikata/ui/components/action-icon.md), [`CloseButton`](https://blowerydev.github.io/mikata/ui/components/close-button.md), [`ButtonGroup`](https://blowerydev.github.io/mikata/ui/components/button-group.md)
 
-#### [Typography & misc](https://blowerydev.github.io/mikata/ui/components?category=Typography.md)
+#### [Typography](https://blowerydev.github.io/mikata/ui/typography.md)
 
 Display headings, prose, code, shortcuts, and swatches.
 
@@ -1216,6 +1216,143 @@ See the full interactive playground and generated TypeScript props for [Button](
 
 - [Feedback](https://blowerydev.github.io/mikata/ui/feedback.md) covers status alerts, loaders, and notifications triggered by actions.
 - [All components](https://blowerydev.github.io/mikata/ui/components.md) provides a visual directory of every component and its interactive playground.
+
+---
+
+## Typography
+
+Typography components style headings, body copy, links, inline code, keyboard shortcuts, lists, and small visual accents using theme tokens for consistent scale and contrast across light and dark schemes.
+
+### Component gallery
+
+Text
+
+→
+
+Themed body copy with size, weight, color, dimmed, and line-clamp options.
+
+Title
+
+→
+
+Semantic heading (h1–h6) scaled by theme heading tokens.
+
+Anchor
+
+→
+
+Styled inline hyperlink with hover underline and theme colors.
+
+Kbd
+
+→
+
+Keyboard shortcut keycap for documenting hotkeys and commands.
+
+Code
+
+→
+
+Inline or block monospace code snippet styled with theme tokens.
+
+Mark
+
+→
+
+Highlighted inline text span for emphasis and callouts.
+
+Blockquote
+
+→
+
+Indented quotation block with accent border, optional icon, and citation.
+
+List
+
+→
+
+Ordered or unordered list with themed spacing and custom ListItem icons.
+
+ThemeIcon
+
+→
+
+Framed square or circular icon badge styled with palette variants.
+
+ColorSwatch
+
+→
+
+Circular or rounded color preview chip for palettes and pickers.
+
+### Headings, copy, and inline semantics
+
+Pair `Title` and `Text` for structured hierarchy, and reach for `Code`, `Kbd`, `Mark`, `Anchor`, and `Blockquote` when prose needs semantic emphasis.
+
+```tsx
+import { Anchor, Blockquote, Code, Kbd, Mark, Text, Title } from '@mikata/ui';
+
+<>
+  <Title order={3}>Release notes</Title>
+  <Text size="sm" color="dimmed">
+    Fine-grained reactivity without a virtual DOM.
+  </Text>
+  <p>
+    Press <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> to search, or highlight{' '}
+    <Mark>breaking changes</Mark> inline with <Code>signal(0)</Code>.
+  </p>
+  <Anchor href="/start/introduction" underline="hover">
+    Read the guide
+  </Anchor>
+  <Blockquote cite="— Mikata">
+    Components run once to set up fine-grained reactive bindings.
+  </Blockquote>
+</>
+```
+
+### Lists and visual accents
+
+Use `List` with `ListItem` for spaced bullet or numbered lists, `ThemeIcon` for framed palette icons, and `ColorSwatch` for color previews.
+
+```tsx
+import { createIcon, Check, Star } from '@mikata/icons';
+import { ColorSwatch, Group, List, ListItem, ThemeIcon } from '@mikata/ui';
+
+<>
+  <List spacing="xs" size="sm">
+    <ListItem>Semantic headings and body copy</ListItem>
+    <ListItem>Inline code snippets and keyboard shortcuts</ListItem>
+    <ListItem>Themed icon frames and color swatches</ListItem>
+  </List>
+
+  <Group gap="xs">
+    <ThemeIcon variant="filled">{createIcon(Star, { size: 15 })}</ThemeIcon>
+    <ThemeIcon variant="light" color="green">{createIcon(Check, { size: 15 })}</ThemeIcon>
+    <ColorSwatch color="#1d6fd1" />
+    <ColorSwatch color="#12b886" />
+    <ColorSwatch color="#7950f2" />
+  </Group>
+</>
+```
+
+### Choosing typography
+
+Open any component page—such as [Text](https://blowerydev.github.io/mikata/ui/components/text.md), [Title](https://blowerydev.github.io/mikata/ui/components/title.md), [Code](https://blowerydev.github.io/mikata/ui/components/code.md), or [List](https://blowerydev.github.io/mikata/ui/components/list.md)—for interactive playgrounds and generated TypeScript props.
+
+| Need | Component |
+| --- | --- |
+| Semantic headings (`h1`–`h6`) | `Title` |
+| Body copy, muted labels, and truncated lines | `Text` |
+| Inline hyperlinks with theme colors | `Anchor` |
+| Inline or block monospace code and hotkeys | `Code`, `Kbd` |
+| Highlighted phrases and attributed quotes | `Mark`, `Blockquote` |
+| Ordered or unordered item lists | `List` with `ListItem` |
+| Framed icons and color chips | `ThemeIcon`, `ColorSwatch` |
+
+### Where next
+
+- [Theming](https://blowerydev.github.io/mikata/ui/theming.md) covers font families, heading scales, and color palettes.
+- [All components](https://blowerydev.github.io/mikata/ui/components.md) provides a searchable directory of every component in `@mikata/ui`.
 
 ---
 

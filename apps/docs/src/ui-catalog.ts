@@ -23,7 +23,7 @@ export const UI_CATEGORIES: readonly CategoryMeta[] = [
   { label: 'Data display', href: '/ui/data-display', sourceGroups: ['Data Display', 'Virtualization'] },
   { label: 'Navigation', href: '/ui/navigation', sourceGroups: ['Navigation'] },
   { label: 'Overlays', href: '/ui/overlays', sourceGroups: ['Overlays', 'Behavior'] },
-  { label: 'Typography', href: '/ui/components?category=Typography', sourceGroups: ['Typography'] },
+  { label: 'Typography', href: '/ui/typography', sourceGroups: ['Typography'] },
 ];
 
 /**

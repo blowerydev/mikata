@@ -218,6 +218,9 @@ export function show<T>(
       newBranch === currentBranch &&
       (newBranch !== 'render' || Object.is(value, currentValue))
     ) {
+      if (isHydrating() && !currentNode.parentNode) {
+        anchorHydratedMarker(currentNode as Comment);
+      }
       return;
     }
 
@@ -227,7 +230,7 @@ export function show<T>(
       currentScope = null;
     }
 
-    let newNode: Node;
+    let newNode!: Node;
 
     if (value) {
       if (scoped) currentScope = createLazyScope(() => {
@@ -247,6 +250,8 @@ export function show<T>(
     currentNode = _latestNode(currentNode);
     if (currentNode.parentNode) {
       currentNode.parentNode.replaceChild(newNode!, currentNode);
+    } else if (isHydrating() && !newNode!.parentNode && newNode!.nodeType === 8) {
+      anchorHydratedMarker(newNode as Comment);
     }
     currentNode = newNode!;
     currentBranch = newBranch;
@@ -931,7 +936,7 @@ export function switchMatch<T extends string | number>(
       (Object.prototype.hasOwnProperty.call(cases, val)
         ? (cases as Record<PropertyKey, (() => Node) | undefined>)[val]
         : undefined) ?? cases.default;
-    let newNode: Node;
+    let newNode!: Node;
 
     if (renderFn) {
       currentScope = createLazyScope(() => {
@@ -950,6 +955,8 @@ export function switchMatch<T extends string | number>(
     currentNode = _latestNode(currentNode);
     if (currentNode.parentNode) {
       currentNode.parentNode.replaceChild(newNode!, currentNode);
+    } else if (isHydrating() && !newNode!.parentNode && newNode!.nodeType === 8) {
+      anchorHydratedMarker(newNode as Comment);
     }
     currentNode = newNode!;
     currentCase = val;
@@ -997,7 +1004,12 @@ export function Dynamic(props: DynamicProps): Node {
 
   renderEffect(() => runWithOwner(owner, () => {
     const Comp = props.component;
-    if (Comp === currentComp) return;
+    if (Comp === currentComp) {
+      if (isHydrating() && !currentNode.parentNode) {
+        anchorHydratedMarker(currentNode as Comment);
+      }
+      return;
+    }
 
     if (currentScope) {
       currentScope.dispose();
@@ -1020,6 +1032,8 @@ export function Dynamic(props: DynamicProps): Node {
 
     if (currentNode.parentNode) {
       currentNode.parentNode.replaceChild(newNode, currentNode);
+    } else if (isHydrating() && !newNode.parentNode && newNode.nodeType === 8) {
+      anchorHydratedMarker(newNode as Comment);
     }
     currentNode = newNode;
     currentComp = Comp;

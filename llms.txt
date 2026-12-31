@@ -80,7 +80,7 @@ Load only the topic bundle you need instead of the full reference. Append `.md` 
 - [Core Concepts & Client Router](https://blowerydev.github.io/mikata/llms/core.md) (~42 KB): Signals, reactivity, components, JSX compiler, control flow, context, model binding, boundaries, lifecycle, and @mikata/router.
 - [App Framework (@mikata/kit)](https://blowerydev.github.io/mikata/llms/kit.md) (~40 KB): File-based routing, layouts, universal & server loaders, form actions, API routes, head metadata, sessions/CSRF, SSR/SSG, and deployment.
 - [State, Queries, Persistence, i18n & Forms](https://blowerydev.github.io/mikata/llms/state.md) (~21 KB): @mikata/store, createQuery/createMutation, @mikata/persist, @mikata/i18n, and @mikata/form with schema resolvers.
-- [UI Guides, Theming & Utilities](https://blowerydev.github.io/mikata/llms/ui.md) (~39 KB): @mikata/ui setup, tokens/theming, component categories, and reactive/DOM utilities (create*, on*, use*).
+- [UI Guides, Theming & Utilities](https://blowerydev.github.io/mikata/llms/ui.md) (~42 KB): @mikata/ui setup, tokens/theming, component categories, and reactive/DOM utilities (create*, on*, use*).
 - [@mikata/ui Component Props Reference](https://blowerydev.github.io/mikata/llms/ui-props.md) (~65 KB): Complete prop tables for all @mikata/ui components extracted from TypeScript declarations.
 - [Tooling, Testing & DevTools](https://blowerydev.github.io/mikata/llms/tooling.md) (~20 KB): create-mikata CLI, Vite compiler plugin, ESLint rules, @mikata/testing, TypeScript setup, and DevTools.
 - [Package API References](https://blowerydev.github.io/mikata/llms/packages.md) (~33 KB): Install commands, exports, core API tables, and examples for all 16 Mikata packages.
@@ -144,6 +144,7 @@ Load only the topic bundle you need instead of the full reference. Append `.md` 
 - [Feedback](https://blowerydev.github.io/mikata/ui/feedback.md): Use @mikata/ui alerts, badges, loaders, progress, notifications, skeletons, and indicators.
 - [Data display](https://blowerydev.github.io/mikata/ui/data-display.md): Use @mikata/ui tables, cards, avatars, accordions, images, timelines, trees, and virtual lists.
 - [Actions](https://blowerydev.github.io/mikata/ui/actions.md): Use @mikata/ui Button, ActionIcon, CloseButton, ButtonGroup, and CopyButton for user actions.
+- [Typography](https://blowerydev.github.io/mikata/ui/typography.md): Use @mikata/ui Text, Title, Anchor, Code, Kbd, Mark, Blockquote, List, ThemeIcon, and ColorSwatch.
 - [All components](https://blowerydev.github.io/mikata/ui/components.md): Browse every @mikata/ui component visually with interactive previews, category filters, and prop search.
 - [UI utilities](https://blowerydev.github.io/mikata/ui/utilities.md): Signals and behaviors for dialogs, hotkeys, focus, media queries, storage and more.
 

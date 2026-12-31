@@ -1,7 +1,7 @@
-import { computed, signal } from '@mikata/reactivity';
+import { computed, effect, signal } from '@mikata/reactivity';
 import { each, onMount, show } from '@mikata/runtime';
 import { useMeta } from '@mikata/kit/head';
-import { Link } from '@mikata/router';
+import { Link, useRouter } from '@mikata/router';
 import { componentGroups } from 'virtual:ui-components';
 import { COMPONENT_DEMOS } from '../../../demos';
 import {
@@ -12,7 +12,7 @@ import {
   UI_CATEGORIES,
 } from '../../../ui-catalog';
 
-export const nav = { title: 'All components', section: 'UI', order: 10 };
+export const nav = { title: 'All components', section: 'UI', order: 11 };
 
 interface GalleryEntry {
   name: string;
@@ -61,17 +61,21 @@ export default function UIComponentsGallery() {
     description: 'Browse every @mikata/ui component visually with interactive previews, category filters, and prop search.',
   });
 
+  const router = useRouter();
   const [filter, setFilter] = signal('');
   const [category, setCategory] = signal<string>('All');
   const [display, setDisplay] = signal<'visual' | 'compact'>('visual');
 
   onMount(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const cat = params.get('category');
-    if (cat && CATEGORY_TABS.includes(cat as (typeof CATEGORY_TABS)[number])) {
-      setCategory(cat);
-    }
+    effect(() => {
+      const params = new URLSearchParams(router.location().search);
+      const cat = params.get('category');
+      if (cat && CATEGORY_TABS.includes(cat as (typeof CATEGORY_TABS)[number])) {
+        setCategory(cat);
+      } else {
+        setCategory('All');
+      }
+    });
   });
 
   const filtered = computed(() => {

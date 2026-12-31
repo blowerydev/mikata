@@ -49,24 +49,6 @@ for (const group of componentGroups) {
   COMPONENTS_BY_CATEGORY_HREF.set(cat.href, bucket);
 }
 
-const TYPOGRAPHY_CATEGORY = UI_CATEGORIES.find((c) => c.label === 'Typography');
-
-const sidebarGrouped = grouped.map((section) => {
-  if (section.title !== 'UI' || !TYPOGRAPHY_CATEGORY) return section;
-  return {
-    ...section,
-    pages: [
-      ...section.pages,
-      {
-        title: TYPOGRAPHY_CATEGORY.label,
-        section: 'UI' as const,
-        order: 99,
-        path: TYPOGRAPHY_CATEGORY.href,
-      },
-    ],
-  };
-});
-
 function normalizePath(path: string): string {
   return path.replace(/\/+$/, '') || '/';
 }
@@ -310,7 +292,7 @@ export function Sidebar(props: { onSelect?: (path: string) => void; showFooter?:
     <aside aria-label="Documentation" ref={setAside} class="docs-sidebar" onScroll={saveScroll}>
       <div class="docs-sidebar-sections">
         {each(
-          () => sidebarGrouped,
+          () => grouped,
           (section) => (
             <div class="docs-sidebar-section" data-open={isSectionOpen(section.title) ? 'true' : 'false'}>
               <button

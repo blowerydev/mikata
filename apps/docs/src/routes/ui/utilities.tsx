@@ -3,7 +3,7 @@ import { Link } from '@mikata/router';
 import { CodeBlock, highlight } from '../../components/CodeBlock';
 import { Callout } from '../../components/Callout';
 
-export const nav = { title: 'UI utilities', section: 'UI', order: 11 };
+export const nav = { title: 'UI utilities', section: 'UI', order: 12 };
 
 const basics = await highlight(
   `import { show, signal } from 'mikata';

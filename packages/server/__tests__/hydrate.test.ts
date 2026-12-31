@@ -816,4 +816,95 @@ describe('hydrate: portal() and static lists', () => {
     expect(root.textContent).toBe(text);
     dispose();
   });
+
+  it('anchors initially-empty show() without fallback so later toggles insert into DOM', async () => {
+    const { show } = await import('@mikata/runtime');
+    const [open, setOpen] = signal(false);
+
+    const build = () => {
+      const root = _template('<li><div>Header</div><!></li>').cloneNode(true) as HTMLElement;
+      const marker = root.firstChild!.nextSibling!;
+      _insert(
+        root,
+        () =>
+          show(
+            () => open(),
+            () => {
+              const ul = _template('<ul><li>Child</li></ul>').cloneNode(true) as HTMLElement;
+              return ul;
+            },
+          ),
+        marker,
+      );
+      return root;
+    };
+
+    const { html } = await renderToString(build);
+    expect(html).toContain('<!--show-->');
+    expect(html).not.toContain('<ul>');
+
+    const container = mountSsr(html);
+    const li = container.firstChild as HTMLElement;
+    const dispose = hydrate(build, container);
+    try {
+      expect(li.querySelector('ul')).toBeNull();
+
+      setOpen(true);
+      flushSync();
+      expect(li.querySelector('ul')?.textContent).toBe('Child');
+
+      setOpen(false);
+      flushSync();
+      expect(li.querySelector('ul')).toBeNull();
+
+      setOpen(true);
+      flushSync();
+      expect(li.querySelector('ul')?.textContent).toBe('Child');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('anchors initially-unmatched switchMatch() and null Dynamic() during hydration', async () => {
+    const { switchMatch, Dynamic } = await import('@mikata/runtime');
+    const [mode, setMode] = signal<'none' | 'ready'>('none');
+    const Ready = () => _template('<span>Ready</span>').cloneNode(true) as HTMLElement;
+    const [comp, setComp] = signal<(() => Node) | null>(null);
+
+    const build = () => {
+      const root = _template('<div><!><!></div>').cloneNode(true) as HTMLElement;
+      const m1 = root.firstChild!;
+      const m2 = m1.nextSibling!;
+      _insert(
+        root,
+        () =>
+          switchMatch(mode, {
+            ready: () => _template('<b>Matched</b>').cloneNode(true) as HTMLElement,
+          }),
+        m1,
+      );
+      _insert(
+        root,
+        () => Dynamic({ get component() { return comp(); } }),
+        m2,
+      );
+      return root;
+    };
+
+    const { html } = await renderToString(build);
+    const container = mountSsr(html);
+    const dispose = hydrate(build, container);
+    try {
+      expect(container.textContent).toBe('');
+
+      setMode('ready');
+      setComp(() => Ready);
+      flushSync();
+
+      expect(container.querySelector('b')?.textContent).toBe('Matched');
+      expect(container.querySelector('span')?.textContent).toBe('Ready');
+    } finally {
+      dispose();
+    }
+  });
 });
