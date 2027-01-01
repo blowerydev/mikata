@@ -604,6 +604,14 @@ describe('literal attributes with a DOM name', () => {
     expect(output.indexOf('"value", v()')).toBeGreaterThan(output.indexOf('_insert('));
   });
 
+  it('keeps the value of a select only if its options can change', () => {
+    const keeps = (jsx: string) => transform(`const el = ${jsx};`).includes('_keepSelected(_el)');
+    expect(keeps('<select value={v()}>{list()}</select>')).toBe(true);
+    expect(keeps('<select {...rest}><optgroup>{list()}</optgroup></select>')).toBe(true);
+    expect(keeps('<select value={v()}><option>a</option></select>')).toBe(false);
+    expect(keeps('<select name="n">{list()}</select>')).toBe(false);
+  });
+
   it('keeps CSS in a <style> element unescaped', () => {
     expect(transform(`const el = <style>{"a > b {}"}</style>;`)).toContain('<style>a > b {}</style>');
   });

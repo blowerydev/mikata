@@ -440,6 +440,40 @@ function selectOptions(el: HTMLSelectElement, value: unknown, isDefault: boolean
   }
 }
 
+/** The value of a `<select>` whose options can change, and whether the user has chosen since it was set. */
+interface KeptSelect { props: Map<string, unknown>; isChosen: boolean }
+const keptSelects = new WeakMap<Element, KeptSelect>();
+
+function setSelectValue(el: HTMLSelectElement, key: string, value: unknown): void {
+  const kept = keptSelects.get(el);
+  if (kept) {
+    kept.isChosen = false;
+    if (value == null) kept.props.delete(key);
+    else kept.props.set(key, value);
+  }
+  if (key === 'defaultValue' || Array.isArray(value)) selectOptions(el, value, key === 'defaultValue');
+  else if (value == null) unsetProp(el, key, value);
+  else el.value = String(value);
+}
+
+/**
+ * Compiler helper for a `<select>` with a value and options that can change, as when
+ * they load later. The browser selects the first one then, so this sets the value
+ * again, unless the user chose another one. Runs before its attributes are set.
+ */
+export function _keepSelected(el: HTMLSelectElement): void {
+  // The server marks the option in its HTML.
+  if (!('options' in el)) return;
+  const kept: KeptSelect = { props: new Map(), isChosen: false };
+  keptSelects.set(el, kept);
+  // Before the handler of the app, which may set the value.
+  el.addEventListener('change', () => { kept.isChosen = true; }, true);
+  new MutationObserver(() => {
+    if (kept.isChosen) return;
+    for (const [key, value] of kept.props) setSelectValue(el, key, value);
+  }).observe(el, { childList: true, subtree: true, characterData: true, attributeFilter: ['value'] });
+}
+
 /**
  * Set a property/attribute on an element.
  * Handles the common cases: className, style, boolean attrs, etc.
@@ -469,12 +503,9 @@ export function _setProp(
       );
     }
     (el as any)[key] = value ?? '';
-  } else if (
-    (key === 'defaultValue' || (key === 'value' && Array.isArray(value))) &&
-    el.localName === 'select' && 'options' in el
-  ) {
-    // The DOM has neither for a `<select>`. The server's elements have no `options`, and take both.
-    selectOptions(el as HTMLSelectElement, value, key === 'defaultValue');
+  } else if ((key === 'value' || key === 'defaultValue') && el.localName === 'select' && 'options' in el) {
+    // The DOM has no default for it, and takes no array. The server's elements have no `options`, and take both.
+    setSelectValue(el as HTMLSelectElement, key, value);
   } else if (value == null && key in el) {
     unsetProp(el, key, value);
   } else if (key in el) {

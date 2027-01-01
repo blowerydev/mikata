@@ -13,6 +13,7 @@ export {
   _spread,
   _spreads,
   _attributeValue,
+  _keepSelected,
   _detached,
   _placed,
   _child,

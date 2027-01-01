@@ -669,7 +669,14 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     const isSelect = plan.tag === 'select';
     if (!isSelect) emitAttributes();
     emitChildren(plan, elementId, state, stmts, mkUid);
-    if (isSelect) emitAttributes();
+    if (!isSelect) return;
+    const hasValue = plan.deferredOps.some((op) =>
+      op.kind === 'spread' || ('name' in op && (op.name === 'value' || op.name === 'defaultValue')));
+    if (hasValue && plan.children.some(needsWalking)) {
+      addRuntimeImport(state, '_keepSelected');
+      stmts.push(t.expressionStatement(t.callExpression(t.identifier('_keepSelected'), [elementId])));
+    }
+    emitAttributes();
   }
 
   function emitChildren(

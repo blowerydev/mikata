@@ -71,6 +71,11 @@ export default function ModelBinding() {
         radios, and selects write on <code>change</code>. Number inputs read{' '}
         <code>valueAsNumber</code> and coerce <code>NaN</code> to <code>0</code>.
       </p>
+      <p>
+        A select keeps its value when its options load or change later, unless
+        the user chose another one. With <code>multiple</code>, its{' '}
+        <code>value</code> and <code>defaultValue</code> take an array.
+      </p>
 
       <h2>Manual control is always available</h2>
       <p>

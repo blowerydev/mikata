@@ -139,3 +139,87 @@ it.each(['value', 'defaultValue'])('the Select component: %s', async (name) => {
   expect(selectOf(hydrated.container).value).toBe('b');
   expect(warn).not.toHaveBeenCalled();
 });
+
+describe('options that change after the value was set', () => {
+  /** When the browser has told the page about the changes. */
+  const changed = async () => { flushSync(); await Promise.resolve(); await new Promise((done) => setTimeout(done)); };
+  const lists: [name: string, children: string][] = [
+    ['each()', '{each(l, (x) => <option>{x}</option>)}'],
+    ['map()', '{l().map((x) => <option value={x}>{x}</option>)}'],
+    ['show()', '{show(() => l().length, () => <><option>a</option><option>b</option><option>c</option></>)}'],
+    ['after a placeholder', '<option value="">-</option>{l().map((x) => <option>{x}</option>)}'],
+    ['in a group', '<optgroup label="g">{each(l, (x) => <option>{x}</option>)}</optgroup>'],
+  ];
+  const mounts = [['client', mountClient], ['hydrated', mountHydrated]] as const;
+
+  const setUp = async (mount: (typeof mounts)[number][1], open: string, children: string, first: string[] = []) => {
+    const [l, setL] = signal(first);
+    const [v, set] = signal<string | undefined>('b');
+    const App = compileApp(`<form>${open}${children}</select></form>`, { ...runtime, l, v, set });
+    const page = await mount(App);
+    mounted.push(page);
+    document.body.append(page.container);
+    const select = selectOf(page.container);
+    const choose = (value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    return { select, choose, v, set, load: (...items: string[]) => { setL(items); return changed(); } };
+  };
+  afterEach(() => { document.body.textContent = ''; });
+
+  describe.each(mounts)('%s', (_name, mount) => {
+    describe.each(selects)('%s', (_kind, open) => {
+      it.each(lists)('%s', async (_list, children) => {
+        const { select, load } = await setUp(mount, open, children);
+        await load('a', 'b', 'c');
+        expect(select.value).toBe('b');
+      });
+    });
+
+    it('keeps the value when all options are made again', async () => {
+      const { select, load, set } = await setUp(mount, '<select value={v()}>', lists[1]![1], ['a', 'b', 'c']);
+      await load('c', 'b', 'a');
+      expect(select.value).toBe('b');
+      set('c');
+      await load('a', 'b', 'c');
+      expect(select.value).toBe('c');
+    });
+
+    it.each(['value', 'defaultValue'])('keeps what the user chose: %s', async (name) => {
+      const { select, choose, load } = await setUp(mount, `<select ${name}={v()}>`, lists[0]![1], ['a', 'c']);
+      choose('c');
+      await load('a', 'b', 'c');
+      expect(select.value).toBe('c');
+    });
+
+    it('follows model() after a choice', async () => {
+      const { select, choose, load, v } = await setUp(mount, '<select {...model(v, set, "select")}>', lists[1]![1], ['a', 'b', 'c']);
+      choose('c');
+      expect(v()).toBe('c');
+      await load('a', 'b', 'c', 'd');
+      expect(select.value).toBe('c');
+    });
+
+    it('selects several', async () => {
+      const { select, load } = await setUp(mount, '<select multiple value={["a", v()]}>', lists[0]![1]);
+      await load('a', 'b', 'c');
+      expect(chosen(select)).toBe('a,b');
+    });
+
+    it('resets to a default that came later', async () => {
+      const { select, choose, load } = await setUp(mount, '<select defaultValue="b">', lists[0]![1]);
+      await load('a', 'b', 'c');
+      choose('c');
+      select.form!.reset();
+      expect(select.value).toBe('b');
+    });
+
+    it('lets the browser choose without a value', async () => {
+      const { select, load, set } = await setUp(mount, '<select value={v()}>', lists[0]![1]);
+      set(undefined);
+      await load('a', 'b');
+      expect(select.value).toBe('a');
+    });
+  });
+});
