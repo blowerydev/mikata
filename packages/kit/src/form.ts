@@ -22,7 +22,7 @@
 
 import { signal, type ReadSignal } from '@mikata/reactivity';
 import { stripBase, type Router } from '@mikata/router';
-import { adoptElement, createContext, isHydrating, provide, inject, useEventListener } from '@mikata/runtime';
+import { _hydrateChildren, _insert, adoptElement, createContext, isHydrating, provide, inject, useEventListener } from '@mikata/runtime';
 import type { ActionStore } from './action';
 import type { LoaderStore } from './loader';
 import { useCsrfToken, CSRF_FORM_FIELD, CSRF_HEADER } from './csrf';
@@ -224,8 +224,8 @@ export function Form(props: FormProps): HTMLFormElement {
 
     if (csrfEnabled && csrfToken) hiddenField(CSRF_FORM_FIELD, csrfToken);
     if (method !== 'post') hiddenField(METHOD_OVERRIDE_FIELD, method);
-    const children = props.children;
-    if (!isHydrating()) appendChildren(el, children);
+    if (isHydrating()) _hydrateChildren(el, () => props.children);
+    else _insert(el, props.children);
   });
 
   // Only enhance the submit when a live `window.fetch` is available and we
@@ -404,26 +404,4 @@ async function followRedirect(
     return;
   }
   await router.navigate({ path: path + target.search + target.hash });
-}
-
-function appendChildren(
-  parent: HTMLElement,
-  children: FormProps['children'],
-): void {
-  if (children == null) return;
-  const list = Array.isArray(children) ? children : [children];
-  // `Node` is a browser global; on the SSR server it's undefined, so fall
-  // back to duck-typing on `appendChild`-accepting objects.
-  const NodeCtor = typeof Node !== 'undefined' ? Node : null;
-  for (const child of list) {
-    if (child == null) continue;
-    const isNode = NodeCtor
-      ? child instanceof NodeCtor
-      : typeof child === 'object' && 'nodeType' in (child as object);
-    if (isNode) {
-      parent.appendChild(child as Node);
-    } else {
-      parent.appendChild(document.createTextNode(String(child)));
-    }
-  }
 }

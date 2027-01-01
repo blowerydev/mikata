@@ -82,24 +82,21 @@ export function RadioGroup(userProps: RadioGroupProps): HTMLFieldSetElement {
       renderEffect(() => {
         itemsWrap.className = mergeClasses('mkt-radio-group__items', props.classNames?.items);
       });
-      if (!itemsWrap.firstChild) {
-        for (const opt of props.options) {
-          itemsWrap.appendChild(
-            Radio({
-              name: groupName,
-              value: opt.value,
-              label: opt.label,
-              description: opt.description,
-              get checked() { return selected() === opt.value; },
-              get disabled() { return !!props.disabled || !!opt.disabled; },
-              get size() { return props.size; },
-              get color() { return props.color; },
-              onChange: (e) => {
-                if (e.currentTarget.checked) pick(opt.value);
-              },
-            }),
-          );
-        }
+      // Each one attaches itself, or adopts its server copy.
+      for (const opt of props.options) {
+        Radio({
+          name: groupName,
+          value: opt.value,
+          label: opt.label,
+          description: opt.description,
+          get checked() { return selected() === opt.value; },
+          get disabled() { return !!props.disabled || !!opt.disabled; },
+          get size() { return props.size; },
+          get color() { return props.color; },
+          onChange: (e) => {
+            if (e.currentTarget.checked) pick(opt.value);
+          },
+        });
       }
     });
 

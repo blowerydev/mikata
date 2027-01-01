@@ -16,10 +16,11 @@
  *   )
  */
 
-import { createScope, onCleanup, type Scope } from '@mikata/reactivity';
+import { createScope, onCleanup } from '@mikata/reactivity';
 import { adoptNext, peekNext, withoutHydration } from './adopt';
+import { unpackFragments } from './dom';
 import { isSSR } from './env';
-import { _latestNode } from './replaced-nodes';
+import { followNodes, placeNode, removeNode } from './replaced-nodes';
 
 /**
  * Render content into a target DOM node outside the component tree. The
@@ -53,15 +54,15 @@ export function portal(
     return placeholder;
   }
 
-  let portalNode: Node | null = null;
-  const scope = createScope(() => {
-    portalNode = withoutHydration(render);
-    container.appendChild(portalNode);
+  createScope(() => {
+    const content = withoutHydration(render);
+    // A fragment empties itself when it is inserted, so keep its children.
+    const nodes = followNodes(unpackFragments([content]));
+    placeNode(container, content, null);
 
     onCleanup(() => {
-      const node = portalNode && _latestNode(portalNode);
-      if (node && node.parentNode) {
-        node.parentNode.removeChild(node);
+      for (const node of nodes) {
+        if (node.parentNode === container) removeNode(node);
       }
     });
   });

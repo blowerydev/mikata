@@ -1,22 +1,268 @@
-/** Nodes a hot update took out of the DOM, and what it put in their place. */
-const replacements = new WeakMap<Node, Node>();
+/**
+ * Keeps track of rendered nodes that something swaps, moves or removes later.
+ *
+ * Nothing wraps a branch or a component, so one node can be the root of several
+ * at once: in `show(on, () => <ErrorBoundary>...</ErrorBoundary>)` both keep the
+ * boundary's child. Each has a holder. When the boundary puts its fallback
+ * there, `setHeldNode` gives the new node to the holders around it as well.
+ *
+ * The root can also be the marker of a list. The list adds its rows in front of
+ * it, where nothing around the list knows of them, so a marker stands for its
+ * content too (`setContent`). Place, replace and remove a held node only with
+ * the functions here.
+ *
+ * They also take the `<mkt-slot>` off a branch with several roots where it would
+ * hide them (`hidesSlots`), since whatever makes a branch does not know where it
+ * will go. The branch then has a marker as its root, like a list does.
+ */
 
-export function markReplaced(node: Node, replacement: Node): void {
-  replacements.set(node, replacement);
+import { getCurrentScope, type Scope } from '@mikata/reactivity';
+
+export interface NodeHolder {
+  node: Node;
+  /** Where it lives. Once disposed, the holder no longer counts. */
+  scope: Scope | null;
+  /** Set when it ends before its scope, or has none. */
+  ended?: boolean;
+  /** The next holder around this one. Only valid while both have the same node. */
+  outer: NodeHolder | null;
+}
+
+/** On a node: its innermost holder, from which `outer` leads to the others. */
+const HOLDER_KEY = '__mikata_holder';
+
+type HeldNode = Node & { [HOLDER_KEY]?: NodeHolder };
+
+/** Whether anything holds `node`, or did before. */
+export function isHeld(node: Node): boolean {
+  return (node as HeldNode)[HOLDER_KEY] !== undefined;
+}
+
+/** The outermost holder of `node`. Drops disposed ones on the way. */
+function outermostHolder(node: HeldNode): NodeHolder | null {
+  let last: NodeHolder | null = null;
+  let holder = node[HOLDER_KEY] ?? null;
+  while (holder && holder.node === node) {
+    if (!holder.ended && !holder.scope?.disposed) {
+      if (last) last.outer = holder;
+      else node[HOLDER_KEY] = holder;
+      last = holder;
+    }
+    holder = holder.outer;
+  }
+  // What it led to has another node by now, or has ended.
+  if (last) last.outer = null;
+  return last;
 }
 
 /**
- * Follow a rendered node to the one now standing in for it. Code that keeps
- * a node to swap or remove later needs this, because a hot update may have
- * replaced it in the meantime. Returns the node unchanged in production.
+ * Keep `holder.node` up to date when something inside it swaps its root. For a
+ * node that nothing outside can hold too, like a row next to its list's marker:
+ * unless the node is held already, this only reads one property.
  */
-export function _latestNode<T extends Node>(node: T): T {
-  if (__DEV__) {
-    let next = replacements.get(node);
-    while (next) {
-      node = next as T;
-      next = replacements.get(node);
+export function followNode<T extends NodeHolder>(holder: T): T {
+  if (isHeld(holder.node)) {
+    const inner = outermostHolder(holder.node);
+    if (inner) inner.outer = holder;
+  }
+  return holder;
+}
+
+/** Like `followNode`, for a node that whatever is around it may hold as well. */
+export function holdNode<T extends NodeHolder>(holder: T): T {
+  const node = holder.node as HeldNode;
+  const inner = outermostHolder(node);
+  if (inner) inner.outer = holder;
+  else node[HOLDER_KEY] = holder;
+  return holder;
+}
+
+/** Note that `next` has taken the place of `holder.node`, also for the holders around it. */
+export function setHeldNode(holder: NodeHolder, next: Node): void {
+  const old = holder.node as HeldNode;
+  if (old === next) return;
+  // Whatever is inside `holder` keeps the old node.
+  if (old[HOLDER_KEY] === holder) old[HOLDER_KEY] = undefined;
+  const inner = outermostHolder(next);
+  let last = holder;
+  for (let h: NodeHolder | null = holder; h && h.node === old; h = h.outer) {
+    h.node = next;
+    last = h;
+  }
+  // One that did not hold the old node may hold the new one, and lead back here.
+  last.outer = null;
+  if (inner) inner.outer = holder;
+  else (next as HeldNode)[HOLDER_KEY] = holder;
+}
+
+/** Give everything that holds `node`, a fragment, the root that was made from it. */
+export function moveHolders(node: Node, root: Node): void {
+  const innermost = (node as HeldNode)[HOLDER_KEY];
+  if (innermost) setHeldNode(innermost, root);
+}
+
+/** The current scope, for a holder. One that has nothing to clean up is dropped instead of disposed. */
+function holderScope(): Scope | null {
+  const scope = getCurrentScope();
+  scope?.addCleanup(() => {});
+  return scope;
+}
+
+/** Keep `nodes` up to date when something in one of them swaps its root, while `scope` lives. */
+export function followNodes(nodes: Node[], scope = holderScope): Node[] {
+  for (let i = 0; i < nodes.length; i++) {
+    if (!isHeld(nodes[i]!)) continue;
+    const holder: NodeHolder = {
+      get node() { return nodes[i]!; },
+      set node(node) { nodes[i] = node; },
+      scope: scope(),
+      outer: null,
+    };
+    followNode(holder);
+  }
+  return nodes;
+}
+
+/** On a marker comment: returns the nodes in front of it that belong to it, or one of them. */
+const CONTENT_KEY = '__mikata_content';
+
+type Content = (onlyFirst?: boolean) => Node[];
+type Marker = Node & { [CONTENT_KEY]?: Content };
+
+/** Let `marker` stand for `content` too: its nodes in the page, in order, or at least the first. */
+export function setContent(marker: Node, content: Content): void {
+  (marker as Marker)[CONTENT_KEY] = content;
+}
+
+const NO_CONTENT: Node[] = [];
+
+/** Every node in front of `node` that belongs to it. A row may be a marker as well. */
+function contentOf(node: Node): Node[] {
+  const content = (node as Marker)[CONTENT_KEY];
+  return content ? content().flatMap((child) => [...contentOf(child), child]) : NO_CONTENT;
+}
+
+/** The first node that belongs to `node`, for placing something in front of it. */
+export function firstNodeOf(node: Node): Node {
+  const first = (node as Marker)[CONTENT_KEY]?.(true)[0];
+  return first ? firstNodeOf(first) : node;
+}
+
+const isSlot = (node: Node): boolean => (node as Element).localName === 'mkt-slot';
+
+/** On a `<mkt-slot>` that was unwrapped: the marker that took its place. */
+const UNWRAPPED_KEY = '__mikata_unwrapped';
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+const HIDES_SLOTS = new Set([
+  'select', 'optgroup', 'option', 'title', 'textarea', 'style', 'script',
+  'picture', 'audio', 'video', 'object', 'details', 'fieldset', 'head',
+]);
+
+/**
+ * Whether `parent` ignores what is in a `<mkt-slot>`: `<select>` and `<picture>`
+ * only look at their own children, `<title>` and the like only use their own
+ * text, and SVG does not draw what an unknown element contains.
+ */
+export function hidesSlots(parent: Node): boolean {
+  const { localName, namespaceURI } = parent as Element;
+  return (
+    HIDES_SLOTS.has(localName) ||
+    (namespaceURI === SVG_NAMESPACE && localName !== 'foreignObject')
+  );
+}
+
+/**
+ * Make sure that whatever keeps `slot`, the root of a branch, is told when
+ * `unwrapSlot` replaces it. A row's entry only follows nodes that are held.
+ */
+export function holdSlot(slot: Node): void {
+  if (!isHeld(slot)) holdNode({ node: slot, scope: holderScope(), outer: null });
+}
+
+/** Put a marker that stands for the nodes in `slot` in its place, and them in front of it. */
+export function unwrapSlot(slot: Node): Node {
+  const marker = document.createComment('branch');
+  const parent = slot.parentNode;
+  const children = [...slot.childNodes];
+  // Rows come and go with the marker of their list.
+  const rows = new Set(children.flatMap(contentOf));
+  const scope = (slot as HeldNode)[HOLDER_KEY]?.scope ?? null;
+  const nodes = followNodes(children.filter((child) => !rows.has(child)), () => scope);
+  for (const child of children) {
+    if (parent) parent.insertBefore(child, slot);
+    else slot.removeChild(child);
+    if (isSlot(child)) unwrapSlot(child);
+  }
+  parent?.replaceChild(marker, slot);
+  setContent(marker, () => nodes);
+  moveHolders(slot, marker);
+  (slot as Node & { [UNWRAPPED_KEY]?: Node })[UNWRAPPED_KEY] = marker;
+  return marker;
+}
+
+/** Unwrap the slots in `node` if it is about to go where they hide their content. */
+function fitInto(parent: Node, node: Node): Node {
+  if (isSlot(node)) {
+    // The app kept the node in a variable, and shows it again.
+    const marker = (node as Node & { [UNWRAPPED_KEY]?: Node })[UNWRAPPED_KEY];
+    if (marker) {
+      moveHolders(node, marker);
+      return fitInto(parent, marker);
     }
   }
+  if (!hidesSlots(parent)) return node;
+  if (isSlot(node)) return unwrapSlot(node);
+  const children = node.nodeType === 11 ? [...node.childNodes] : (node as Marker)[CONTENT_KEY]?.();
+  if (children) for (const child of children) fitInto(parent, child);
   return node;
+}
+
+/** Insert or move `node` and its content. Returns the node that is now in the page for it. */
+export function placeNode(parent: Node, node: Node, before: Node | null): Node {
+  const root = fitInto(parent, node);
+  for (const child of contentOf(root)) parent.insertBefore(child, before);
+  return parent.insertBefore(root, before);
+}
+
+/** Take `node` and its content out of the page. */
+export function removeNode(node: Node): void {
+  for (const child of contentOf(node)) child.parentNode?.removeChild(child);
+  node.parentNode?.removeChild(node);
+}
+
+/**
+ * Put `next` and its content in place of `node` and its content, if that is in
+ * the page. Returns the root of `next`, like `placeNode`.
+ */
+export function replaceNode(node: Node, next: Node): Node {
+  const parent = node.parentNode;
+  if (!parent) return next;
+  const root = fitInto(parent, next);
+  for (const child of contentOf(node)) child.parentNode?.removeChild(child);
+  parent.replaceChild(root, node);
+  for (const child of contentOf(root)) parent.insertBefore(child, root);
+  return root;
+}
+
+/**
+ * Where a list adds its content. A marker that is out of the page for now, like
+ * the children of a pending `Suspense`, collects it in a fragment.
+ */
+export function parentOfMarker(marker: Node): Node {
+  if (!marker.parentNode) placeNode(document.createDocumentFragment(), marker, null);
+  return marker.parentNode!;
+}
+
+/** Hold the root of something that swaps it with `_swapNode`. `scope` is where it lives. */
+export function _holdNode(node: Node, scope: Scope | null): NodeHolder {
+  return holdNode({ node, scope, outer: null });
+}
+
+/** Put `next` in place of the held node, in the page if it is there. */
+export function _swapNode(holder: NodeHolder, next: Node): void {
+  const old = holder.node;
+  if (old === next) return;
+  setHeldNode(holder, replaceNode(old, next));
 }

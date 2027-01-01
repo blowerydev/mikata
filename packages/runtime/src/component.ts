@@ -16,6 +16,8 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { trackComponent } from './devtools';
+import { isDetachedRoot, isHydrating, placeDetached, placeUnclaimed } from './adopt';
+import { rebuildOnMismatch } from './dom';
 import { isSSR } from './env';
 
 const SCOPE_KEY = '__mikata_scope';
@@ -44,13 +46,11 @@ export function _createComponent<P extends Record<string, unknown>>(
   // change would dispose and re-create the component.
   // In production, presentational components with no effects/cleanups/context
   // skip Scope allocation entirely via `createLazyScope`.
-  const scope = __DEV__
-    ? createScope(() => {
-        result = untrack(() => Comp(props));
-      })
-    : createLazyScope(() => {
-        result = untrack(() => Comp(props));
-      });
+  const setup = (): void => {
+    result = untrack(() => Comp(props));
+  };
+  const create = (): Scope | null => (__DEV__ ? createScope(setup) : createLazyScope(setup));
+  const scope = isHydrating() ? rebuildOnMismatch(create, Comp.name || 'Anonymous') : create();
   if (__DEV__ && scope) {
     scope.label = Comp.name || 'Anonymous';
   }
@@ -65,6 +65,13 @@ export function _createComponent<P extends Record<string, unknown>>(
     result = document.createComment('empty component');
   }
 
+  // A component may return a node it was passed (`return props.title`).
+  if (isDetachedRoot(result)) {
+    const nodes = placeDetached(result);
+    if (nodes.length === 1) result = nodes[0]!;
+  }
+  placeUnclaimed(result);
+
   // Attach scope to the root node for cleanup (skipped for static prod components).
   if (scope) {
     (result as any)[SCOPE_KEY] = scope;
@@ -78,8 +85,8 @@ export function _createComponent<P extends Record<string, unknown>>(
 }
 
 /**
- * Dispose the scope attached to a component's root node. Used by Dynamic,
- * lazy() and HMR; other control flow disposes the owning scope directly.
+ * Dispose the scope attached to a component's root node. Used by lazy()
+ * and HMR; other control flow disposes the owning scope directly.
  */
 export function disposeComponent(node: Node): void {
   const scope = (node as any)[SCOPE_KEY] as Scope | undefined;
@@ -90,15 +97,17 @@ export function disposeComponent(node: Node): void {
 }
 
 /**
- * When `node` holds a scope other than `own`, detach that scope and return a
- * function that attaches it to another node. Otherwise returns null.
+ * When `node` holds the scope of a component around `own`, detach that scope
+ * and return a function that attaches it to another node. Otherwise returns null.
  */
 export function moveComponentScope(
   node: Node,
   own: Scope | null
 ): ((target: Node) => void) | null {
   const scope = (node as any)[SCOPE_KEY] as Scope | undefined;
-  if (!scope || !own || scope === own) return null;
+  if (!scope || !own) return null;
+  // Control flow in the component may have put another component's node there.
+  for (let s: Scope | null = scope; s; s = s.parent) if (s === own) return null;
   delete (node as any)[SCOPE_KEY];
   return (target) => {
     (target as any)[SCOPE_KEY] = scope;

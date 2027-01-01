@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, MikataContent, ClassNamesInput } from '../../types';
 
 /**
  * Drawer anchor edge.
@@ -30,6 +30,6 @@ export interface DrawerProps extends MikataBaseProps {
   withCloseButton?: boolean;
   /** Class names for individual parts */
   classNames?: Partial<Record<DrawerParts, string>>;
-  /** Drawer body content */
-  children: Node;
+  /** Drawer body content: text, nodes, or a mix */
+  children: MikataContent;
 }

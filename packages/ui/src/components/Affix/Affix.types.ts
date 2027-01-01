@@ -1,4 +1,4 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export interface AffixProps extends MikataBaseProps {
   position?: {
@@ -9,5 +9,6 @@ export interface AffixProps extends MikataBaseProps {
   };
   /** Z-index (defaults to --mkt-z-sticky) */
   zIndex?: number;
-  children?: Node | Node[];
+  /** Text, nodes, or a mix */
+  children?: MikataContent;
 }

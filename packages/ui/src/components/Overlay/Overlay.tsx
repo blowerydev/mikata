@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _detached, adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { OverlayProps } from './Overlay.types';
@@ -9,7 +10,8 @@ import './Overlay.css';
 export function Overlay(userProps: OverlayProps = {}): HTMLDivElement {
   const props = useProps<OverlayProps>('Overlay', userProps);
 
-  const children = props.children;
+  // Read before the element it goes into exists, so it can't be adopted.
+  const children = _detached(() => props.children);
   const onClick = props.onClick;
 
   return adoptElement<HTMLDivElement>('div', (el) => {
@@ -41,7 +43,7 @@ export function Overlay(userProps: OverlayProps = {}): HTMLDivElement {
     if (children) {
       adoptElement<HTMLDivElement>('div', (content) => {
         content.className = 'mkt-overlay__content';
-        if (children.parentNode !== content) content.appendChild(children);
+        appendChildren(content, children);
       });
     }
 

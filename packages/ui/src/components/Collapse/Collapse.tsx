@@ -1,5 +1,6 @@
 import { effect, getCurrentScope, onCleanup } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { CollapseProps } from './Collapse.types';
@@ -24,8 +25,7 @@ export function Collapse(userProps: CollapseProps): HTMLElement {
     let innerEl: HTMLDivElement | null = null;
     adoptElement<HTMLDivElement>('div', (inner) => {
       innerEl = inner;
-      const children = props.children;
-      if (children && children.parentNode !== inner) inner.appendChild(children);
+      appendChildren(inner, () => props.children);
     });
 
     const readOpen = (): boolean => {

@@ -7,12 +7,19 @@ export {
   _setAttr,
   _insert,
   _insertNode,
+  _insertText,
   _createFragment,
   _fragmentRoot,
   _spread,
+  _detached,
+  _placed,
+  _hydrateChildren,
+  _ref,
   adoptElement,
 } from './dom';
 export { _template } from './template';
+// Used by @mikata/server for spreads.
+export { _svgAttributeName } from './svg-names';
 export { _delegate } from './events';
 export { _mergeProps } from './props';
 
@@ -105,7 +112,8 @@ export {
 
 // HMR (Hot Module Replacement)
 export { _registerComponent, _hotReplace } from './hmr';
-export { _latestNode } from './replaced-nodes';
+// Used by @mikata/router for the root it swaps.
+export { _holdNode, _swapNode } from './replaced-nodes';
 
 // DevTools
 export { installDevTools } from './devtools';
@@ -116,6 +124,11 @@ export { isSSR, _setSSR, _setSSRStore } from './env';
 // Hydration cursor introspection (used by @mikata/server tests, advanced
 // integrations, and custom compiler output).
 export { isHydrating } from './adopt';
+// Used by @mikata/ui for nodes its components build outside the cursor.
+export {
+  replaceServerNode as _replaceServerNode,
+  withoutHydration as _withoutHydration,
+} from './adopt';
 
 // JSX types
 export type {

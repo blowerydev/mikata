@@ -11,6 +11,7 @@ import { DatePicker } from '../src/components/DatePicker';
 import { Divider } from '../src/components/Divider';
 import { FileButton } from '../src/components/FileButton';
 import { FileInput } from '../src/components/FileInput';
+import { Flex } from '../src/components/Flex';
 import { Grid, GridCol } from '../src/components/Grid';
 import { LoadingOverlay } from '../src/components/LoadingOverlay';
 import { Modal } from '../src/components/Modal';
@@ -650,5 +651,28 @@ describe('Phase D consolidations & polish', () => {
     flushSync();
     expect(overlay.hasAttribute('data-hidden')).toBe(true);
     expect(overlay.querySelector('.mkt-loader')).toBeNull();
+  });
+});
+
+describe('Flex gap', () => {
+  it('keeps the gap when rowGap or columnGap is not set', () => {
+    // In browsers `gap` sets both longhands. jsdom stores it on its own.
+    const prototype = Object.getPrototypeOf(container.style) as CSSStyleDeclaration;
+    vi.spyOn(prototype, 'gap', 'set').mockImplementation(
+      function (this: CSSStyleDeclaration, value: string) {
+        this.rowGap = value;
+        this.columnGap = value;
+      },
+    );
+    const [rowGap, setRowGap] = signal<string | undefined>(undefined);
+    let el!: HTMLElement;
+    dispose = render(() => (el = Flex({ gap: '4px', get rowGap() { return rowGap(); } })), container);
+    expect([el.style.rowGap, el.style.columnGap]).toEqual(['4px', '4px']);
+    setRowGap('9px');
+    flushSync();
+    expect([el.style.rowGap, el.style.columnGap]).toEqual(['9px', '4px']);
+    setRowGap(undefined);
+    flushSync();
+    expect([el.style.rowGap, el.style.columnGap]).toEqual(['4px', '4px']);
   });
 });

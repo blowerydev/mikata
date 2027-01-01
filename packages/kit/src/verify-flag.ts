@@ -6,16 +6,20 @@
  * without forcing users' entry-server.tsx to learn about the option.
  * `renderRoute` reads the flag as its default.
  *
+ * A server build bundles its own copy of this module, while `prerender()`
+ * runs from the one in `node_modules`, so the flag lives on `globalThis`.
+ *
  * Kept in its own module so `prerender.ts` can set the flag without
  * importing `server.ts`.
  */
 
-let on = false;
+const KEY = Symbol.for('mikata:verify-hydration');
+const store = globalThis as { [KEY]?: boolean };
 
 export function _setVerifyHydration(value: boolean): void {
-  on = value;
+  store[KEY] = value;
 }
 
 export function _getVerifyHydration(): boolean {
-  return on;
+  return store[KEY] ?? false;
 }

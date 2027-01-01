@@ -1,6 +1,6 @@
 import { createIcon, ChevronRight } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _detached, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
@@ -16,7 +16,8 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
   const href = props.href;
   const icon = props.icon;
   const description = props.description;
-  const children = props.children;
+  // Read before the element they go into exists, so they can't be adopted.
+  const children = _detached(() => props.children);
   const hasChildren = !!(children && children.length > 0);
   let isOpen = props.opened ?? props.defaultOpened ?? false;
 
@@ -67,7 +68,7 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
           renderEffect(() => {
             iconWrap.className = mergeClasses('mkt-navlink__icon', props.classNames?.icon);
           });
-          if (!iconWrap.firstChild) iconWrap.appendChild(icon);
+          appendChildren(iconWrap, icon);
         });
       }
 

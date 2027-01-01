@@ -2,6 +2,7 @@ import { onCleanup } from '@mikata/runtime';
 import { renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
+import { createBodyPortal, insertChildren } from '../_internal/body-portal';
 import { assignRef } from '../../utils/merge-refs';
 import type { AffixProps } from './Affix.types';
 import { useProps } from '../../theme/component-defaults';
@@ -14,11 +15,10 @@ function resolveCss(v: number | string | undefined): string | undefined {
 
 export function Affix(userProps: AffixProps = {}): Comment {
   const props = useProps<AffixProps>('Affix', userProps);
+  return createBodyPortal('mkt-affix', () => mountAffix(props));
+}
 
-  // Portaled element: attaches to document.body, no hydration adopt.
-  // Doesn't go through `adoptElement` because there is no SSR-
-  // rendered ancestor in the document's main tree to adopt from -
-  // the component's visible slot in the SSR HTML is a comment.
+function mountAffix(props: AffixProps): void {
   const el = document.createElement('div');
   renderEffect(() => {
     el.className = mergeClasses('mkt-affix', props.class);
@@ -39,17 +39,11 @@ export function Affix(userProps: AffixProps = {}): Comment {
   });
 
   // `children` content is structural — set once at setup.
-  const children = props.children;
-  if (children) {
-    if (Array.isArray(children)) for (const c of children) el.appendChild(c);
-    else el.appendChild(children);
-  }
+  insertChildren(el, props);
 
   document.body.appendChild(el);
 
   assignRef(props.ref, el);
 
   onCleanup(() => { el.remove(); });
-
-  return document.createComment('mkt-affix');
 }

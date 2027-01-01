@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement, createRef } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { onClickOutside } from '../../utils/on-click-outside';
@@ -25,7 +26,8 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
 
     const rawTarget = props.target;
     const target = typeof rawTarget === 'function' ? rawTarget() : rawTarget;
-    if (target.parentNode !== wrapper) wrapper.appendChild(target);
+    // The dropdown below always follows the target.
+    appendChildren(wrapper, target, 1);
 
     adoptElement<HTMLDivElement>('div', (dropdown) => {
       renderEffect(() => {
@@ -50,8 +52,7 @@ export function Popover(userProps: PopoverProps): HTMLSpanElement {
         });
       }
 
-      const children = props.children;
-      if (children.parentNode !== dropdown) dropdown.appendChild(children);
+      appendChildren(dropdown, () => props.children);
     });
 
     if (closeOnClickOutside && onClose) {

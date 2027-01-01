@@ -25,14 +25,14 @@ export function Fieldset(userProps: FieldsetProps = {}): HTMLFieldSetElement {
           legendEl.className = mergeClasses('mkt-fieldset__legend', props.classNames?.legend);
         });
         if (legend instanceof Node) {
-          if (legend.parentNode !== legendEl) legendEl.appendChild(legend);
+          appendChildren(legendEl, legend);
         } else if (legendEl.textContent !== legend) {
           legendEl.textContent = legend;
         }
       });
     }
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

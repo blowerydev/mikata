@@ -17,7 +17,7 @@ export function Box(userProps: BoxProps = {}): HTMLElement {
     // Reading `props.children` inside the setup callback triggers the
     // JSX getter while the adoption cursor is scoped to `el` - the
     // children adopt from `el`'s subtree.
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

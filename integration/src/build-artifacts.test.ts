@@ -171,10 +171,69 @@ function exportTargets(value: unknown): string[] {
   return Object.values(value).flatMap(exportTargets);
 }
 
-describe('__DEV__ in package builds', () => {
-  const requireFromTsup = createRequire(createRequire(import.meta.url).resolve('tsup'));
-  const esbuild = requireFromTsup('esbuild') as typeof import('esbuild');
+// The other tests run with `__DEV__` on, where hot updates track nodes too.
+describe('production build of the runtime', () => {
+  it('follows a root that nested control flow has swapped', { timeout: 30_000 }, () => {
+    const program = `
+      import { createRequire } from 'node:module';
+      const { JSDOM } = createRequire(${JSON.stringify(path.join(root, 'package.json'))})('jsdom');
+      globalThis.document = new JSDOM('<main></main>').window.document;
+      const { each, ErrorBoundary, render, show } = await import('@mikata/runtime');
+      const { effect, flushSync, signal } = await import('@mikata/reactivity');
+      const text = (value) => document.createTextNode(value);
+      const [broken, setBroken] = signal(false);
+      const [items, setItems] = signal([1, 2, 3]);
+      const row = (item) => ErrorBoundary({
+        fallback: () => text('e' + item),
+        get children() {
+          effect(() => { if (broken()) throw new Error('boom'); });
+          return text('r' + item);
+        },
+      });
+      const main = document.querySelector('main');
+      render(() => show(() => items().length, () => row(0), () => text('off')), main);
+      const list = document.createElement('ul');
+      render(() => each(items, row), list);
+      const seen = [];
+      const see = () => { flushSync(); seen.push(main.textContent + ' ' + list.textContent); };
+      see();
+      setBroken(true); see();
+      setItems([3, 1, 4]); see();
+      setItems([]); see();
+      console.log(JSON.stringify(seen));
+    `;
+    const output = execFileSync(
+      process.execPath, ['--conditions=production', '--input-type=module', '-e', program],
+      { cwd: path.join(packagesDir, 'runtime'), encoding: 'utf8' },
+    );
+    expect(JSON.parse(output)).toEqual(['r0 r1r2r3', 'e0 e1e2e3', 'e0 e3e1e4', 'off ']);
+  });
+});
 
+const requireFromTsup = createRequire(createRequire(import.meta.url).resolve('tsup'));
+const esbuild = requireFromTsup('esbuild') as typeof import('esbuild');
+
+it('sets read-only SVG properties in a classic script, which is not in strict mode', async () => {
+  const { outputFiles } = await esbuild.build({
+    stdin: {
+      contents: `
+        import { _setClass, _setProp, _template } from '@mikata/runtime';
+        const circle = _template('<circle></circle>', true).cloneNode(true);
+        _setProp(circle, 'cx', 5);
+        _setClass(circle, 'a');
+        result.html = circle.outerHTML;
+      `,
+      resolveDir: path.join(packagesDir, 'runtime'),
+    },
+    bundle: true, write: false, format: 'iife', platform: 'browser', conditions: ['production'],
+  });
+  const { JSDOM } = createRequire(path.join(root, 'package.json'))('jsdom');
+  const result = { html: '' };
+  new Function('document', 'result', outputFiles[0]!.text)(new JSDOM('').window.document, result);
+  expect(result.html).toBe('<circle cx="5" class="a"></circle>');
+});
+
+describe('__DEV__ in package builds', () => {
   async function bundle(entry: string, nodeEnv: string): Promise<string> {
     const result = await esbuild.build({
       entryPoints: [entry],

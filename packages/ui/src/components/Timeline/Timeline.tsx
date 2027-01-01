@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { TimelineProps } from './Timeline.types';
@@ -41,7 +42,7 @@ export function Timeline(userProps: TimelineProps): HTMLElement {
           renderEffect(() => {
             bullet.className = mergeClasses('mkt-timeline__item-bullet', props.classNames?.itemBullet);
           });
-          if (it.bullet && !bullet.firstChild) bullet.appendChild(it.bullet);
+          appendChildren(bullet, it.bullet);
         });
 
         adoptElement<HTMLDivElement>('div', (body) => {
@@ -68,14 +69,7 @@ export function Timeline(userProps: TimelineProps): HTMLElement {
               renderEffect(() => {
                 c.className = mergeClasses('mkt-timeline__item-content', props.classNames?.itemContent);
               });
-              if (typeof it.children === 'string') {
-                c.textContent = it.children;
-              } else if (typeof it.children === 'function') {
-                const node = it.children();
-                if (node.parentNode !== c) c.appendChild(node);
-              } else if (it.children && it.children.parentNode !== c) {
-                c.appendChild(it.children);
-              }
+              appendChildren(c, it.children);
             });
           }
         });

@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { assignRef } from '../../utils/merge-refs';
@@ -21,7 +22,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
 
     const rawTarget = props.target;
     const target = typeof rawTarget === 'function' ? rawTarget() : rawTarget;
-    if (target.parentNode !== wrapper) wrapper.appendChild(target);
+    appendChildren(wrapper, target);
 
     // The dropdown is NOT in the SSR tree (it only appears on hover
     // after mount). Built lazily on first show so `props.children` is

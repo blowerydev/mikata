@@ -36,7 +36,7 @@ export function SimpleGrid(userProps: SimpleGridProps = {}): HTMLElement {
       el.style.rowGap = resolveGap(props.verticalSpacing ?? props.spacing ?? 'md') ?? '0';
     });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

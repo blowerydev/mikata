@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { Loader } from '../Loader';
@@ -43,8 +44,8 @@ export function ActionIcon(userProps: ActionIconProps = {}): HTMLButtonElement {
 
     assignRef(props.ref, el);
 
-    const children = props.children;
-    if (children && children.parentNode !== el) el.appendChild(children);
+    // The loader slot below always follows the children.
+    appendChildren(el, () => props.children, 1);
 
     // Loader slot: always in the tree so SSR/hydration structure stays
     // stable and toggling `loading` reactively works cleanly.

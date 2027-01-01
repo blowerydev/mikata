@@ -98,7 +98,7 @@ export function AvatarGroup(userProps: AvatarGroupProps): HTMLElement {
     });
     renderEffect(() => { el.dataset.spacing = props.spacing ?? 'sm'; });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

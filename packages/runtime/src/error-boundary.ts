@@ -19,9 +19,19 @@ import {
   signal,
   type Scope,
 } from '@mikata/reactivity';
-import { isNodeLike } from './dom';
+import {
+  enterBoundary,
+  enterFallback,
+  findFallback,
+  markFallback,
+  markRoot,
+  replaceBoundary,
+  replaceFallback,
+} from './adopt';
+import { _createFragment, _detached, detachOnThrow, placeAll } from './dom';
 import { renderBranch } from './control-flow';
-import { _latestNode } from './replaced-nodes';
+import { isSSR } from './env';
+import { _holdNode, _swapNode } from './replaced-nodes';
 
 interface ErrorBoundaryProps {
   fallback: (error: Error, reset: () => void) => Node;
@@ -34,17 +44,12 @@ function toError(err: unknown): Error {
 
 /**
  * Normalize a `children` value to one node: a lone node passes through;
- * anything else is collected into a fragment (strings become text nodes).
+ * anything else is collected into a fragment. During hydration the children
+ * are already in the page and stay there (see `_createFragment`).
  */
 export function resolveChildren(children: unknown): Node {
-  const list = Array.isArray(children) ? children : [children];
-  if (list.length === 1 && isNodeLike(list[0])) return list[0] as Node;
-  const frag = document.createDocumentFragment();
-  for (const child of list) {
-    if (isNodeLike(child)) frag.appendChild(child as Node);
-    else if (child != null) frag.appendChild(document.createTextNode(String(child)));
-  }
-  return frag;
+  const nodes = placeAll(children);
+  return nodes.length === 1 ? nodes[0]! : _createFragment(nodes);
 }
 
 /**
@@ -64,7 +69,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
   const [state, setState] = signal<{ error: Error | null }>({ error: null });
   const reset = (): void => setState({ error: null });
 
-  let currentNode: Node = document.createComment('error-boundary');
+  const current = _holdNode(document.createComment('error-boundary'), getCurrentScope());
   let branchScope: Scope | null = null;
 
   const renderFallback = (error: Error): Node => {
@@ -72,21 +77,36 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
     branchScope = createScope(() => {
       node = renderBranch(() => props.fallback(error, reset));
     });
-    return node;
+    return isSSR() ? markFallback(node) : node;
   };
 
   const renderChildren = (): Node => {
     let node!: Node;
+    // If the server sent the fallback, there is nothing for the children to
+    // adopt. They usually throw here too, and then the fallback adopts it.
+    const serverFallback = findFallback();
+    // Otherwise the server rendered the children. If they throw here, they may
+    // have claimed some of its nodes, so a new fallback replaces all of them.
+    const serverChildren = serverFallback ? null : enterBoundary();
     try {
       branchScope = createScope(() => {
         getCurrentScope()!.errorHandler = (err) => setState({ error: toError(err) });
-        node = renderBranch(() => resolveChildren(props.children));
+        const render = (): Node => renderBranch(() => resolveChildren(props.children));
+        node = serverFallback ? _detached(render) : detachOnThrow(render);
+        if (isSSR()) markRoot(node, 'boundary');
       });
     } catch (err) {
       // createScope already disposed the partially built subtree.
       branchScope = null;
+      if (serverChildren) {
+        node = _detached(() => renderFallback(toError(err)));
+        replaceBoundary(node, serverChildren);
+        return node;
+      }
+      if (serverFallback) enterFallback(serverFallback);
       return renderFallback(toError(err));
     }
+    if (serverFallback) replaceFallback(node, serverFallback);
     return node;
   };
 
@@ -98,13 +118,8 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
       branchScope = null;
     }
 
-    const next = error ? renderFallback(error) : renderChildren();
-    currentNode = _latestNode(currentNode);
-    if (next !== currentNode && currentNode.parentNode) {
-      currentNode.parentNode.replaceChild(next, currentNode);
-    }
-    currentNode = next;
+    _swapNode(current, error ? renderFallback(error) : renderChildren());
   });
 
-  return currentNode;
+  return current.node;
 }

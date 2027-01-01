@@ -1,6 +1,7 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { createIcon, Check } from '../../internal/icons';
+import { renderChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
@@ -66,12 +67,7 @@ export function Chip(userProps: ChipProps = {}): HTMLElement {
       renderEffect(() => {
         label.className = mergeClasses('mkt-chip__label', props.classNames?.label);
       });
-      renderEffect(() => {
-        const c = props.children;
-        if (c == null) label.textContent = '';
-        else if (typeof c === 'string') label.textContent = c;
-        else label.replaceChildren(c);
-      });
+      renderChildren(label, props);
     });
 
     assignRef(props.ref, root);

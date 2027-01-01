@@ -6,7 +6,8 @@ import { createLazyScope, createScope, type Scope } from '@mikata/reactivity';
 import { installDevTools } from './devtools';
 import { installErrorOverlay } from './error-overlay';
 import { isSSR } from './env';
-import { beginHydration, endHydration } from './adopt';
+import { beginHydration, endHydration, noteForeign } from './adopt';
+import { settle } from './dom';
 import { resolveDefer, type HydrateDeferStrategy } from './defer';
 
 let devToolsInstalled = false;
@@ -129,14 +130,24 @@ function installHydrateDevHelpers(options: HydrateOptions): void {
   }
 }
 
+/** Put what `root` stands for in place of what the server rendered instead. */
+function settleRoot(container: Node, root: Node | null | undefined): void {
+  if (!root || (root.nodeType !== 11 && root.parentNode)) return;
+  // A streamed page has these next to the app.
+  for (const child of container.childNodes) {
+    if (/^(script|template)$/.test((child as Element).localName ?? '')) noteForeign(child);
+  }
+  settle(container, [root], null, null);
+}
+
 function doHydrate(component: () => Node, container: HTMLElement): () => void {
   beginHydration(container);
   let scope: Scope | undefined;
   try {
     scope = createScope(() => {
       // Component returns the root node — during hydration this IS the
-      // adopted server-rendered root, so no appendChild is needed.
-      component();
+      // adopted server-rendered root, unless the client renders another one.
+      settleRoot(container, component());
     });
   } finally {
     endHydration();

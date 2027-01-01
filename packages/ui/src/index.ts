@@ -12,7 +12,7 @@ export type {
 } from './theme';
 
 // Types
-export type { MikataSize, MikataColor, BuiltInColor, ClassNamesInput, MikataBaseProps } from './types';
+export type { MikataSize, MikataColor, BuiltInColor, ClassNamesInput, MikataBaseProps, MikataContent } from './types';
 
 // Utilities. Naming: `create*` owns state and returns signals / controls,
 // `on*` registers a side effect that is torn down with the scope, `use*`

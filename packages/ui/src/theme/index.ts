@@ -144,7 +144,7 @@ export function ThemeProvider(props: ThemeProviderProps): Node {
     // and finds the ThemeContext provided above. The compiler emits
     // children as a getter so this is a one-shot evaluation in the
     // right scope.
-    appendChildren(el, (props as { children?: Node | Node[] }).children);
+    appendChildren(el, () => (props as { children?: Node | Node[] }).children);
   });
 }
 

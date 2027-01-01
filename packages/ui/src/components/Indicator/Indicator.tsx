@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { IndicatorProps } from './Indicator.types';
@@ -21,8 +22,7 @@ export function Indicator(userProps: IndicatorProps = {}): HTMLElement {
       else delete root.dataset.inline;
     });
 
-    const children = props.children;
-    if (children && children.parentNode !== root) root.appendChild(children);
+    appendChildren(root, () => props.children, disabled ? 0 : 1);
 
     if (!disabled) {
       adoptElement<HTMLSpanElement>('span', (indicator) => {

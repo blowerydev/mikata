@@ -25,8 +25,8 @@ function staticNode(html: string, slot: unknown) {
   };
 }
 
-/** Text next to other text is wrapped in `<mkt-slot>`; look through it. */
-const unwrapped = (html: string) => html.replace(/<\/?mkt-slot[^>]*>/g, '');
+/** Comments keep text apart from the text next to it; look through them. */
+const unwrapped = (html: string) => html.replace(/<!--\/?mkt-slot-->| data-mkt-slots/g, '');
 
 describe('renderRoute', () => {
   it('renders the matching route to HTML', async () => {

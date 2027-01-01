@@ -34,11 +34,18 @@ export function Flex(userProps: FlexProps = {}): HTMLElement {
     renderEffect(() => { el.style.flexWrap = props.wrap ?? ''; });
     renderEffect(() => { el.style.alignItems = props.align ?? ''; });
     renderEffect(() => { el.style.justifyContent = props.justify ?? ''; });
-    renderEffect(() => { el.style.gap = resolveGap(props.gap) ?? ''; });
-    renderEffect(() => { el.style.rowGap = resolveGap(props.rowGap) ?? ''; });
-    renderEffect(() => { el.style.columnGap = resolveGap(props.columnGap) ?? ''; });
+    renderEffect(() => {
+      const rowGap = resolveGap(props.rowGap);
+      const columnGap = resolveGap(props.columnGap);
+      // `gap` is their shorthand: clearing either one after it would undo it.
+      el.style.rowGap = '';
+      el.style.columnGap = '';
+      el.style.gap = resolveGap(props.gap) ?? '';
+      if (rowGap) el.style.rowGap = rowGap;
+      if (columnGap) el.style.columnGap = columnGap;
+    });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

@@ -1,6 +1,7 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _detached, adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
@@ -15,7 +16,8 @@ export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
   // those slots is read lazily so locale-reactive strings update.
   const icon = props.icon;
   const hasTitle = props.title != null;
-  const initialChildren = props.children;
+  // Read before the element it goes into exists, so it can't be adopted.
+  const initialChildren = _detached(() => props.children);
   const hasChildren = initialChildren != null;
   const closable = props.closable;
 
@@ -32,7 +34,7 @@ export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
         renderEffect(() => {
           iconWrapper.className = mergeClasses('mkt-alert__icon', props.classNames?.icon);
         });
-        if (!iconWrapper.firstChild) iconWrapper.appendChild(icon());
+        appendChildren(iconWrapper, icon);
       });
     }
 
@@ -63,8 +65,8 @@ export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
               const c = props.children;
               messageEl.textContent = typeof c === 'string' ? c : '';
             });
-          } else if ((initialChildren as Node).parentNode !== messageEl) {
-            messageEl.appendChild(initialChildren as Node);
+          } else {
+            appendChildren(messageEl, initialChildren as Node);
           }
         });
       }

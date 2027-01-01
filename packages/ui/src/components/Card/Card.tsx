@@ -19,12 +19,7 @@ export function CardSection(userProps: CardSectionProps = {}): HTMLDivElement {
         props.class,
       );
     });
-    const children = props.children;
-    if (typeof children === 'string') {
-      if (el.textContent !== children) el.textContent = children;
-    } else if (children != null) {
-      appendChildren(el, children);
-    }
+    appendChildren(el, () => props.children);
     assignRef(props.ref, el);
   });
 }
@@ -79,8 +74,8 @@ export function Card(userProps: CardProps = {}): HTMLElement {
         });
         if (typeof header === 'string') {
           if (headerEl.textContent !== header) headerEl.textContent = header;
-        } else if (header.parentNode !== headerEl) {
-          headerEl.appendChild(header);
+        } else {
+          appendChildren(headerEl, header);
         }
       });
     }
@@ -89,12 +84,7 @@ export function Card(userProps: CardProps = {}): HTMLElement {
       renderEffect(() => {
         body.className = mergeClasses('mkt-card__body', props.classNames?.body);
       });
-      const children = props.children;
-      if (Array.isArray(children) || children instanceof Node) {
-        appendChildren(body, children);
-      } else if (children != null && body.textContent !== String(children)) {
-        body.textContent = String(children);
-      }
+      appendChildren(body, () => props.children);
     });
 
     if (footer != null) {
@@ -104,8 +94,8 @@ export function Card(userProps: CardProps = {}): HTMLElement {
         });
         if (typeof footer === 'string') {
           if (footerEl.textContent !== footer) footerEl.textContent = footer;
-        } else if (footer.parentNode !== footerEl) {
-          footerEl.appendChild(footer);
+        } else {
+          appendChildren(footerEl, footer);
         }
       });
     }

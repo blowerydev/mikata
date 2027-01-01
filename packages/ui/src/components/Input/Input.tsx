@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import { bindAriaRequired } from '../_internal/field-aria';
@@ -37,7 +38,7 @@ export function Input(userProps: InputProps = {}): HTMLElement {
           section.className = mergeClasses('mkt-input__section', 'mkt-input__section--left', props.classNames?.section);
         });
         section.style.pointerEvents = leftSectionPointerEvents;
-        if (!section.firstChild) section.appendChild(leftSection);
+        appendChildren(section, leftSection);
       });
     }
 
@@ -80,7 +81,7 @@ export function Input(userProps: InputProps = {}): HTMLElement {
           section.className = mergeClasses('mkt-input__section', 'mkt-input__section--right', props.classNames?.section);
         });
         section.style.pointerEvents = rightSectionPointerEvents;
-        if (!section.firstChild) section.appendChild(rightSection);
+        appendChildren(section, rightSection);
       });
     }
   });

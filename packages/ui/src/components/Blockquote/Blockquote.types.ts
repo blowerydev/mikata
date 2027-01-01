@@ -1,4 +1,4 @@
-import type { MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataColor, MikataBaseProps, MikataContent, ClassNamesInput } from '../../types';
 
 export type BlockquoteParts = 'root' | 'cite' | 'icon';
 
@@ -10,5 +10,6 @@ export interface BlockquoteProps extends MikataBaseProps {
   /** Optional icon rendered on the left */
   icon?: Node;
   classNames?: ClassNamesInput<BlockquoteParts>;
-  children?: Node | string;
+  /** Text, nodes, or a mix */
+  children?: MikataContent;
 }

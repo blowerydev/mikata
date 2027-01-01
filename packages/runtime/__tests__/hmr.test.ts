@@ -7,7 +7,7 @@ import { _registerComponent, _hotReplace } from '../src/hmr';
 import { _createComponent } from '../src/component';
 import { createContext, inject, provide } from '../src/context';
 import { createScope, flushSync, getCurrentScope, onCleanup, renderEffect, signal } from '@mikata/reactivity';
-import { Dynamic } from '../src/control-flow';
+import { Dynamic, show } from '../src/control-flow';
 import { ErrorBoundary } from '../src/error-boundary';
 import { lazy } from '../src/lazy';
 import { portal } from '../src/portal';
@@ -402,6 +402,66 @@ describe('HMR Runtime', () => {
       flushSync();
       expect(container.textContent).toBe('off');
       scope.dispose();
+    });
+
+    it.each([
+      ['control flow', (on: () => boolean, Child: any) => show(on, () => _createComponent(Child, {}), off)],
+      ['nested control flow', (on: () => boolean, Child: any) =>
+        show(() => true, () => show(on, () => _createComponent(Child, {}), off))],
+    ])('updates a component whose root is %s that has swapped', (name, root) => {
+      const id = `test::SwappedRoot ${name}`;
+      const [outer, setOuter] = signal(true);
+      const [on, setOn] = signal(true);
+      const disposed: string[] = [];
+      const component = (version: string) => () => {
+        onCleanup(() => disposed.push(version));
+        return root(on, text(version));
+      };
+      const Root = _registerComponent(id, component('v1'));
+      const dispose = render(() => show(outer, () => _createComponent(Root, {}), () => text('gone')()), container);
+      const expectText = (expected: string) => {
+        flushSync();
+        expect(container.textContent).toBe(expected);
+      };
+      setOn(false);
+      expectText('off');
+      setOn(true);
+      expectText('v1');
+      for (const version of ['v2', 'v3']) {
+        _hotReplace(id, _registerComponent(id, component(version)));
+        expectText(version);
+        setOn(false);
+        expectText('off');
+        setOn(true);
+        expectText(version);
+      }
+      expect(disposed).toEqual(['v1', 'v2']);
+      setOuter(false);
+      expectText('gone');
+      expect(disposed).toEqual(['v1', 'v2', 'v3']);
+      setOuter(true);
+      expectText('v3');
+      dispose();
+    });
+
+    it('updates a fragment root that control flow mounted', () => {
+      const id = 'test::MountedFragment';
+      const fragment = (...parts: string[]) => () => {
+        const frag = document.createDocumentFragment();
+        frag.append(...parts.map((part) => text(part)()));
+        return frag;
+      };
+      const [on, setOn] = signal(true);
+      const V1 = _registerComponent(id, fragment('a', 'b'));
+      const dispose = render(() => show(on, () => _createComponent(V1, {}), off), container);
+      _hotReplace(id, _registerComponent(id, fragment('c', 'd')));
+      expect(container.textContent).toBe('cd');
+      _hotReplace(id, _registerComponent(id, fragment('e')));
+      expect(container.textContent).toBe('e');
+      setOn(false);
+      flushSync();
+      expect(container.textContent).toBe('off');
+      dispose();
     });
 
     it('mounts the updated version after a pending Suspense resolves', () => {

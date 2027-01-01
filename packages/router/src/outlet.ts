@@ -22,7 +22,8 @@ import {
   inject,
   _createComponent,
   _fragmentRoot,
-  _latestNode,
+  _holdNode,
+  _swapNode,
 } from '@mikata/runtime';
 import type { Router, NormalizedRoute } from './types';
 
@@ -78,7 +79,6 @@ export function routeOutlet(): Node {
   const { router } = routerCtx;
   const { depth } = inject(OutletContext);
 
-  let currentNode: Node = document.createComment('route-outlet');
   let currentScope: Scope | null = null;
   // Distinguishes "no render yet" from "last render had no match" — both
   // have a null route key, but only the latter should short-circuit the
@@ -106,6 +106,7 @@ export function routeOutlet(): Node {
   // The mounted route outlives the effect run that created it, so it
   // belongs to the owner rather than the effect's per-run scope.
   const owner = getCurrentScope();
+  const current = _holdNode(document.createComment('route-outlet'), owner);
 
   renderEffect(() => {
     const match = matchAtDepth();
@@ -145,15 +146,10 @@ export function routeOutlet(): Node {
       });
     });
 
-    // Swap in DOM
-    currentNode = _latestNode(currentNode);
-    if (currentNode.parentNode) {
-      currentNode.parentNode.replaceChild(newNode!, currentNode);
-    }
-    currentNode = newNode!;
+    _swapNode(current, newNode!);
   }
 
-  return currentNode;
+  return current.node;
 }
 
 function retryView(retry: () => void): Node {

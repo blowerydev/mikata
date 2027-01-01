@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { UnstyledButtonProps } from './UnstyledButton.types';
@@ -40,14 +41,7 @@ export function UnstyledButton(userProps: UnstyledButtonProps = {}): HTMLElement
       }
     }
 
-    const children = props.children;
-    if (children != null) {
-      if (typeof children === 'string') {
-        if (el.textContent !== children) el.textContent = children;
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, () => props.children);
 
     const onClick = props.onClick;
     if (onClick) {

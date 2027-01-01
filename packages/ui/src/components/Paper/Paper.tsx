@@ -25,7 +25,7 @@ export function Paper(userProps: PaperProps = {}): HTMLElement {
     renderEffect(() => { el.dataset.radius = props.radius ?? 'sm'; });
     renderEffect(() => { el.dataset.padding = props.padding ?? 'md'; });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

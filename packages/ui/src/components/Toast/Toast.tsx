@@ -1,4 +1,4 @@
-import { isSSR } from '@mikata/runtime';
+import { _detached, isSSR } from '@mikata/runtime';
 import { createIcon, Close } from '../../internal/icons';
 import { mergeClasses } from '../../utils/class-merge';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
@@ -65,12 +65,12 @@ function renderToastBody(id: string, el: HTMLElement, options: ToastOptions): vo
   if (loading) {
     const iconWrap = document.createElement('div');
     iconWrap.className = 'mkt-toast__icon';
-    iconWrap.appendChild(Loader({ size: 'xs', color }));
+    iconWrap.appendChild(_detached(() => Loader({ size: 'xs', color })));
     el.appendChild(iconWrap);
   } else if (icon) {
     const iconWrap = document.createElement('div');
     iconWrap.className = 'mkt-toast__icon';
-    iconWrap.appendChild(icon());
+    iconWrap.appendChild(_detached(icon));
     el.appendChild(iconWrap);
   }
 

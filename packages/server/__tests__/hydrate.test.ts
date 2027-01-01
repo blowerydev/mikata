@@ -387,11 +387,10 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
     };
 
     const { html } = await renderToString(build);
-    // Multi-node content at a mid-tree slot is wrapped in a
-    // `display:contents` `<mkt-slot>` so the structural count matches
-    // the template's single marker position.
-    expect(html).toContain('<article><h1>X</h1>');
-    expect(html).toContain('<mkt-slot');
+    // Comments mark multi-node content at a mid-tree slot, so that hydration
+    // can count it as one node, like the template does.
+    expect(html).toContain('<article data-mkt-slots><h1>X</h1><!--mkt-slot');
+    expect(html).not.toContain('<mkt-slot');
     expect(html).toContain('<p>a</p><p>b</p><p>c</p>');
     expect(html).toContain('<h2>Y</h2></article>');
 
@@ -405,8 +404,8 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
       // Static siblings intact.
       expect(article.firstChild).toBe(h1);
       expect(article.lastChild).toBe(h2);
-      // The three mapped items live inside the wrapper, in order.
-      const paragraphs = article.querySelectorAll('p');
+      // The three mapped items are children, in order.
+      const paragraphs = article.querySelectorAll(':scope > p');
       expect(paragraphs.length).toBe(3);
       expect(
         Array.from(paragraphs).map((n) => n.textContent),
@@ -416,13 +415,7 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
     }
   });
 
-  it('upgrades to a slot wrapper when reactive output grows from 1 to many', async () => {
-    // The SSR pass rendered a single-node slot — no wrapper needed at
-    // that point — so `currentNodes` starts as `[div1]`. When a signal
-    // change pushes the accessor to return three items, `_insert` has
-    // to remove the single child and install a wrapper at the correct
-    // position (before the static sibling) so later updates don't
-    // desync the DOM.
+  it('keeps reactive output that grows from 1 to many in its place', async () => {
     const [items, setItems] = signal<string[]>(['one']);
 
     const build = () => {
@@ -460,12 +453,7 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
       // Statics still anchored.
       expect(root.firstChild).toBe(header);
       expect(root.lastChild).toBe(footer);
-      // Wrapper installed on upgrade, paragraphs inside.
-      const slot = root.children[1] as HTMLElement;
-      expect(slot.tagName).toBe('MKT-SLOT');
-      expect(
-        Array.from(slot.querySelectorAll('p')).map((p) => p.textContent),
-      ).toEqual(['a', 'b', 'c']);
+      expect([...root.children].map((child) => child.textContent)).toEqual(['head', 'a', 'b', 'c', 'foot']);
     } finally {
       dispose();
     }
@@ -481,6 +469,7 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
         '<article><h1>t</h1><!><h2> </h2></article>',
       ).cloneNode(true) as HTMLElement;
       const marker = root.childNodes[1] as Node;
+      const nextStatic = marker.nextSibling as HTMLElement;
       _insert(
         root,
         () =>
@@ -491,10 +480,7 @@ describe('hydrate: multi-node dynamic slots in mid-tree', () => {
           }),
         marker,
       );
-      // Simulate what the compiler would emit: after _insert, the "next
-      // static" is `_marker.nextSibling` (template-relative). Write
-      // `subtitle` to that node's text.
-      const nextStatic = (marker as Node).nextSibling as HTMLElement;
+      // Like compiled code, find the static sibling before filling the slot.
       (nextStatic.firstChild as Text).data = 'subtitle';
       return root;
     };
@@ -803,7 +789,7 @@ describe('hydrate: portal() and static lists', () => {
       const [list, setList] = signal<string[]>(initial);
       set = setList;
       const root = _template('<ul></ul>').cloneNode(true) as HTMLElement;
-      _insert(root, each(list, item, () => item('none'), { static: true }));
+      _insert(root, () => each(list, item, () => item('none'), { static: true }));
       return root;
     };
     const { html } = await renderToString(build);
@@ -903,6 +889,201 @@ describe('hydrate: portal() and static lists', () => {
 
       expect(container.querySelector('b')?.textContent).toBe('Matched');
       expect(container.querySelector('span')?.textContent).toBe('Ready');
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('hydrate: fragments in mid-tree slots', () => {
+  // each() and keepAlive show() return one DocumentFragment holding many
+  // nodes. The slot has to count those nodes, or later siblings are found at
+  // the wrong position.
+  const row = (label: string) => {
+    const a = _template('<a> </a>').cloneNode(true) as HTMLElement;
+    (a.firstChild as Text).data = label;
+    return a;
+  };
+
+  it('keeps siblings after each() aligned and the list reactive', async () => {
+    const { each, show } = await import('@mikata/runtime');
+    let setItems!: (v: string[]) => void;
+
+    const build = () => {
+      const [items, set] = signal<string[]>(['a', 'b', 'c']);
+      setItems = set;
+      const root = _template('<nav><!><!><!></nav>').cloneNode(true) as HTMLElement;
+      // The compiler resolves every marker before the first insert.
+      const heading = root.firstChild!;
+      const list = root.firstChild!.nextSibling!;
+      const footer = root.firstChild!.nextSibling!.nextSibling!;
+      _insert(root, () => show(
+        () => items().length > 0,
+        () => _template('<strong>Title</strong>').cloneNode(true),
+      ), heading);
+      _insert(root, () => each(items, row), list);
+      _insert(root, () => show(() => items().length > 0, () => {
+        const div = _template('<div><i></i><b></b><u></u></div>').cloneNode(true) as HTMLElement;
+        (div.firstChild!.nextSibling!.nextSibling as HTMLElement).className = 'wired';
+        return div;
+      }), footer);
+      return root;
+    };
+
+    const { html } = await renderToString(build);
+    const container = mountSsr(html);
+    const nav = container.firstChild as HTMLElement;
+    const serverRows = Array.from(nav.querySelectorAll('a'));
+    const serverFooter = nav.querySelector('div');
+
+    const dispose = hydrate(build, container);
+    try {
+      expect(Array.from(nav.querySelectorAll('a'))).toEqual(serverRows);
+      expect(nav.querySelector('div')).toBe(serverFooter);
+      expect(nav.querySelectorAll('u.wired')).toHaveLength(1);
+
+      setItems(['c', 'd']);
+      flushSync();
+      expect(nav.textContent).toBe('Titlecd');
+      expect(nav.lastElementChild).toBe(serverFooter);
+
+      setItems([]);
+      flushSync();
+      expect(nav.textContent).toBe('');
+
+      setItems(['e']);
+      flushSync();
+      expect(nav.textContent).toBe('Titlee');
+      expect(nav.lastElementChild?.localName).toBe('div');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps siblings after a keepAlive show() aligned', async () => {
+    const { show } = await import('@mikata/runtime');
+    let setOn!: (v: boolean) => void;
+    let after!: HTMLElement;
+    const build = () => {
+      const [on, set] = signal(true);
+      setOn = set;
+      const root = _template('<main><h1>T</h1><!><p></p></main>').cloneNode(true) as HTMLElement;
+      const marker = root.firstChild!.nextSibling!;
+      after = root.firstChild!.nextSibling!.nextSibling as HTMLElement;
+      _insert(root, () => show(on, () => row('panel'), { keepAlive: true }), marker);
+            return root;
+    };
+    const { html } = await renderToString(build);
+    const container = mountSsr(html);
+    const p = container.querySelector('p');
+    const dispose = hydrate(build, container);
+    try {
+      expect(after).toBe(p);
+      setOn(false);
+      flushSync();
+      expect((container.querySelector('a')!.parentNode as HTMLElement).style.display).toBe('none');
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each([
+    ['rows', ['a', 'b']],
+    ['no rows', []],
+  ])('keeps siblings aligned after a static each() with %s', async (_kind, items) => {
+    const { each } = await import('@mikata/runtime');
+    for (const reactive of [true, false]) {
+      let after!: HTMLElement;
+      const build = () => {
+        const root = _template('<main><h1>T</h1><!><p></p></main>').cloneNode(true) as HTMLElement;
+        const marker = root.firstChild!.nextSibling!;
+        after = root.firstChild!.nextSibling!.nextSibling as HTMLElement;
+        const list = () => each(() => items, row, { static: true });
+        _insert(root, reactive ? list : list(), marker);
+                return root;
+      };
+      const { html } = await renderToString(build);
+      const container = mountSsr(html);
+      const p = container.querySelector('p');
+      const dispose = hydrate(build, container);
+      expect(after).toBe(p);
+      expect(container.textContent).toBe('T' + items.join(''));
+      dispose();
+    }
+  });
+
+  it('writes the wrapper of a branch in a table as comments, and verifies them', async () => {
+    const { show, _createFragment } = await import('@mikata/runtime');
+    const build = () => {
+      const root = _template('<table><tbody></tbody></table>').cloneNode(true) as HTMLElement;
+      _insert(root.firstChild as HTMLElement, show(() => true, () => _createFragment(
+        [1, 2].map(() => _template('<tr><td>x</td></tr>').cloneNode(true)),
+      )));
+      return root;
+    };
+    const { html } = await renderToString(build, { verifyHydration: true });
+    expect(html).toMatch(
+      /^<table><tbody data-mkt-slots><!--mkt-slot [^>]*-->(<tr><td>x<\/td><\/tr>){2}<!--\/mkt-slot--><\/tbody><\/table>$/,
+    );
+  });
+
+  it.each([
+    ['<select><option>a</option><!><option>z</option></select>', '<option>x</option>', 'select'],
+    ['<svg><circle></circle><!><circle></circle></svg>', '<circle></circle>', 'svg'],
+    ['<table><tr></tr><!><tr></tr></table>', '<tr></tr>', 'table'],
+  ])('writes the wrapper of a list in %s as comments, and verifies them', async (page, row, tag) => {
+    const build = () => {
+      const root = _template(page).cloneNode(true) as HTMLElement;
+      const parent = (root.firstChild as HTMLElement).tagName.toUpperCase() === 'TBODY'
+        ? root.firstChild as HTMLElement
+        : root;
+      _insert(
+        parent, () => [1, 2].map(() => _template(row).cloneNode(true)), parent.firstChild!.nextSibling!,
+      );
+      return root;
+    };
+    const { html } = await renderToString(build, { verifyHydration: true });
+    expect(html).toMatch(new RegExp(`^<${tag}`));
+    expect(html).toContain(`<!--mkt-slot-->${row}${row}<!--/mkt-slot-->`);
+    expect(html).toContain(' data-mkt-slots>');
+    expect(html).not.toContain('<mkt-slot');
+  });
+
+  it('marks the slots of HTML inside of SVG', async () => {
+    const build = () => {
+      const root = _template('<svg><foreignObject><p>a<!>z</p></foreignObject></svg>').cloneNode(true) as HTMLElement;
+      const p = root.firstChild!.firstChild as HTMLElement;
+      _insert(p, () => ['1', '2'], p.firstChild!.nextSibling!);
+      return root;
+    };
+    expect((await renderToString(build)).html).toContain('<foreignobject><p data-mkt-slots>a<!--mkt-slot');
+  });
+
+  it('leaves rows unwrapped where the HTML parser would move the wrapper', async () => {
+    let after!: HTMLElement;
+    const build = () => {
+      const root = _template(
+        '<section><table><tbody><tr><th>H</th></tr><!></tbody></table><p></p></section>',
+      ).cloneNode(true) as HTMLElement;
+      const body = root.firstChild!.firstChild as HTMLElement;
+      const marker = body.firstChild!.nextSibling!;
+      after = root.firstChild!.nextSibling as HTMLElement;
+      _insert(body, () => ['1', '2'].map((label) => {
+        const tr = _template('<tr><td> </td></tr>').cloneNode(true) as HTMLElement;
+        (tr.firstChild!.firstChild as Text).data = label;
+        return tr;
+      }), marker);
+            return root;
+    };
+    const { html } = await renderToString(build);
+    expect(html).not.toContain('<mkt-slot');
+    const container = mountSsr(html);
+    const rows = Array.from(container.querySelectorAll('tr'));
+    const p = container.querySelector('p');
+    const dispose = hydrate(build, container);
+    try {
+      expect(Array.from(container.querySelectorAll('tr'))).toEqual(rows);
+      expect(after).toBe(p);
     } finally {
       dispose();
     }

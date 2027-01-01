@@ -43,7 +43,7 @@ export function ScrollArea(userProps: ScrollAreaProps): HTMLElement {
       renderEffect(() => {
         viewport.className = mergeClasses('mkt-scroll-area__viewport', props.classNames?.viewport);
       });
-      appendChildren(viewport, props.children);
+      appendChildren(viewport, () => props.children);
 
       let scrollEnd: ReturnType<typeof setTimeout> | undefined;
       viewport.addEventListener('scroll', () => {

@@ -10,12 +10,14 @@
  */
 
 import type { PluginObj, types as BabelTypes } from '@babel/core';
+import { findSharedSvgElements, isSvgElement, svgAttributeName } from './svg';
 import { createTransformHelpers } from './transform-helpers';
 import {
   DELEGATED_EVENTS,
   REACTIVITY_MODULE,
   RUNTIME_MODULE,
   SERVER_MODULE,
+  TEXT_ONLY_ELEMENTS,
   VOID_ELEMENTS,
   type DeferredOp,
   type ElementPlan,
@@ -76,15 +78,45 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     return state.opts.generate === 'ssr';
   }
 
+  /** The children that render something, text as a string. Leaves out comments and line breaks. */
+  function renderedChildren(children: BabelTypes.JSXElement['children']) {
+    return children.flatMap((child) => {
+      if (t.isJSXText(child)) return cleanJSXText(child.value) || [];
+      if (t.isJSXExpressionContainer(child) && t.isJSXEmptyExpression(child.expression)) return [];
+      return child;
+    });
+  }
+
+  /**
+   * Like `renderedChildren`, without the spaces around all of them. A component
+   * gets a lone child as it is and several as an array, so `<A> {x} </A>` has to
+   * stay a lone child.
+   */
+  function componentChildren(children: BabelTypes.JSXElement['children']) {
+    const rendered = renderedChildren(children);
+    const trimEdge = (index: 0 | -1, spaces: RegExp) => {
+      for (let edge = rendered.at(index); typeof edge === 'string'; edge = rendered.at(index)) {
+        const text = edge.replace(spaces, '');
+        rendered.splice(index, 1, ...(text ? [text] : []));
+        if (text) return;
+      }
+    };
+    trimEdge(0, /^[ \t]+/);
+    trimEdge(-1, /[ \t]+$/);
+    return rendered;
+  }
+
   function buildElementPlan(
     node: BabelTypes.JSXElement,
     state: PluginState,
     scope?: Scope,
   ): ElementPlan {
     const tag = (node.openingElement.name as BabelTypes.JSXIdentifier).name;
+    const svg = tag.toLowerCase() === 'svg' || isSvgElement(node, state.sharedSvgElements);
     const plan: ElementPlan = {
       kind: 'element',
       tag,
+      svg,
       bakedAttrs: [],
       deferredOps: [],
       children: [],
@@ -97,7 +129,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       }
       const name = (attr as BabelTypes.JSXAttribute).name;
       if (!t.isJSXIdentifier(name)) continue;
-      const propName = name.name;
+      const propName = svg ? svgAttributeName(name.name) : name.name;
       const value = getAttrValue((attr as BabelTypes.JSXAttribute).value);
 
       if (propName === 'ref') {
@@ -151,10 +183,12 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         if (t.isStringLiteral(expr) || t.isNumericLiteral(expr)) {
           appendText(String(expr.value));
         } else {
+          // `_insert` has to be at the slot before the JSX claims server nodes.
+          const reactive = isPotentiallyReactive(expr, scope) || buildsNodes(expr);
           plan.children.push({
             kind: 'dynamic',
-            expr,
-            reactive: isPotentiallyReactive(expr, scope),
+            expr: reactive && !isSSRTarget(state) ? placeItems(expr, state) : expr,
+            reactive,
           });
         }
       } else if (t.isJSXElement(child)) {
@@ -187,6 +221,30 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     }
 
     return plan;
+  }
+
+  /** Whether evaluating the expression builds JSX. In a nested function, it is built later. */
+  function buildsNodes(node: BabelTypes.Node): boolean {
+    if (t.isJSX(node)) return true;
+    if (t.isFunction(node) || t.isClass(node)) return false;
+    return (t.VISITOR_KEYS[node.type] ?? []).some((key) => {
+      const child = (node as unknown as Record<string, unknown>)[key];
+      return (Array.isArray(child) ? child : [child]).some(
+        (item: BabelTypes.Node | null | undefined) => !!item && buildsNodes(item),
+      );
+    });
+  }
+
+  /**
+   * Whether the content of a text-only element is left out of its template, and
+   * built by `_insertText`: with more than one child, some of them need markers.
+   */
+  function insertsText(plan: ElementPlan): boolean {
+    return (
+      TEXT_ONLY_ELEMENTS.has(plan.tag.toLowerCase()) &&
+      plan.children.length > 1 &&
+      plan.children.every((child) => child.kind !== 'element')
+    );
   }
 
   /**
@@ -290,12 +348,36 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     }
     html += '>';
     if (!VOID_ELEMENTS.has(tag)) {
-      for (let i = 0; i < plan.children.length; i++) {
-        html += emitTemplateHTML(plan.children[i], plan, i);
+      if (!insertsText(plan)) {
+        for (let i = 0; i < plan.children.length; i++) {
+          html += emitTemplateHTML(plan.children[i], plan, i);
+        }
       }
       html += `</${tag}>`;
     }
     return html;
+  }
+
+  /**
+   * The attributes of a template that are not fixed: names separated by spaces,
+   * with `*` for a spread, by the position of their element in the template.
+   * Hydration needs them, to tell what another branch left on an element.
+   */
+  function dynamicAttributes(root: ElementPlan): [position: number, names: string][] {
+    const all: [number, string][] = [];
+    let position = 0;
+    (function visit(plan: ElementPlan): void {
+      const names = new Set<string>();
+      for (const op of plan.deferredOps) {
+        if (op.kind === 'spread') names.add('*');
+        if ((op.kind !== 'reactive-attr' && op.kind !== 'runtime-attr') || PROPERTY_ONLY.has(op.name)) continue;
+        names.add((Object.hasOwn(HTML_NAMES, op.name) ? HTML_NAMES[op.name]! : op.name).toLowerCase());
+      }
+      if (names.size) all.push([position, [...names].join(' ')]);
+      position++;
+      for (const child of plan.children) if (child.kind === 'element') visit(child);
+    })(root);
+    return all;
   }
 
   function needsWalking(plan: Plan): boolean {
@@ -350,6 +432,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
   function emitOp(
     op: DeferredOp,
     targetId: BabelTypes.Identifier,
+    svg: boolean,
     state: PluginState,
     stmts: BabelTypes.Statement[]
   ): void {
@@ -381,12 +464,15 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         buildPropWriteCall(targetId, op.name, op.expr, state)
       ));
     } else if (op.kind === 'ref') {
-      stmts.push(t.expressionStatement(t.callExpression(op.expr, [targetId])));
+      addRuntimeImport(state, '_ref');
+      stmts.push(t.expressionStatement(t.callExpression(t.identifier('_ref'), [targetId, op.expr])));
     } else if (op.kind === 'spread') {
       addRuntimeImport(state, '_spread');
       stmts.push(t.expressionStatement(
         t.callExpression(t.identifier('_spread'), [
-          targetId, t.arrowFunctionExpression([], op.expr),
+          targetId,
+          t.arrowFunctionExpression([], op.expr),
+          ...(svg ? [t.booleanLiteral(true)] : []),
         ])
       ));
     }
@@ -396,6 +482,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     parentId: BabelTypes.Identifier,
     markerId: BabelTypes.Identifier | null,
     child: Plan,
+    isLast: boolean,
     state: PluginState,
     stmts: BabelTypes.Statement[]
   ): void {
@@ -418,6 +505,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       : child.expr;
     const args: BabelTypes.Expression[] = [parentId, valueArg];
     if (markerId) args.push(markerId);
+    // The server's HTML can have several nodes for the last slot, which only
+    // the template can tell from siblings after it.
+    if (markerId && isLast) args.push(t.booleanLiteral(true));
     stmts.push(t.expressionStatement(t.callExpression(t.identifier('_insert'), args)));
   }
 
@@ -429,7 +519,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     mkUid: () => BabelTypes.Identifier
   ): void {
     for (const op of plan.deferredOps) {
-      emitOp(op, elementId, state, stmts);
+      emitOp(op, elementId, plan.svg, state, stmts);
     }
 
     // Text-bake fast path: element with exactly one dynamic child whose
@@ -483,6 +573,19 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       return;
     }
 
+    if (insertsText(plan)) {
+      addRuntimeImport(state, '_insertText');
+      const parts = plan.children.map((child) => {
+        if (child.kind === 'text') return t.stringLiteral(child.text);
+        const { expr } = child as Exclude<Plan, ElementPlan | { kind: 'text' }>;
+        return child.kind === 'dynamic' && !child.reactive ? expr : t.arrowFunctionExpression([], expr);
+      });
+      stmts.push(t.expressionStatement(
+        t.callExpression(t.identifier('_insertText'), [elementId, t.arrayExpression(parts)]),
+      ));
+      return;
+    }
+
     // Capture every child ref before emitting operations that may insert or
     // adopt nodes. This matters during hydration: component slots are real SSR
     // nodes instead of comment markers, so the first `_insert(...)` can shift
@@ -522,7 +625,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       const tail = isTailDynamic(plan, i);
 
       if (tail) {
-        emitChildInsert(elementId, null, child, state, stmts);
+        emitChildInsert(elementId, null, child, true, state, stmts);
         continue;
       }
 
@@ -531,7 +634,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       if (child.kind === 'element') {
         walkAndEmit(child, childId, state, stmts, mkUid);
       } else {
-        emitChildInsert(elementId, childId, child, state, stmts);
+        emitChildInsert(elementId, childId, child, i === plan.children.length - 1, state, stmts);
       }
     }
   }
@@ -546,7 +649,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     const tmplName = `_tmpl$${state.templateCount++}`;
     const html = emitTemplateHTML(plan);
-    state.templateDeclarations.push({ name: tmplName, html });
+    state.templateDeclarations.push({
+      name: tmplName, html, svg: isSvgElement(node, state.sharedSvgElements), dynamic: dynamicAttributes(plan),
+    });
 
     const stmts: BabelTypes.Statement[] = [];
     let elCounter = 0;
@@ -662,7 +767,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       if (op.kind === 'event' || op.kind === 'ref') continue;
       if (op.kind === 'spread') {
         addServerImport(state, '_ssrSpread');
-        parts.push(t.callExpression(t.identifier('_ssrSpread'), [op.expr]));
+        parts.push(t.callExpression(t.identifier('_ssrSpread'), [
+          op.expr,
+          ...(plan.svg ? [t.booleanLiteral(true)] : []),
+        ]));
       } else {
         const name = op.name;
         if (name === 'innerHTML') {
@@ -766,20 +874,15 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       }
     }
 
-    const rawChildren = node.children.filter(
-      (child) => !t.isJSXText(child) || child.value.trim() !== '',
-    );
+    const children = componentChildren(node.children);
 
-    if (rawChildren.length > 0) {
+    if (children.length > 0) {
       const childExprs: BabelTypes.Expression[] = [];
-      for (const child of rawChildren) {
-        if (t.isJSXText(child)) {
-          const text = child.value.replace(/\s+/g, ' ').trim();
-          if (text) childExprs.push(t.stringLiteral(text));
+      for (const child of children) {
+        if (typeof child === 'string') {
+          childExprs.push(t.stringLiteral(child));
         } else if (t.isJSXExpressionContainer(child)) {
-          if (!t.isJSXEmptyExpression(child.expression)) {
-            childExprs.push(child.expression);
-          }
+          childExprs.push(child.expression as BabelTypes.Expression);
         } else if (t.isJSXElement(child)) {
           if (isComponent(child.openingElement.name)) {
             childExprs.push(transformComponentSSR(child, state, scope));
@@ -873,6 +976,86 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     return t.callExpression(t.identifier('_ssr'), [buildSSRExpr(parts)]);
   }
 
+  /**
+   * Wrap the JSX in a component prop's value in `_detached()`, also inside
+   * objects, arrays and call arguments. It runs before the component does, so
+   * it must not claim server nodes while hydrating. JSX inside a function runs
+   * where the component calls it, and claims nodes as usual.
+   */
+  function detachJSX<T extends BabelTypes.Node>(node: T, state: PluginState): T {
+    if (t.isJSXElement(node) || t.isJSXFragment(node)) {
+      addRuntimeImport(state, '_detached');
+      return t.callExpression(t.identifier('_detached'), [
+        t.arrowFunctionExpression([], node),
+      ]) as unknown as T;
+    }
+    if (t.isFunction(node) || t.isClass(node)) return node;
+    const fields = node as unknown as Record<string, unknown>;
+    for (const key of t.VISITOR_KEYS[node.type] ?? []) {
+      const child = fields[key] as BabelTypes.Node | (BabelTypes.Node | null)[] | null | undefined;
+      if (Array.isArray(child)) {
+        fields[key] = child.map((item) => (item ? detachJSX(item, state) : item));
+      } else if (child) {
+        fields[key] = detachJSX(child, state);
+      }
+    }
+    return node;
+  }
+
+  /**
+   * Text or an expression, which may be a node from a prop, between JSX
+   * siblings. `_placed()` puts it in place while hydrating, before the next
+   * sibling claims its node.
+   */
+  function placeExpression(expr: BabelTypes.Expression, state: PluginState): BabelTypes.Expression {
+    if (t.isNullLiteral(expr) || t.isBooleanLiteral(expr) || t.isFunction(expr) || t.isJSX(expr)) return expr;
+    addRuntimeImport(state, '_placed');
+    return t.callExpression(t.identifier('_placed'), [placeItems(expr, state)]);
+  }
+
+  /**
+   * The items of an array are siblings as well: in `["Total: ", show(...)]` the
+   * text has to be placed before `show()` looks for its node. Only arrays that
+   * `expr` evaluates to are changed, not those it uses as data.
+   */
+  function placeItems<T extends BabelTypes.Expression>(expr: T, state: PluginState): T {
+    if (
+      t.isParenthesizedExpression(expr) ||
+      t.isTSAsExpression(expr) ||
+      t.isTSTypeAssertion(expr) ||
+      t.isTSNonNullExpression(expr) ||
+      t.isTSSatisfiesExpression(expr)
+    ) {
+      expr.expression = placeItems(expr.expression, state);
+    } else if (t.isConditionalExpression(expr)) {
+      expr.consequent = placeItems(expr.consequent, state);
+      expr.alternate = placeItems(expr.alternate, state);
+    } else if (t.isLogicalExpression(expr)) {
+      if (expr.operator !== '&&') expr.left = placeItems(expr.left, state);
+      expr.right = placeItems(expr.right, state);
+    } else if (t.isArrayExpression(expr)) {
+      const single = expr.elements.length < 2;
+      expr.elements = expr.elements.map((item) => {
+        if (!item || t.isSpreadElement(item)) return item;
+        return single ? placeItems(item, state) : placeExpression(item, state);
+      });
+    } else if (isCall(expr) && isMember(expr.callee)) {
+      const { property } = expr.callee;
+      const callback = expr.arguments[0];
+      if (t.isIdentifier(property) && MAP_METHODS.has(property.name) && t.isFunction(callback)) {
+        if (!t.isBlockStatement(callback.body)) {
+          callback.body = placeItems(callback.body, state);
+        } else {
+          const last = callback.body.body.at(-1);
+          if (t.isReturnStatement(last) && last.argument) last.argument = placeItems(last.argument, state);
+        }
+      }
+    }
+    return expr;
+  }
+
+  const MAP_METHODS = new Set(['map', 'flatMap']);
+
   function transformComponent(
     node: BabelTypes.JSXElement,
     state: PluginState,
@@ -901,21 +1084,23 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       if (t.isJSXSpreadAttribute(attr)) {
         hasSpread = true;
         flushPropsChunk();
-        mergeChunks.push(attr.argument);
+        mergeChunks.push(detachJSX(attr.argument, state));
         continue;
       }
 
       const name = (attr as BabelTypes.JSXAttribute).name;
       if (!t.isJSXIdentifier(name)) continue;
       const propName = name.name;
-      const value = getAttrValue((attr as BabelTypes.JSXAttribute).value);
+      const rawValue = getAttrValue((attr as BabelTypes.JSXAttribute).value);
+      const reactive = isPotentiallyReactive(rawValue, scope);
+      const value = detachJSX(rawValue, state);
 
       const isValidIdentifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(propName);
       const keyNode: BabelTypes.Identifier | BabelTypes.StringLiteral = isValidIdentifier
         ? t.identifier(propName)
         : t.stringLiteral(propName);
 
-      if (isPotentiallyReactive(value, scope)) {
+      if (reactive) {
         // Identifier and string-literal keys (`aria-label`, `data-id`)
         // both get getters: an eager property would snapshot the value at
         // setup and miss later signal updates.
@@ -934,20 +1119,17 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     // Children — transform JSX children inline so component output is
     // self-contained (enter visitor skips nested JSX).
-    const rawChildren = node.children.filter(
-      (child) => !t.isJSXText(child) || child.value.trim() !== ''
-    );
+    const children = componentChildren(node.children);
 
-    if (rawChildren.length > 0) {
+    if (children.length > 0) {
       const childExprs: BabelTypes.Expression[] = [];
-      for (const child of rawChildren) {
-        if (t.isJSXText(child)) {
-          const text = child.value.replace(/\s+/g, ' ').trim();
-          if (text) childExprs.push(t.stringLiteral(text));
-        } else if (t.isJSXExpressionContainer(child)) {
-          if (!t.isJSXEmptyExpression(child.expression)) {
-            childExprs.push(child.expression);
-          }
+      const hasSiblings = children.length > 1;
+      for (const child of children) {
+        if (typeof child === 'string' || t.isJSXExpressionContainer(child)) {
+          const expr = typeof child === 'string'
+            ? t.stringLiteral(child)
+            : child.expression as BabelTypes.Expression;
+          childExprs.push(hasSiblings ? placeExpression(expr, state) : placeItems(expr, state));
         } else if (t.isJSXElement(child)) {
           if (isComponent(child.openingElement.name)) {
             childExprs.push(transformComponent(child, state, scope));
@@ -1005,24 +1187,12 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
   ): BabelTypes.Expression {
     addRuntimeImport(state, '_createFragment');
 
-    const children = node.children.filter(
-      (child) => !t.isJSXText(child) || child.value.trim() !== ''
-    );
-
     const childExprs: BabelTypes.Expression[] = [];
-    for (const child of children) {
-      if (t.isJSXText(child)) {
-        const text = child.value.replace(/\s+/g, ' ').trim();
-        if (text) {
-          childExprs.push(t.callExpression(
-            t.memberExpression(t.identifier('document'), t.identifier('createTextNode')),
-            [t.stringLiteral(text)]
-          ));
-        }
+    for (const child of renderedChildren(node.children)) {
+      if (typeof child === 'string') {
+        childExprs.push(placeExpression(t.stringLiteral(child), state));
       } else if (t.isJSXExpressionContainer(child)) {
-        if (!t.isJSXEmptyExpression(child.expression)) {
-          childExprs.push(child.expression);
-        }
+        childExprs.push(placeExpression(child.expression as BabelTypes.Expression, state));
       } else if (t.isJSXElement(child)) {
         if (isComponent(child.openingElement.name)) {
           childExprs.push(transformComponent(child, state, scope));
@@ -1048,9 +1218,16 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       this.serverImports = new Set();
       this.templateCount = 0;
       this.templateDeclarations = [];
+      this.sharedSvgElements = new WeakSet();
     },
 
     visitor: {
+      Program: {
+        enter(path, state) {
+          state.sharedSvgElements = findSharedSvgElements(path);
+        },
+      },
+
       JSXElement: {
         enter(path, state) {
           // Only transform the outermost JSX element in each tree; the
@@ -1141,11 +1318,16 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
       // Template declarations — emit after imports so `_template` is bound.
       if (this.templateDeclarations.length > 0) {
-        const decls = this.templateDeclarations.map(({ name, html }) =>
+        const decls = this.templateDeclarations.map(({ name, html, svg, dynamic }) =>
           t.variableDeclaration('const', [
             t.variableDeclarator(
               t.identifier(name),
-              t.callExpression(t.identifier('_template'), [t.stringLiteral(html)])
+              t.callExpression(t.identifier('_template'), [
+                t.stringLiteral(html),
+                ...(svg || dynamic.length ? [t.booleanLiteral(svg)] : []),
+                ...(dynamic.length ? [t.objectExpression(dynamic.map(([position, names]) =>
+                  t.objectProperty(t.numericLiteral(position), t.stringLiteral(names))))] : []),
+              ])
             ),
           ])
         );

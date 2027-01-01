@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
@@ -41,14 +42,7 @@ export function Anchor(userProps: AnchorProps = {}): HTMLAnchorElement {
       else delete el.dataset.color;
     });
 
-    const children = props.children;
-    if (children != null) {
-      if (typeof children === 'string') {
-        if (el.textContent !== children) el.textContent = children;
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

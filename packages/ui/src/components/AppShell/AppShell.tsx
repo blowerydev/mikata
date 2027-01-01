@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect, signal } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _withoutHydration, adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { AppShellProps, AppShellSection } from './AppShell.types';
@@ -44,10 +45,15 @@ const effectiveSectionSize = (s: AppShellSection | undefined, fallback: string):
 export function AppShell(userProps: AppShellProps): HTMLElement {
   const props = useProps<AppShellProps>('AppShell', userProps);
 
-  const header = props.header;
-  const footer = props.footer;
-  const navbar = props.navbar;
-  const aside = props.aside;
+  // Reading a section builds its `children`, before the element they belong in
+  // is adopted. Build them fresh, or they would claim the shell's own nodes;
+  // `fillSection` then puts them in place of the server's copy.
+  const { header, footer, navbar, aside } = _withoutHydration(() => ({
+    header: props.header,
+    footer: props.footer,
+    navbar: props.navbar,
+    aside: props.aside,
+  }));
   const breakpoint = props.breakpoint ?? 768;
 
   const mql =
@@ -86,6 +92,10 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
     });
   };
 
+  const fillSection = (el: HTMLElement, s: AppShellSection) => {
+    if (s.children.parentNode !== el) el.replaceChildren(s.children);
+  };
+
   return adoptElement<HTMLElement>('div', (root) => {
     renderEffect(() => {
       root.className = mergeClasses('mkt-app-shell', props.class, props.classNames?.root);
@@ -113,7 +123,7 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
         });
         if (header['aria-label']) el.setAttribute('aria-label', header['aria-label']);
         syncSectionCollapse(el, header);
-        if (header.children.parentNode !== el) el.appendChild(header.children);
+        fillSection(el, header);
       });
     }
 
@@ -124,7 +134,7 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
         });
         el.setAttribute('aria-label', navbar['aria-label'] ?? 'Navigation');
         syncSectionCollapse(el, navbar);
-        if (navbar.children.parentNode !== el) el.appendChild(navbar.children);
+        fillSection(el, navbar);
       });
     }
 
@@ -135,7 +145,7 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
         });
         if (aside['aria-label']) el.setAttribute('aria-label', aside['aria-label']);
         syncSectionCollapse(el, aside);
-        if (aside.children.parentNode !== el) el.appendChild(aside.children);
+        fillSection(el, aside);
       });
     }
 
@@ -143,7 +153,7 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
       renderEffect(() => {
         main.className = mergeClasses('mkt-app-shell__main', props.classNames?.main);
       });
-      if (props.children.parentNode !== main) main.appendChild(props.children);
+      appendChildren(main, () => props.children);
     });
 
     if (footer && !isStaticallyOmitted(footer)) {
@@ -153,7 +163,7 @@ export function AppShell(userProps: AppShellProps): HTMLElement {
         });
         if (footer['aria-label']) el.setAttribute('aria-label', footer['aria-label']);
         syncSectionCollapse(el, footer);
-        if (footer.children.parentNode !== el) el.appendChild(footer.children);
+        fillSection(el, footer);
       });
     }
 

@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
@@ -79,7 +80,7 @@ export function Tabs(userProps: TabsProps): HTMLElement {
           if (item.icon) {
             adoptElement<HTMLSpanElement>('span', (iconWrap) => {
               iconWrap.className = 'mkt-tabs__tab-icon';
-              if (!iconWrap.firstChild) iconWrap.appendChild(item.icon!);
+              appendChildren(iconWrap, item.icon);
             });
           }
 
@@ -154,12 +155,7 @@ export function Tabs(userProps: TabsProps): HTMLElement {
           panel.tabIndex = 0;
           panel.hidden = !isActive;
 
-          if (!panel.firstChild) {
-            const content = item.content;
-            if (typeof content === 'function') panel.appendChild(content());
-            else if (content instanceof Node) panel.appendChild(content);
-            else panel.textContent = String(content);
-          }
+          appendChildren(panel, item.content);
 
           panels.push(panel);
         });

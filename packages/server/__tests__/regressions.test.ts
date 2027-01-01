@@ -80,7 +80,7 @@ describe('ErrorBoundary SSR + hydration', () => {
         },
       });
     const { html } = await renderToString(build);
-    expect(html).toBe('<p class="err">nope</p>');
+    expect(html).toBe('<p class="err" data-mkt-fallback>nope</p>');
   });
 });
 

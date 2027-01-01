@@ -1,4 +1,4 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 import type { ModalParts, ModalSize } from '../Modal/Modal.types';
 
 export type ConfirmModalIntent = 'default' | 'danger' | 'warning';
@@ -9,8 +9,8 @@ export interface ConfirmModalProps extends MikataBaseProps {
   title: string | Node;
   /** Supporting message describing the action and consequences */
   description?: string | Node;
-  /** Optional extra body content rendered below description */
-  children?: Node;
+  /** Optional extra body content rendered below description: text, nodes, or a mix */
+  children?: MikataContent;
   /** Semantic severity controlling icon & confirm button color (default: 'default') */
   intent?: ConfirmModalIntent;
   /** Custom icon node shown beside the description */

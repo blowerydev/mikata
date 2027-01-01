@@ -1,5 +1,6 @@
 import { createScope, signal } from '@mikata/reactivity';
 import { isSSR } from '@mikata/runtime';
+import { createBodyPortal, insertChildren } from '../_internal/body-portal';
 import { createOverlayDialog } from '../_internal/overlay-dialog';
 import { Button } from '../Button';
 import { useProps } from '../../theme/component-defaults';
@@ -41,11 +42,10 @@ const INTENT_COLOR: Record<ConfirmModalIntent, 'primary' | 'red' | 'yellow'> = {
 
 export function ConfirmModal(userProps: ConfirmModalProps): Comment {
   const props = useProps<ConfirmModalProps>('ConfirmModal', userProps);
+  return createBodyPortal('mkt-confirm-modal', () => mountConfirmModal(props));
+}
 
-  if (isSSR() || !document.body) {
-    return document.createComment('mkt-confirm-modal');
-  }
-
+function mountConfirmModal(props: ConfirmModalProps): void {
   const intent: ConfirmModalIntent = props.intent ?? 'default';
   const descId = props.description ? uniqueId('confirm-desc') : undefined;
   const [busy, setBusy] = signal(false);
@@ -74,7 +74,7 @@ export function ConfirmModal(userProps: ConfirmModalProps): Comment {
     copy.appendChild(descEl);
   }
 
-  if (props.children) copy.appendChild(props.children);
+  insertChildren(copy, props);
   layout.appendChild(copy);
 
   const actions = document.createElement('div');
@@ -108,7 +108,7 @@ export function ConfirmModal(userProps: ConfirmModalProps): Comment {
   actions.appendChild(cancelBtn);
   actions.appendChild(confirmBtn);
 
-  return createOverlayDialog({
+  createOverlayDialog({
     block: 'mkt-modal',
     props: {
       title: props.title,

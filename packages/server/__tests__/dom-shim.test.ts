@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { installShim } from '../src/dom-shim';
-import { serializeNode } from '../src/serialize';
+import { installShim, SElement } from '../src/dom-shim';
+import { escapeAttr, serializeNode } from '../src/serialize';
+import { _ssrStyle } from '../src/ssr-helpers';
 
 describe('dom-shim: element basics', () => {
   it('creates an element with attributes, class and style', () => {
@@ -170,6 +171,60 @@ describe('style and innerHTML after earlier writes', () => {
     expect(el.style.cssText).toBe('color: blue; background: url("a;b:c.png"); margin: 0;');
   }));
 
+  it('writes and reads styles set by property', () => withShim((doc) => {
+    const el = doc.createElement('div');
+    expect(el.style.display).toBe('');
+    el.style.display = 'contents';
+    el.style.backgroundColor = 'red';
+    el.style.zIndex = 5;
+    el.style['margin-top'] = '1px';
+    expect(serializeNode(el)).toBe(
+      '<div style="display: contents; background-color: red; z-index: 5; margin-top: 1px;"></div>',
+    );
+    expect(el.style.backgroundColor).toBe('red');
+    expect(el.style['background-color']).toBe('red');
+    expect(el.style.marginTop).toBe('1px');
+    expect(el.style.getPropertyValue('z-index')).toBe('5');
+  }));
+
+  it('clears a style set to an empty value', () => withShim((doc) => {
+    const el = doc.createElement('div');
+    el.style.color = '';
+    expect(serializeNode(el)).toBe('<div></div>');
+    el.style.cssText = 'color: red; margin: 0; width: 1px; height: 2px';
+    el.style.color = '';
+    el.style.margin = null;
+    el.style.width = undefined;
+    el.style.setProperty('height', '');
+    expect(el.style.cssText).toBe('width: 1px;');
+    expect(el.style.color).toBe('');
+  }));
+
+  it('shares styles between properties, setProperty and cssText', () => withShim((doc) => {
+    const el = doc.createElement('div');
+    el.style.setProperty('border-radius', '4px');
+    expect(el.style.borderRadius).toBe('4px');
+    el.style.cssText = 'color: red';
+    expect(el.style.borderRadius).toBe('');
+    expect(el.style.color).toBe('red');
+    const clone = el.cloneNode(true);
+    clone.style.color = 'blue';
+    expect(el.style.color).toBe('red');
+    expect(clone.style.cssText).toBe('color: blue;');
+  }));
+
+  it('names prefixed, float and custom properties like the browser', () => withShim((doc) => {
+    const el = doc.createElement('div');
+    el.style.webkitLineClamp = '2';
+    el.style.WebkitBoxOrient = 'vertical';
+    el.style.cssFloat = 'left';
+    // Custom properties need setProperty(); an assignment is a plain JS property.
+    el.style['--x'] = '1px';
+    expect(el.style.cssText).toBe('-webkit-line-clamp: 2; -webkit-box-orient: vertical; float: left;');
+    expect(el.style.cssFloat).toBe('left');
+    expect(String(el.style)).toBe('[object Object]');
+  }));
+
   it('reads innerHTML from the current children', () => withShim((doc) => {
     const el = doc.createElement('div');
     el.innerHTML = '<b>a</b>';
@@ -196,4 +251,38 @@ describe('style and innerHTML after earlier writes', () => {
     script.textContent = 'x("</SCRIPT><!--")';
     expect(serializeNode(script)).toBe('<script>x("<\\/SCRIPT><\\!--")</script>');
   }));
+});
+
+describe('style values', () => {
+  const unsafe = [
+    'red; position: fixed', 'red;', ';', '"a', "'a", 'url(a', 'a)', 'red /* x', '"a\nb"', 'a\\',
+    'url("a"); color: red', '(;]', '} b {',
+  ];
+  const safe = [
+    'red', '1px solid #fff', 'url("data:image/png;base64,AA==")', "url('a;b')", 'url(data:image/png;base64,AA/*b)',
+    'calc(1px + (2px * 3))', '"a;b"', 'red /* a; b */', '"\\""', 'var(--a, 1px)', 'repeat(2, [a] 1fr)', 'a\\;b',
+  ];
+  const write: Record<string, (value: string) => string> = {
+    setProperty: (value) => {
+      const el = new SElement('p');
+      el.style.setProperty('color', value);
+      return serializeNode(el);
+    },
+    property: (value) => {
+      const el = new SElement('p');
+      (el.style as unknown as Record<string, string>).color = value;
+      return serializeNode(el);
+    },
+    _ssrStyle: (value) => `<p${_ssrStyle({ color: value })}></p>`,
+  };
+  it.each(Object.entries(write))('%s only takes what is one value', (_, html) => {
+    for (const value of unsafe) expect(html(value), value).toBe('<p></p>');
+    for (const value of safe) expect(html(value), value).toBe(`<p style="color: ${escapeAttr(value)};"></p>`);
+  });
+  it('ignores names that could add a declaration', () => {
+    const el = new SElement('p');
+    el.style.setProperty('color: red; margin', '0');
+    expect(serializeNode(el)).toBe('<p></p>');
+    expect(_ssrStyle({ 'color: red; margin': '0' })).toBe('');
+  });
 });

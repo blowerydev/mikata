@@ -165,6 +165,8 @@ export function Tree(userProps: TreeProps): HTMLElement {
           }
           if (childrenEl) childrenEl.style.display = expanded.has(node.value) ? '' : 'none';
         };
+        const text = label.querySelector('.mkt-tree__node-text');
+        if (node.label instanceof Node) text?.replaceChildren(node.label);
         li.tabIndex = -1;
         attachHandlers(li, label, node, hasChildren, toggle);
       });

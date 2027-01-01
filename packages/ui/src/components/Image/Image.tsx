@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { ImageProps } from './Image.types';
@@ -72,7 +73,7 @@ export function Image(userProps: ImageProps = {}): HTMLElement {
         renderEffect(() => {
           wrap.className = mergeClasses('mkt-image__fallback', props.classNames?.fallback);
         });
-        if (!wrap.firstChild) wrap.appendChild(fallback);
+        appendChildren(wrap, fallback);
       });
       root.dataset.failed = '';
     }

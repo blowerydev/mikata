@@ -1,5 +1,5 @@
 import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _createFragment, adoptElement } from '@mikata/runtime';
 import { assignRef } from '../../utils/merge-refs';
 import type { FileButtonProps } from './FileButton.types';
 import { useProps } from '../../theme/component-defaults';
@@ -11,10 +11,6 @@ export function FileButton(userProps: FileButtonProps): DocumentFragment {
   const multiple = props.multiple;
   const onChange = props.onChange;
   const resetRef = props.resetRef;
-
-  // The caller's `_insert` flattens this fragment into the parent's
-  // children, for both hydration and fresh render.
-  const frag = document.createDocumentFragment();
 
   // `children()` runs before the input is created so hydration adopts the
   // two in DOM order. `openFn` is assigned once the input exists.
@@ -68,7 +64,7 @@ export function FileButton(userProps: FileButtonProps): DocumentFragment {
     }
   });
 
-  frag.appendChild(trigger);
-  frag.appendChild(input);
-  return frag;
+  // The caller flattens the fragment into the parent. While hydrating both
+  // nodes are already there, and `_createFragment` leaves them in place.
+  return _createFragment([trigger, input]);
 }

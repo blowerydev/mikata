@@ -324,9 +324,18 @@ const SSR_STREAM_COLLECTOR_KEY: symbol = Symbol.for('mikata:ssr-stream-collector
 interface StreamBoundary {
   slotId: string;
   tmplId: string;
+  wrapper: SNode;
   getChildNode: () => unknown;
   ready: ReadSignal<boolean>;
   flushed: boolean;
+}
+
+/** HTML of the children, which take the place of the boundary's wrapper in the page. */
+function serializeStreamed(boundary: StreamBoundary): string {
+  const node = coerceToNode(boundary.getChildNode());
+  if (!node) return '';
+  node._takeOwners(boundary.wrapper);
+  return serializeNode(node);
 }
 
 function buildSwapScript(slotId: string, tmplId: string, html: string): string {
@@ -393,6 +402,7 @@ export function renderToStream(
                   boundaries.push({
                     slotId,
                     tmplId,
+                    wrapper: wrapper as unknown as SNode,
                     getChildNode,
                     ready,
                     flushed: false,
@@ -440,9 +450,7 @@ export function renderToStream(
                 const b = boundaries[i]!;
                 if (b.flushed || !untrack(b.ready)) continue;
                 b.flushed = true;
-                const node = coerceToNode(b.getChildNode());
-                const resolvedHtml = node ? serializeNode(node) : '';
-                chunk += buildSwapScript(b.slotId, b.tmplId, resolvedHtml);
+                chunk += buildSwapScript(b.slotId, b.tmplId, serializeStreamed(b));
               }
               return chunk;
             };
@@ -468,9 +476,7 @@ export function renderToStream(
               const b = boundaries[i]!;
               if (b.flushed) continue;
               b.flushed = true;
-              const node = coerceToNode(b.getChildNode());
-              const resolvedHtml = node ? serializeNode(node) : '';
-              finalChunk += buildSwapScript(b.slotId, b.tmplId, resolvedHtml);
+              finalChunk += buildSwapScript(b.slotId, b.tmplId, serializeStreamed(b));
             }
             const stateScript = Object.keys(state).length > 0
               ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
@@ -549,7 +555,10 @@ function verifyHydrate(html: string, component: () => unknown): void {
     createElement(tag: string): SElement;
   };
   const container = doc.createElement('div');
-  (container as unknown as { innerHTML: string }).innerHTML = html;
+  // This parser leaves a `<mkt-slot>` in a table where it is, and the shim cannot
+  // search for the comments that the HTML has instead.
+  (container as unknown as { innerHTML: string }).innerHTML =
+    html.replace(/<!--(\/?mkt-slot\b[^>]*)-->/g, '<$1>');
 
   try {
     const disposeHydrate = hydrate(

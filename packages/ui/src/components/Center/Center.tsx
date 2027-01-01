@@ -18,7 +18,7 @@ export function Center(userProps: CenterProps = {}): HTMLElement {
       else delete el.dataset.inline;
     });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

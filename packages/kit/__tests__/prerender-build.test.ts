@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import mikataKit from '../src/plugin';
 
+const packages = fileURLToPath(new URL('../../', import.meta.url)).replace(/\\/g, '/').replace(/\/$/, '');
 let root: string;
 
 beforeEach(() => {
@@ -49,3 +51,36 @@ it('fails the build when a page fails, naming the page', async () => {
   expect(logged).toContain('  /about: about is broken');
   expect(existsSync(join(root, 'dist/static/about/index.html'))).toBe(false);
 }, 20000);
+
+it('checks hydration although the server bundle has its own copy of the kit', async () => {
+  // Navigates by position to a node the server left out of its HTML.
+  writeFileSync(join(root, 'src/Broken.js'), `
+    import { _template, isHydrating } from '@mikata/runtime';
+    export default () => {
+      const root = _template('<main><p>a</p></main>').cloneNode(true);
+      if (isHydrating()) root.firstChild.nextSibling.id = 'missing';
+      return root;
+    };`);
+  writeFileSync(join(root, 'src/entry-server.js'), `
+    import { renderRoute } from '@mikata/kit/server';
+    export const routes = [{ path: '/', lazy: () => import('./Broken.js') }];
+    export const render = (ctx) => renderRoute(routes, ctx);`);
+  await expect(build({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [mikataKit({ prerender: { notFoundHtml: false } })],
+    // Bundled from source, as a linked package is in the docs build.
+    ssr: { noExternal: true },
+    define: { __DEV__: 'false' },
+    resolve: {
+      alias: [
+        { find: /^@mikata\/([a-z-]+)\/([a-z-]+)$/, replacement: `${packages}/$1/src/$2.ts` },
+        { find: /^@mikata\/([a-z-]+)$/, replacement: `${packages}/$1/src/index.ts` },
+      ],
+    },
+    build: { ssr: 'src/entry-server.js', outDir: 'dist/server' },
+  })).rejects.toThrow('Prerender failed');
+  const logged = vi.mocked(console.error).mock.calls.map((args) => args.join(' ')).join('\n');
+  expect(logged).toContain('hydration verify failed');
+}, 30000);

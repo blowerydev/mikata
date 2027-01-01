@@ -84,20 +84,17 @@ export function CheckboxGroup(userProps: CheckboxGroupProps): HTMLFieldSetElemen
       renderEffect(() => {
         itemsWrap.className = mergeClasses('mkt-checkbox-group__items', props.classNames?.items);
       });
-      if (!itemsWrap.firstChild) {
-        for (const opt of props.options) {
-          itemsWrap.appendChild(
-            Checkbox({
-              label: opt.label,
-              description: opt.description,
-              get checked() { return selected().includes(opt.value); },
-              get disabled() { return !!props.disabled || !!opt.disabled; },
-              get size() { return props.size; },
-              get color() { return props.color; },
-              onChange: (e) => toggleValue(opt.value, e.currentTarget.checked),
-            }),
-          );
-        }
+      // Each one attaches itself, or adopts its server copy.
+      for (const opt of props.options) {
+        Checkbox({
+          label: opt.label,
+          description: opt.description,
+          get checked() { return selected().includes(opt.value); },
+          get disabled() { return !!props.disabled || !!opt.disabled; },
+          get size() { return props.size; },
+          get color() { return props.color; },
+          onChange: (e) => toggleValue(opt.value, e.currentTarget.checked),
+        });
       }
     });
 

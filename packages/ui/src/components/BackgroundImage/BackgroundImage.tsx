@@ -32,7 +32,7 @@ export function BackgroundImage(userProps: BackgroundImageProps): HTMLElement {
       }
     });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

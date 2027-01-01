@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import { clampFloatingElement } from '../../utils/clamp-floating';
@@ -65,7 +66,7 @@ export function Menu(userProps: MenuProps): HTMLElement {
       });
       const input = props.target;
       const target = typeof input === 'function' ? input() : input;
-      if (target.parentNode !== targetWrapper) targetWrapper.appendChild(target);
+      appendChildren(targetWrapper, target);
 
       const handleTargetClick = (e: MouseEvent) => {
         e.stopPropagation();
@@ -148,7 +149,7 @@ export function Menu(userProps: MenuProps): HTMLElement {
           if (item.icon) {
             adoptElement<HTMLSpanElement>('span', (iconWrap) => {
               iconWrap.className = 'mkt-menu__item-icon';
-              if (!iconWrap.firstChild) iconWrap.appendChild(item.icon!);
+              appendChildren(iconWrap, item.icon);
             });
           }
 

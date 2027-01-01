@@ -13,10 +13,12 @@ export function Skeleton(userProps: SkeletonProps = {}): HTMLElement {
   // whether the skeleton or the children are shown, and whether the
   // shape is circular.
   const visible = props.visible ?? true;
-  const children = props.children;
   const circle = props.circle;
 
-  if (!visible && children) {
+  // Components attach themselves to the element around them as soon as they are
+  // created, so do not read children that are not shown.
+  const children = visible ? undefined : props.children;
+  if (children) {
     assignRef(props.ref, children as HTMLElement);
     return children as HTMLElement;
   }

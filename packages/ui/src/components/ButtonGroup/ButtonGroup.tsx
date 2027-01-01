@@ -17,7 +17,7 @@ export function ButtonGroup(userProps: ButtonGroupProps = {}): HTMLDivElement {
     el.setAttribute('role', 'group');
     renderEffect(() => { el.dataset.orientation = props.orientation ?? 'horizontal'; });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

@@ -1,6 +1,7 @@
-import type { MikataSize, MikataBaseProps } from '../../types';
+import type { MikataSize, MikataBaseProps, MikataContent } from '../../types';
 
 export interface KbdProps extends MikataBaseProps {
   size?: MikataSize;
-  children?: Node | string;
+  /** Text, nodes, or a mix */
+  children?: MikataContent;
 }

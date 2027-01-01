@@ -1,6 +1,7 @@
 import { createIcon, ChevronDown } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import { assignRef } from '../../utils/merge-refs';
@@ -148,12 +149,7 @@ export function Accordion(userProps: AccordionProps): HTMLElement {
 
           adoptElement<HTMLDivElement>('div', (panelContent) => {
             panelContent.className = 'mkt-accordion__panel-content';
-            if (!panelContent.firstChild) {
-              const content = item.content;
-              if (typeof content === 'function') panelContent.appendChild(content());
-              else if (content instanceof Node) panelContent.appendChild(content);
-              else panelContent.textContent = String(content);
-            }
+            appendChildren(panelContent, item.content);
           });
         });
       });

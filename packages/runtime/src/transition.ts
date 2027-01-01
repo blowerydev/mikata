@@ -25,7 +25,23 @@ import {
   suppressLeakTracking,
   type Scope,
 } from '@mikata/reactivity';
-import { _latestNode } from './replaced-nodes';
+import {
+  isHydrating, placeEmptyBranch, placeListMarker, setAdoptedNodes, withinList,
+} from './adopt';
+import { growOnServer, renderBranch } from './control-flow';
+import { isSSR } from './env';
+import {
+  _holdNode,
+  _swapNode,
+  firstNodeOf,
+  followNode,
+  parentOfMarker,
+  placeNode,
+  removeNode,
+  setContent,
+  setHeldNode,
+  type NodeHolder,
+} from './replaced-nodes';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -268,7 +284,6 @@ export function transition<T>(
 
   const animated = hasAnimation(options);
 
-  let currentNode: Node = document.createComment('transition');
   let currentScope: Scope | null = null;
   let currentBranch: 'render' | 'fallback' | 'none' = 'none';
   let isFirstRender = true;
@@ -285,6 +300,7 @@ export function transition<T>(
   // Branches outlive the effect run that mounts them, so they belong to
   // the owner rather than the effect's per-run scope.
   const owner = getCurrentScope();
+  const current = _holdNode(document.createComment('transition'), owner);
 
   renderEffect(() => runWithOwner(owner, () => {
     settled();
@@ -299,9 +315,14 @@ export function transition<T>(
       missedChange = true;
       return;
     }
-    if (newBranch === currentBranch) return;
+    if (newBranch === currentBranch) {
+      // Off from the start: hydration has to put the comment in its place.
+      if (isHydrating() && !current.node.parentNode) {
+        placeEmptyBranch(current.node as Comment);
+      }
+      return;
+    }
 
-    const oldNode = _latestNode(currentNode);
     const oldScope = currentScope;
     const isInitial = isFirstRender;
     isFirstRender = false;
@@ -312,23 +333,23 @@ export function transition<T>(
 
     if (value) {
       const scope = createScope(() => {
-        newNode = render(value as NonNullable<T>);
+        newNode = renderBranch(() => render(value as NonNullable<T>));
       });
       newScope = scope;
     } else if (fallback) {
       const scope = createScope(() => {
-        newNode = fallback!();
+        newNode = renderBranch(fallback!);
       });
       newScope = scope;
     } else {
       newNode = document.createComment('transition:empty');
     }
 
-    const parent = oldNode.parentNode;
+    const parent = current.node.parentNode;
 
     // --- Not in DOM yet (initial setup before appendChild) ---
     if (!parent) {
-      currentNode = newNode!;
+      setHeldNode(current, newNode!);
       currentScope = newScope;
       currentBranch = newBranch;
       if (oldScope) oldScope.dispose();
@@ -346,8 +367,7 @@ export function transition<T>(
 
     // --- No animation configured: swap synchronously (like show()) ---
     if (!animated) {
-      parent.replaceChild(newNode!, oldNode);
-      currentNode = newNode!;
+      _swapNode(current, newNode!);
       currentScope = newScope;
       currentBranch = newBranch;
       if (oldScope) oldScope.dispose();
@@ -355,54 +375,68 @@ export function transition<T>(
     }
 
     // --- Animated swap ---
-    currentNode = newNode!;
     currentScope = newScope;
     currentBranch = newBranch;
     transitioning = true;
 
     if (options.mode === 'out-in') {
-      doOutIn(parent, oldNode, newNode!, oldScope, options).then(finish);
+      doOutIn(parent, current, newNode!, oldScope, options).then(finish);
     } else if (options.mode === 'in-out') {
-      doInOut(parent, oldNode, newNode!, oldScope, options).then(finish);
+      doInOut(parent, current, newNode!, oldScope, options).then(finish);
     } else {
-      doSimultaneous(parent, oldNode, newNode!, oldScope, options).then(finish);
+      doSimultaneous(parent, current, newNode!, oldScope, options).then(finish);
     }
   }));
 
-  return currentNode;
+  return current.node;
 }
 
+// Either node may swap its root while an animation runs, so both stay held.
+
 async function doOutIn(
-  parent: Node, oldNode: Node, newNode: Node,
+  parent: Node, current: NodeHolder, newNode: Node,
   oldScope: Scope | null, opts: TransitionOptions
 ): Promise<void> {
-  if (oldNode instanceof Element) await runLeave(oldNode, opts);
-  if (oldNode.parentNode) parent.replaceChild(newNode, oldNode);
-  else parent.appendChild(newNode);
+  const next = _holdNode(newNode, current.scope);
+  if (current.node instanceof Element) await runLeave(current.node, opts);
+  // Something around the transition may have removed it in the meantime.
+  if (current.scope?.disposed) return;
+  if (!current.node.parentNode) placeNode(parent, next.node, null);
+  _swapNode(current, next.node);
+  next.ended = true;
   if (oldScope) oldScope.dispose();
-  if (newNode instanceof Element) await runEnter(newNode, opts);
+  if (next.node instanceof Element) await runEnter(next.node, opts);
+}
+
+/** Insert `newNode` before the current one. Returns a holder for that one, which still has to leave. */
+function insertNext(parent: Node, current: NodeHolder, newNode: Node): NodeHolder {
+  const oldNode = current.node;
+  setHeldNode(current, placeNode(parent, newNode, firstNodeOf(oldNode)));
+  return _holdNode(oldNode, current.scope);
 }
 
 async function doInOut(
-  parent: Node, oldNode: Node, newNode: Node,
+  parent: Node, current: NodeHolder, newNode: Node,
   oldScope: Scope | null, opts: TransitionOptions
 ): Promise<void> {
-  parent.insertBefore(newNode, oldNode);
-  if (newNode instanceof Element) await runEnter(newNode, opts);
-  if (oldNode instanceof Element) await runLeave(oldNode, opts);
-  if (oldNode.parentNode) parent.removeChild(oldNode);
+  const old = insertNext(parent, current, newNode);
+  if (current.node instanceof Element) await runEnter(current.node, opts);
+  if (old.node instanceof Element) await runLeave(old.node, opts);
+  removeNode(old.node);
+  old.ended = true;
   if (oldScope) oldScope.dispose();
 }
 
 async function doSimultaneous(
-  parent: Node, oldNode: Node, newNode: Node,
+  parent: Node, current: NodeHolder, newNode: Node,
   oldScope: Scope | null, opts: TransitionOptions
 ): Promise<void> {
-  parent.insertBefore(newNode, oldNode);
-  const enterP = newNode instanceof Element ? runEnter(newNode, opts) : Promise.resolve();
-  const leaveP = oldNode instanceof Element ? runLeave(oldNode, opts) : Promise.resolve();
+  const old = insertNext(parent, current, newNode);
+  const enterP = current.node instanceof Element ? runEnter(current.node, opts) : Promise.resolve();
+  const leaveP = old.node instanceof Element ? runLeave(old.node, opts) : Promise.resolve();
   await leaveP;
-  if (oldNode.parentNode) parent.removeChild(oldNode);
+  removeNode(old.node);
+  old.ended = true;
   if (oldScope) oldScope.dispose();
   await enterP;
 }
@@ -467,71 +501,122 @@ export function transitionGroup<T>(
   }
   const opts: TransitionOptions = mergedOpts;
   const animated = hasAnimation(opts);
-  const container = document.createDocumentFragment();
+  // As in each(): while hydrating, rows are adopted where they are in the page
+  // and only the marker is returned.
+  const hydrating = isHydrating();
   const marker = document.createComment('transition-group');
-  container.appendChild(marker);
+  let container: Node = marker;
+  if (!hydrating) {
+    container = document.createDocumentFragment();
+    container.appendChild(marker);
+  }
 
-  type ItemEntry = {
-    node: Node;
+  type ItemEntry = NodeHolder & {
     scope: Scope;
     item: T;
     setIndex: ((index: number) => void) | null;
   };
 
   let entries: ItemEntry[] = [];
-  let fallbackEntry: { node: Node; scope: Scope } | null = null;
+  let fallbackEntry: (NodeHolder & { scope: Scope }) | null = null;
+  /** Rows and fallbacks that are still in the page for their leave animation. */
+  const leaving = new Set<NodeHolder>();
+  /** Everything in front of the marker, in order: what is shown and what is leaving. */
+  let placed: NodeHolder[] = [];
   let isFirstRender = true;
   const keyFn = mergedOpts.key ?? ((item: T) => item);
   const usesIndex = render.length !== 1;
   // Entries are reused across runs, so they belong to the owner.
   const owner = getCurrentScope();
+  const onServer = isSSR() ? _holdNode(marker, owner) : null;
+  setContent(marker, () => placed.map((entry) => entry.node));
+
+  const leave = (entry: NodeHolder & { scope: Scope }, animate: boolean): void => {
+    if (animate && entry.node instanceof Element) {
+      leaving.add(entry);
+      runLeave(entry.node, opts).then(() => {
+        leaving.delete(entry);
+        placed = placed.filter((other) => other !== entry);
+        removeNode(entry.node);
+        entry.scope.dispose();
+      });
+    } else {
+      removeNode(entry.node);
+      entry.scope.dispose();
+    }
+  };
+
+  /** Update `placed`. Leaving nodes stay where they are, between those in `shown`. */
+  const notePlaced = (shown: NodeHolder[]): void => {
+    if (leaving.size === 0) {
+      placed = shown;
+      return;
+    }
+    const byNode = new Map([...leaving, ...shown].map((entry) => [entry.node, entry]));
+    placed = [];
+    for (let node = marker.previousSibling; node && byNode.size > 0; node = node.previousSibling) {
+      const entry = byNode.get(node);
+      if (entry) placed.push(entry);
+      byNode.delete(node);
+    }
+    placed.reverse();
+  };
+
+  const enter = (added: (NodeHolder & { scope: Scope })[], adopted: boolean): void => {
+    const run = () => {
+      for (const { node, scope } of added) {
+        if (!scope.disposed && node instanceof Element) runEnter(node, opts);
+      }
+    };
+    // Hooks may build nodes, which must not claim the server's.
+    if (adopted) queueMicrotask(run);
+    else run();
+  };
+
+  /** The rows or the fallback have claimed their nodes; the server's marker comes next. */
+  const finishAdoption = (adopted: NodeHolder[]): void => {
+    placeListMarker(marker);
+    setAdoptedNodes(marker, [...adopted.map((entry) => entry.node), marker]);
+  };
 
   renderEffect(() => runWithOwner(owner, () => {
     const items = list();
-    const parent = marker.parentNode;
-    if (!parent) return;
-    const shouldAnimate = animated && (!isFirstRender || !!opts.appear);
-
-    if (__DEV__) {
-      for (const entry of entries) entry.node = _latestNode(entry.node);
-      if (fallbackEntry) fallbackEntry.node = _latestNode(fallbackEntry.node);
+    // The first run while hydrating takes over what the server rendered. The
+    // marker gets its place after that, where the cursor is then.
+    const adopting = hydrating && isFirstRender;
+    if (onServer && !fallbackEntry && entries.length === 0 && (items.length > 0 || fallback)) {
+      growOnServer(onServer);
     }
+    const parent = adopting ? null : parentOfMarker(marker);
+    const renderRow = (build: () => Node): Node => {
+      const render = () => renderBranch(build, true);
+      return adopting ? withinList(marker.data, render) : render();
+    };
+    // The server's HTML has the list as it is once animations have ended.
+    const shouldAnimate = animated && !isSSR() && (!isFirstRender || !!opts.appear);
 
     // Remove fallback if it exists
     if (fallbackEntry) {
-      if (shouldAnimate && fallbackEntry.node instanceof Element) {
-        const fb = fallbackEntry;
-        runLeave(fb.node as Element, opts).then(() => {
-          if (fb.node.parentNode) fb.node.parentNode.removeChild(fb.node);
-          fb.scope.dispose();
-        });
-      } else {
-        if (fallbackEntry.node.parentNode) {
-          fallbackEntry.node.parentNode.removeChild(fallbackEntry.node);
-        }
-        fallbackEntry.scope.dispose();
-      }
+      leave(fallbackEntry, shouldAnimate);
       fallbackEntry = null;
     }
 
     if (items.length === 0 && fallback) {
       // Remove all items
-      for (const entry of entries) {
-        removeEntry(entry, shouldAnimate, opts);
-      }
+      for (const entry of entries) leave(entry, shouldAnimate);
       entries = [];
 
       // Show fallback
       let fallbackNode: Node;
       const scope = createScope(() => {
-        fallbackNode = fallback!();
+        fallbackNode = renderRow(fallback!);
       });
-      parent.insertBefore(fallbackNode!, marker);
-      fallbackEntry = { node: fallbackNode!, scope };
+      fallbackEntry = followNode({ node: fallbackNode!, scope, outer: null });
+      if (adopting) finishAdoption([fallbackEntry]);
+      else placeNode(parent!, fallbackNode!, marker);
+      notePlaced([fallbackEntry]);
 
-      if (shouldAnimate && fallbackNode! instanceof Element) {
-        runEnter(fallbackNode! as Element, opts);
-      }
+      if (shouldAnimate) enter([fallbackEntry], adopting);
 
       isFirstRender = false;
       return;
@@ -546,7 +631,7 @@ export function transitionGroup<T>(
     // Build new entries, track which are newly created
     const newEntries: ItemEntry[] = [];
     const newKeys = new Set<unknown>();
-    const brandNewNodes = new Set<Node>();
+    const brandNew: ItemEntry[] = [];
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
@@ -589,57 +674,38 @@ export function transitionGroup<T>(
           };
         }
         const scope = createScope(() => {
-          node = render(item, indexFn);
+          node = renderRow(() => render(item, indexFn));
         });
-        const entry = { node: node!, scope, item, setIndex };
+        const entry = followNode({ node: node!, scope, outer: null, item, setIndex });
         newEntries.push(entry);
-        brandNewNodes.add(node!);
+        brandNew.push(entry);
       }
     }
 
     // Remove old entries
-    for (const entry of oldMap.values()) {
-      removeEntry(entry, shouldAnimate, opts);
-    }
+    for (const entry of oldMap.values()) leave(entry, shouldAnimate);
 
     // Reconcile position
-    let nextRef: Node = marker;
-    for (let i = newEntries.length - 1; i >= 0; i--) {
-      const node = newEntries[i].node;
-      if (node.nextSibling !== nextRef) {
-        parent.insertBefore(node, nextRef);
+    if (adopting) {
+      finishAdoption(newEntries);
+    } else {
+      let nextRef: Node = marker;
+      for (let i = newEntries.length - 1; i >= 0; i--) {
+        let node = newEntries[i].node;
+        if (node.nextSibling !== nextRef) {
+          node = placeNode(parent!, node, nextRef);
+        }
+        nextRef = firstNodeOf(node);
       }
-      nextRef = node;
     }
+    notePlaced(newEntries);
 
     // Enter-animate newly created nodes
-    if (shouldAnimate) {
-      for (const node of brandNewNodes) {
-        if (node instanceof Element) {
-          runEnter(node as Element, opts);
-        }
-      }
-    }
+    if (shouldAnimate) enter(brandNew, adopting);
 
     entries = newEntries;
     isFirstRender = false;
   }));
 
   return container;
-}
-
-function removeEntry(
-  entry: { node: Node; scope: Scope },
-  animate: boolean,
-  opts: TransitionOptions
-): void {
-  if (animate && entry.node instanceof Element) {
-    runLeave(entry.node as Element, opts).then(() => {
-      if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
-      entry.scope.dispose();
-    });
-  } else {
-    if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
-    entry.scope.dispose();
-  }
 }

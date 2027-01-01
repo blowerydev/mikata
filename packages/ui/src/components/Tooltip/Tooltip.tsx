@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { clampFloatingElement } from '../../utils/clamp-floating';
 import { uniqueId } from '../../utils/unique-id';
@@ -20,8 +21,8 @@ export function Tooltip(userProps: TooltipProps): HTMLSpanElement {
     renderEffect(() => {
       wrapper.className = mergeClasses('mkt-tooltip-wrapper', props.class);
     });
-    const children = props.children;
-    if (children.parentNode !== wrapper) wrapper.appendChild(children);
+    let children: TooltipProps['children'];
+    appendChildren(wrapper, () => (children = props.children));
 
     function show(): void {
       if (props.disabled || tooltipEl || timer) return;

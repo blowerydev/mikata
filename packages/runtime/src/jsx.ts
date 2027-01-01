@@ -237,6 +237,11 @@ export interface HTMLAttributes<T extends HTMLElement = HTMLElement>
   tabIndex?: number;
   title?: string;
   translate?: 'yes' | 'no';
+  /**
+   * Tells the compiler that an `<a>`, `<title>`, `<style>` or `<script>` belongs in an `<svg>`,
+   * if it is the root of a component and has no SVG elements in it.
+   */
+  xmlns?: string;
 
   // data-* attributes
   [key: `data-${string}`]: string | number | boolean | undefined;
@@ -721,6 +726,23 @@ export interface SVGAttributes extends AriaAttributes, DOMEventHandlers<SVGEleme
   dominantBaseline?: string;
   textAnchor?: string;
   xlinkHref?: string;
+
+  // The names above that have hyphens in SVG work both ways
+  'stroke-width'?: SVGAttributes['strokeWidth'];
+  'stroke-linecap'?: SVGAttributes['strokeLinecap'];
+  'stroke-linejoin'?: SVGAttributes['strokeLinejoin'];
+  'stroke-dasharray'?: SVGAttributes['strokeDasharray'];
+  'stroke-dashoffset'?: SVGAttributes['strokeDashoffset'];
+  'stroke-opacity'?: SVGAttributes['strokeOpacity'];
+  'fill-opacity'?: SVGAttributes['fillOpacity'];
+  'fill-rule'?: SVGAttributes['fillRule'];
+  'clip-rule'?: SVGAttributes['clipRule'];
+  'clip-path'?: SVGAttributes['clipPath'];
+  'dominant-baseline'?: SVGAttributes['dominantBaseline'];
+  'text-anchor'?: SVGAttributes['textAnchor'];
+
+  // See `HTMLAttributes`
+  children?: unknown;
 }
 
 // ---------------------------------------------------------------------------

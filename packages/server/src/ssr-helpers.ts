@@ -6,7 +6,8 @@
  * compiled markup from untrusted user strings (which are HTML-escaped).
  */
 
-import { isValidAttributeName, type SNode } from './dom-shim';
+import { _svgAttributeName } from '@mikata/runtime';
+import { isSafeStyleValue, isValidAttributeName, type SNode } from './dom-shim';
 import { escapeAttr, escapeText, serializeNode } from './serialize';
 
 const SSR_HTML_BRAND = Symbol.for('mikata:ssr-html');
@@ -127,7 +128,10 @@ export function _ssrStyle(value: unknown): string {
     for (const k in record) {
       const v = record[k];
       if (v == null || v === false) continue;
-      const decl = `${toKebabCase(k)}: ${String(v)};`;
+      const name = toKebabCase(k);
+      const text = String(v);
+      if (!isSafeStyleValue(text) || /[;:{}\s]/.test(name)) continue;
+      const decl = `${name}: ${text};`;
       css = css ? `${css} ${decl}` : decl;
     }
     return css ? ` style="${escapeAttr(css)}"` : '';
@@ -179,12 +183,15 @@ export function _ssrAttr(name: string, value: unknown): string {
   return ` ${attrName}="${escapeAttr(String(value))}"`;
 }
 
-/** Emit HTML attribute fragments for a JSX `{...spread}` object. */
-export function _ssrSpread(props: Record<string, unknown> | null | undefined): string {
+/**
+ * Emit HTML attribute fragments for a JSX `{...spread}` object. `svg` is whether
+ * it is on an SVG element, whose attributes can have another name in JSX.
+ */
+export function _ssrSpread(props: Record<string, unknown> | null | undefined, svg = false): string {
   if (!props || typeof props !== 'object') return '';
   let out = '';
   for (const k in props) {
-    out += _ssrAttr(k, props[k]);
+    out += _ssrAttr(svg ? _svgAttributeName(k) : k, props[k]);
   }
   return out;
 }

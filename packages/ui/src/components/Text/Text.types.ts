@@ -1,4 +1,4 @@
-import type { MikataSize, MikataColor, MikataBaseProps } from '../../types';
+import type { MikataSize, MikataColor, MikataBaseProps, MikataContent } from '../../types';
 
 export interface TextProps extends MikataBaseProps {
   size?: MikataSize;
@@ -8,5 +8,6 @@ export interface TextProps extends MikataBaseProps {
   lineClamp?: number;
   inline?: boolean;
   component?: string;
-  children?: Node | string;
+  /** Text, nodes, or a mix */
+  children?: MikataContent;
 }

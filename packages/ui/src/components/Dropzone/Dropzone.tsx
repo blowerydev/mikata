@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect, signal } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _detached, adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import { useProps } from '../../theme/component-defaults';
@@ -134,8 +135,9 @@ export function Dropzone(userProps: DropzoneProps): HTMLElement {
       renderEffect(() => {
         inner.className = mergeClasses('mkt-dropzone__inner', props.classNames?.inner);
       });
-      if (props.children) {
-        if (props.children.parentNode !== inner) inner.appendChild(props.children);
+      const children = _detached(() => props.children);
+      if (children) {
+        appendChildren(inner, children);
       } else {
         adoptElement<HTMLDivElement>('div', (iconWrap) => {
           renderEffect(() => {

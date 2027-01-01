@@ -29,7 +29,7 @@ export function Stack(userProps: StackProps = {}): HTMLElement {
     renderEffect(() => { el.style.alignItems = props.align ?? ''; });
     renderEffect(() => { el.style.justifyContent = props.justify ?? ''; });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

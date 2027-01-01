@@ -1,6 +1,7 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { createIcon, ChevronLeft, ChevronRight } from '../../internal/icons';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
@@ -72,36 +73,34 @@ export function MonthPicker(userProps: MonthPickerProps = {}): HTMLElement {
         header.className = mergeClasses('mkt-calendar__header', props.classNames?.header);
       });
 
-      const prevBtn = document.createElement('button');
+      // DOM order stays [prev, label, next]: CSS flexbox reverses the visual order
+      // in RTL and Calendar.css mirrors the chevrons.
+      const prevBtn = adoptElement<HTMLButtonElement>('button');
       prevBtn.type = 'button';
       renderEffect(() => {
         prevBtn.className = mergeClasses('mkt-calendar__header-control', props.classNames?.headerControl);
       });
       prevBtn.setAttribute('aria-label', 'Previous year');
-      prevBtn.appendChild(createIcon(ChevronLeft, { size: 16 }));
+      appendChildren(prevBtn, createIcon(ChevronLeft, { size: 16 }));
       const handlePrevClick = () => updateYear(year() - 1);
       prevBtn.addEventListener('click', handlePrevClick);
 
-      const label = document.createElement('button');
+      const label = adoptElement<HTMLButtonElement>('button');
       label.type = 'button';
       label.setAttribute('aria-live', 'polite');
       renderEffect(() => {
         label.className = mergeClasses('mkt-calendar__header-label', props.classNames?.headerLabel);
       });
 
-      const nextBtn = document.createElement('button');
+      const nextBtn = adoptElement<HTMLButtonElement>('button');
       nextBtn.type = 'button';
       renderEffect(() => {
         nextBtn.className = mergeClasses('mkt-calendar__header-control', props.classNames?.headerControl);
       });
       nextBtn.setAttribute('aria-label', 'Next year');
-      nextBtn.appendChild(createIcon(ChevronRight, { size: 16 }));
+      appendChildren(nextBtn, createIcon(ChevronRight, { size: 16 }));
       const handleNextClick = () => updateYear(year() + 1);
       nextBtn.addEventListener('click', handleNextClick);
-
-      header.appendChild(prevBtn);
-      header.appendChild(label);
-      header.appendChild(nextBtn);
 
       effect(() => {
         const minDate = props.minDate;

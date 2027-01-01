@@ -1,5 +1,5 @@
 import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _replaceServerNode, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { RingProgressProps, RingProgressSection } from './RingProgress.types';
@@ -101,8 +101,9 @@ export function RingProgress(userProps: RingProgressProps = {}): HTMLElement {
         props.rootColor,
         props.roundCaps,
       );
-      root.querySelector('svg')?.remove();
-      root.insertBefore(svg, root.firstChild);
+      const current = root.querySelector('svg');
+      if (current) _replaceServerNode(svg, current);
+      else root.insertBefore(svg, root.firstChild);
     });
 
     if (label != null) {

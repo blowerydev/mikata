@@ -24,6 +24,11 @@ export type MikataColor = BuiltInColor | (string & {});
 
 export type ClassNamesInput<Parts extends string> = Partial<Record<Parts, string>>;
 
+/** Text, nodes, or a mix of them. `null`, `undefined` and booleans render nothing. */
+export type MikataContent =
+  | Node | string | number | boolean | null | undefined
+  | readonly MikataContent[];
+
 export interface MikataBaseProps {
   class?: string;
   ref?: Ref<HTMLElement> | ((el: HTMLElement) => void);

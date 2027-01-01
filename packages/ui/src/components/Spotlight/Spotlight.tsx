@@ -1,8 +1,8 @@
 import { createScope, effect, getCurrentScope, onCleanup, signal, type Scope } from '@mikata/reactivity';
-import { isSSR } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { onHotkeys } from '../../utils/on-hotkeys';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
+import { createBodyPortal } from '../_internal/body-portal';
 import { uniqueId } from '../../utils/unique-id';
 import { assignRef } from '../../utils/merge-refs';
 import { pushDialog } from '../_internal/dialog-stack';
@@ -66,11 +66,10 @@ function appendHighlighted(container: HTMLElement, text: string, query: string):
 
 export function Spotlight(userProps: SpotlightProps): Comment {
   const props = useProps<SpotlightProps>('Spotlight', userProps);
+  return createBodyPortal('mkt-spotlight', () => setupSpotlight(props));
+}
 
-  if (isSSR() || !document.body) {
-    return document.createComment('mkt-spotlight');
-  }
-
+function setupSpotlight(props: SpotlightProps): void {
   const controller = props.controller ?? createSpotlight(false);
   const highlightQuery = props.highlightQuery ?? true;
   const limit = props.limit ?? 50;
@@ -351,6 +350,4 @@ export function Spotlight(userProps: SpotlightProps): Comment {
   if (getCurrentScope()) {
     onCleanup(unmountPortal);
   }
-
-  return document.createComment('mkt-spotlight');
 }

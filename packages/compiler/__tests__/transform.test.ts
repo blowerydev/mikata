@@ -22,6 +22,56 @@ describe('JSX transform', () => {
     expect(code('row?.label()')).toContain('renderEffect');
   });
 
+  it.each([
+    ['<circle r="1" />', true],
+    ['<linearGradient />', true],
+    ['<svg><circle /></svg>', false],
+    ['<div><svg><circle /></svg></div>', false],
+    ['<a><b /></a>', false],
+    ['<a><svg /></a>', false],
+    // In SVG if it has a shape in it, however that gets there.
+    ['<a><circle /></a>', true],
+    ['<a><><circle /></></a>', true],
+    ['<a>{show(on, () => <circle />)}</a>', true],
+    ['<a><Icon><circle /></Icon></a>', true],
+    ['<a icon={<circle />} />', false],
+    ['<a xmlns="http://www.w3.org/2000/svg" />', true],
+    ['<a xmlns="http://www.w3.org/1999/xhtml"><circle /></a>', false],
+  ])('tells _template whether %s is parsed in <svg>', (jsx, svg) => {
+    const templates = [...transform(`const el = ${jsx};`).matchAll(/_template\(".*"(, true)?(, (false, )?\{[^}]*\})?\)/g)];
+    // Outer elements are compiled first.
+    expect(templates[0]![1] === ', true').toBe(svg);
+  });
+
+  it.each([
+    ['<p class="a" title="t" />', ''],
+    ['<p class={c()} title="t" tabIndex={n} />', ', false, { 0: "class tabindex" }'],
+    ['<p><b>b</b><i><s htmlFor={c()} /></i>{c()}<u {...p} ref={r} onClick={f} /></p>', ', false, { 3: "for", 4: "*" }'],
+    ['<circle r={n()} />', ', true, { 0: "r" }'],
+    ['<p textContent={n()} />', ''],
+  ])('tells _template which attributes of %s are not fixed', (jsx, argument) => {
+    const output = transform(`const el = ${jsx};`).replace(/\s+/g, ' ');
+    expect(/_template\(".*?>"(.*?)\);/.exec(output)![1]).toBe(argument);
+  });
+
+  it.each([
+    ['<svg>{ROOT}</svg>', true],
+    ['<g>{ROOT}</g>', true],
+    ['<svg><a><title>{ROOT}</title></a></svg>', false],
+    ['<svg><a>{ROOT}</a></svg>', true],
+    ['<svg><Group><>{show(on, () => ROOT)}</></Group></svg>', true],
+    ['<svg><Group label={ROOT} /></svg>', true],
+    ['<svg onClick={() => open(ROOT)} />', false],
+    ['<svg><g {...{ x: ROOT }} /></svg>', false],
+    ['<svg><foreignObject>{ROOT}</foreignObject></svg>', false],
+    ['<svg><foreignObject><p><svg>{ROOT}</svg></p></foreignObject></svg>', true],
+    ['<div>{ROOT}<svg /></div>', false],
+    ['<Group>{ROOT}</Group>', false],
+  ])('takes the namespace of a link from what is around it in %s', (jsx, svg) => {
+    const output = transform(`const el = ${jsx.replace('ROOT', 'f(<a id="root" />)')};`);
+    expect(output).toContain(`_template("<a id=\\"root\\"></a>"${svg ? ', true' : ''})`);
+  });
+
   it('emits a module-scope _template for a static element', () => {
     const output = transform(`const el = <div class="container">Hello</div>;`);
     expect(output).toContain('_template(');
@@ -93,6 +143,52 @@ describe('JSX transform', () => {
   it('treats object and array literals with only static values as non-reactive', () => {
     const output = transform(`const el = <div class={{ active: true }} data-values={[1, 2]} />;`);
     expect(output).not.toContain('renderEffect');
+  });
+
+  it('builds JSX in component props detached, also inside objects and arrays', () => {
+    const output = transform(`
+      const el = <Panel title={<b>t</b>} items={[{ label: <i>l</i> }]} aside={wrap(<u>a</u>)} render={() => <p>r</p>} />;
+    `);
+    expect(output).toMatch(/title: _detached\(/);
+    expect(output).toMatch(/label: _detached\(/);
+    expect(output).toMatch(/wrap\(_detached\(/);
+    // A render function runs where the component calls it.
+    expect(output).toMatch(/render: \(\) => \(\(\) => \{/);
+    expect(output.match(/_detached\(/g)).toHaveLength(3);
+  });
+
+  it('places expressions between JSX siblings', () => {
+    expect(transform('const el = <Panel>{icon}<b>x</b></Panel>;')).toContain('_placed(icon)');
+    expect(transform('const el = <>{icon}<b>x</b></>;')).toContain('_placed(icon)');
+    expect(transform('const el = <Panel>{icon}</Panel>;')).not.toContain('_placed');
+  });
+
+  it('places text between JSX siblings', () => {
+    expect(transform('const el = <Panel>text<b>x</b></Panel>;')).toContain('_placed("text")');
+    expect(transform('const el = <>text<b>x</b></>;')).toContain('_placed("text")');
+    expect(transform('const el = <Panel>{"a"}{null}<b>x</b></Panel>;')).toMatch(/_placed\("a"\), null/);
+    // Components may check for a lone string.
+    expect(transform('const el = <Panel>text</Panel>;')).toContain('return "text"');
+  });
+
+  it('keeps spaces between text and its siblings', () => {
+    const texts = (jsx: string) =>
+      [...transform(`const el = ${jsx};`).matchAll(/_placed\((".*?")\)/g)].map((match) => JSON.parse(match[1]!));
+    expect(texts('<Panel>Hi {name()}, <b>x</b> end</Panel>')).toEqual(['Hi ', ', ', ' end']);
+    expect(texts('<>Hi {name()}, <b>x</b> end</>')).toEqual(['Hi ', ', ', ' end']);
+    expect(texts('<Panel>{first} {last}</Panel>')).toEqual([' ']);
+    expect(transform('const el = <Panel>{a}&nbsp;{b}</Panel>;')).toContain('_placed("\\xA0")');
+    // Line breaks and indentation are layout of the source.
+    expect(texts('<Panel>\n  Hi\n  {name()}\n  <b>x</b>\n  a\n  b\n</Panel>')).toEqual(['Hi', 'a b']);
+    expect(texts('<>\n  <i>a</i>\n  <b>x</b>\n</>')).toEqual([]);
+  });
+
+  it('drops spaces around all children of a component, so that one child stays one', () => {
+    expect(transform('const el = <Panel> text </Panel>;')).toContain('return "text"');
+    expect(transform('const el = <Panel> {icon} </Panel>;')).toContain('return icon');
+    expect(transform('const el = <Panel>{/* a */} {icon} {/* b */}</Panel>;')).toContain('return icon');
+    // A fragment may stand next to text.
+    expect(transform('const el = <>a<> b</></>;')).toContain('_placed(" b")');
   });
 
   it('creates string-literal getters for dashed reactive component props', () => {
@@ -172,6 +268,13 @@ describe('JSX transform', () => {
     expect(output).toMatch(/_insert\([^,]+,\s*\(\)\s*=>\s*doubled\(\),\s*_el/);
   });
 
+  it('tells `_insert` which slot is the last child', () => {
+    const output = transform(`const el = <p>{a()}<b />{c()}</p>;`);
+    expect(output).toMatch(/=>\s*a\(\),\s*_el\$\d+\)/);
+    expect(output).toMatch(/=>\s*c\(\),\s*_el\$\d+,\s*true\)/);
+    expect(transform(`const el = <p>{a()}<b /></p>;`)).not.toContain(', true)');
+  });
+
   it('preserves inline whitespace in JSX text', () => {
     const output = transform(
       `const el = <p>Count: {count()} done</p>;`
@@ -190,6 +293,42 @@ describe('JSX transform', () => {
     expect(output).toContain('firstChild');
     expect(output).toContain('nextSibling');
     expect(output).toContain('_delegate');
+  });
+
+  it('builds JSX in an array or a constant condition when it is inserted', () => {
+    const output = transform(
+      `const el = <div>{[<A />, <b />]}{off ? <A /> : null}{["x"]}{() => <A />}</div>;`,
+    );
+    expect(output).toMatch(/_insert\(_el, \(\) => \[_createComponent\(A/);
+    expect(output).toMatch(/_insert\(_el, \(\) => off \? _createComponent\(A/);
+    expect(output).toMatch(/_insert\(_el, \["x"\]/);
+    expect(output).toMatch(/_insert\(_el, \(\) => _createComponent\(A/);
+  });
+
+  it('places the items of an array that is inserted, but not of one used as data', () => {
+    const items = (jsx: string) => transform(`const el = ${jsx};`).match(/_placed\([^()]*\)/g) ?? [];
+    expect(items('<p>{["a", show(on, a)]}</p>')).toEqual(['_placed("a")']);
+    expect(transform('const el = <p>{["a", show(on, a)]}</p>;')).toContain('_placed(show(on, a))');
+    expect(items('<p>{off ? null : ["a", <A />]}</p>')).toEqual(['_placed("a")']);
+    expect(items('<p>{off && (["a", <A />])}</p>')).toEqual(['_placed("a")']);
+    expect(items('<p>{["a", ["b", <A />]]}</p>')).toEqual(['_placed("a")', '_placed("b")']);
+    expect(items('<p>{xs.map((x) => [x, <A />])}</p>')).toEqual(['_placed(x)']);
+    expect(items('<p>{xs.map((x) => { return [x, <A />]; })}</p>')).toEqual(['_placed(x)']);
+    expect(items('<Panel>{["a", <A />]}</Panel>')).toEqual(['_placed("a")']);
+    expect(items('<p>{["a"]}</p>')).toEqual([]);
+    expect(transform('const el = <p>{["a", "b"]}</p>;')).toMatch(/_insert\(_el, \["a", "b"\]\)/);
+    expect(items('<p>{each(() => ["a", "b"], row)}</p>')).toEqual([]);
+    expect(items('<p>{["a", "b"].map((x) => <A x={x} />)}</p>')).toEqual([]);
+    expect(items('<p>{["a", "b"].includes(x) ? 1 : 2}</p>')).toEqual([]);
+    expect(items('<Panel tags={["a", "b"]} />')).toEqual([]);
+  });
+
+  it.each(['title', 'textarea', 'style', 'script'])('puts no markers in the template of <%s>', (tag) => {
+    const output = transform(`const el = <${tag}>Count: {n()} {name}<A /></${tag}>;`);
+    expect(output).toContain(`_template("<${tag}></${tag}>")`);
+    expect(output).toMatch(
+      /_insertText\(_el, \["Count: ", \(\) => n\(\), " ", name, \(\) => _createComponent\(A, \{\}\)\]\)/,
+    );
   });
 
   it('captures sibling slot refs before inserting inline component children', () => {
@@ -461,6 +600,24 @@ describe('literal attributes with a DOM name', () => {
 
   it('keeps CSS in a <style> element unescaped', () => {
     expect(transform(`const el = <style>{"a > b {}"}</style>;`)).toContain('<style>a > b {}</style>');
+  });
+});
+
+describe('SVG attributes with a JSX name', () => {
+  it('are written under their real names, and only spreads need the runtime for it', () => {
+    const output = transform(
+      `const el = <svg strokeWidth="2" viewBox="0 0 1 1"><path fillRule={rule()} {...rest} /></svg>;`,
+    );
+    expect(output).toContain('<svg stroke-width=\\"2\\" viewBox=\\"0 0 1 1\\">');
+    expect(output).toMatch(/_setProp\([\w$]+, "fill-rule", rule\(\)\)/);
+    expect(output).toMatch(/_spread\([\w$]+, \(\) => rest, true\)/);
+  });
+
+  it('are left alone on HTML and custom elements', () => {
+    const output = transform(`const el = <my-icon strokeWidth="2" clipPath={path()} {...rest} />;`);
+    expect(output).toContain('<my-icon strokeWidth=\\"2\\">');
+    expect(output).toMatch(/_setProp\([\w$]+, "clipPath", path\(\)\)/);
+    expect(output).toMatch(/_spread\([\w$]+, \(\) => rest\)/);
   });
 });
 

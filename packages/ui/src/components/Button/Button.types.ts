@@ -1,4 +1,4 @@
-import type { MikataSize, MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataColor, MikataBaseProps, MikataContent, ClassNamesInput } from '../../types';
 
 export type ButtonVariant = 'filled' | 'outline' | 'light' | 'subtle' | 'transparent';
 export type ButtonParts = 'root' | 'label' | 'loader' | 'icon';
@@ -15,5 +15,6 @@ export interface ButtonProps extends MikataBaseProps {
   type?: 'submit' | 'reset' | 'button';
   onClick?: (e: MouseEvent) => void;
   classNames?: ClassNamesInput<ButtonParts>;
-  children?: Node | string;
+  /** Text, nodes, or a mix */
+  children?: MikataContent;
 }

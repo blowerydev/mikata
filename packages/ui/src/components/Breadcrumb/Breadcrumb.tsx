@@ -63,12 +63,13 @@ export function Breadcrumb(userProps: BreadcrumbProps): HTMLElement {
           ol.appendChild(li);
         });
       } else {
-        // Re-wire click handlers on the adopted items.
+        // Re-wire click handlers and labels on the adopted items.
         const lis = ol.querySelectorAll<HTMLLIElement>('.mkt-breadcrumb__li');
         lis.forEach((li, index) => {
           const host = li.firstElementChild as HTMLElement | null;
           if (!host) return;
           const item = items[index];
+          if (item?.label instanceof Node) host.replaceChildren(item.label);
           if (item?.onClick) {
             host.addEventListener('click', (e) => {
               e.preventDefault();

@@ -16,10 +16,64 @@ import {
   type SComment,
 } from './dom-shim';
 
-/** Stringify an S-DOM subtree to HTML, escaping text and attributes. */
+/** How many `ErrorBoundary` components or branches `node` is the only content of. */
+function countOwners(node: SNode, kind: 'boundary' | 'branch'): number {
+  let count = 0;
+  if (node._owners) for (const owner of node._owners) if (owner.kind === kind && !owner.ended) count++;
+  return count;
+}
+
+/** Elements whose content is plain text for the HTML parser, with entities. */
+const TEXT_ONLY_ELEMENTS = new Set(['title', 'textarea']);
+
+/**
+ * Parents that the HTML parser moves a `<mkt-slot>` out of, that drop it, or that
+ * ignore what is in it (see `hidesSlots` in the runtime).
+ */
+const NO_SLOT_PARENTS = new Set([
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'select', 'optgroup', 'option',
+  'picture', 'audio', 'video', 'object', 'details', 'fieldset', 'head',
+]);
+
+/**
+ * Whether the `<mkt-slot>` that `node` is, or gets, has to be written as
+ * comments: because hydration takes it off again, or because of where it is. SVG
+ * would not draw what is in the element.
+ */
+function needsComments(node: SNode): boolean {
+  if (node._position) return true;
+  let parent = node.parentNode as SElement | null;
+  while (parent?._lowerTag === 'mkt-slot') parent = parent.parentNode as SElement | null;
+  if (parent && NO_SLOT_PARENTS.has(parent._lowerTag)) return true;
+  for (; parent; parent = parent.parentNode as SElement | null) {
+    if (parent._lowerTag === 'svg') return true;
+    if (parent._lowerTag === 'foreignobject') return false;
+  }
+  return false;
+}
+
+/**
+ * `tag` is the start of a `<mkt-slot>`, up to its `>`. Comments stay where they
+ * are. Hydration makes a slot of them again (see `restoreSlots` in the runtime's
+ * `adopt.ts`).
+ */
+function wrapInSlot(node: SNode, tag: string, content: string): string {
+  return needsComments(node)
+    ? `<!--${tag.slice(1)}-->${content}<!--/mkt-slot-->`
+    : `${tag}>${content}</mkt-slot>`;
+}
+
+/**
+ * Stringify an S-DOM subtree to HTML, escaping text and attributes. The root of
+ * an `ErrorBoundary` or a branch gets a mark where hydration needs one to find
+ * it (see `BOUNDARY_ATTRIBUTE` and `BRANCH_ATTRIBUTE` in the runtime's `adopt.ts`).
+ */
 export function serializeNode(node: SNode): string {
   if (node.nodeType === TEXT_NODE) {
-    return escapeText((node as SText).data);
+    const text = escapeText((node as SText).data);
+    const boundaries = countOwners(node, 'boundary');
+    if (!boundaries || !text) return text;
+    return wrapInSlot(node, `<mkt-slot style="display:contents" data-mkt-boundary="${boundaries}"`, text);
   }
   if (node.nodeType === COMMENT_NODE) {
     const data = (node as SComment).data;
@@ -34,7 +88,8 @@ export function serializeNode(node: SNode): string {
     // Named comments are kept: `<!--each-->` is runtime-created, and the
     // runtime names a marker `<!--slot-->` when its slot rendered nothing.
     if (data === '') return '';
-    return `<!--${escapeComment(data)}-->`;
+    const boundaries = countOwners(node, 'boundary');
+    return `<!--${boundaries ? `mkt-boundary:${boundaries} ` : ''}${escapeComment(data)}-->`;
   }
   if (node.nodeType === DOCUMENT_FRAGMENT_NODE) {
     let out = '';
@@ -82,16 +137,47 @@ function serializeElement(el: SElement): string {
       out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
     }
   }
-  out += '>';
-
-  if (VOID_ELEMENTS.has(tag)) return out;
-
-  if (tag === 'script' || tag === 'style') out += escapeRawText(tag, el.textContent);
-  else {
-    const kids = el.childNodes;
-    for (let i = 0; i < kids.length; i++) out += serializeNode(kids[i]!);
+  if (el._owners && (tag === 'mkt-slot' || tag === 'svg')) {
+    const boundaries = countOwners(el, 'boundary');
+    if (boundaries) out += ` data-mkt-boundary="${boundaries}"`;
   }
-  out += `</${tag}>`;
+  if (tag === 'mkt-slot') {
+    let content = '';
+    for (const child of el.childNodes) content += serializeNode(child);
+    const branches = /^<(?:!--)?mkt-slot/.test(content) ? countOwners(el, 'branch') : 0;
+    if (branches) out += ` data-mkt-branch="${branches}"`;
+    return wrapInSlot(el, out, content);
+  }
+  if (VOID_ELEMENTS.has(tag)) return `${out}>`;
+  if (tag === 'script' || tag === 'style') {
+    return `${out}>${escapeRawText(tag, el.textContent)}</${tag}>`;
+  }
+
+  if (TEXT_ONLY_ELEMENTS.has(tag)) return `${out}>${serializeTextOnly(el)}</${tag}>`;
+
+  let content = '';
+  const kids = el.childNodes;
+  let hasComments = false;
+  for (let i = 0; i < kids.length; i++) {
+    const kid = kids[i]!;
+    content += serializeNode(kid);
+    if ((kid as SElement)._lowerTag === 'mkt-slot' || (kid._owners && kid.nodeType === TEXT_NODE)) {
+      hasComments ||= needsComments(kid);
+    }
+  }
+  // Lets hydration find the comments without a search through the page.
+  if (hasComments) out += ' data-mkt-slots';
+  return `${out}>${content}</${tag}>`;
+}
+
+/** The content of a `<title>` or `<textarea>`, without the slots and comments that would show as text. */
+function serializeTextOnly(el: SElement): string {
+  let out = '';
+  for (const child of el.childNodes) {
+    if (child.nodeType === TEXT_NODE) out += escapeText((child as SText).data);
+    else if ((child as SElement)._lowerTag === 'mkt-slot') out += serializeTextOnly(child as SElement);
+    else if (child.nodeType !== COMMENT_NODE) out += serializeNode(child);
+  }
   return out;
 }
 

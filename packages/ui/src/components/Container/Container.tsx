@@ -24,7 +24,7 @@ export function Container(userProps: ContainerProps = {}): HTMLElement {
       }
     });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

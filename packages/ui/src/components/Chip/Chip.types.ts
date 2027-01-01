@@ -1,4 +1,4 @@
-import type { MikataSize, MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataColor, MikataBaseProps, MikataContent, ClassNamesInput } from '../../types';
 
 export type ChipParts = 'root' | 'label' | 'iconWrap' | 'input';
 
@@ -18,5 +18,6 @@ export interface ChipProps extends MikataBaseProps {
   name?: string;
   onChange?: (checked: boolean, value?: string) => void;
   classNames?: ClassNamesInput<ChipParts>;
-  children?: Node | string;
+  /** Text, nodes, or a mix */
+  children?: MikataContent;
 }

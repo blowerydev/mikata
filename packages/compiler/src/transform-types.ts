@@ -24,6 +24,12 @@ export const VOID_ELEMENTS = new Set([
   'link', 'meta', 'source', 'track', 'wbr',
 ]);
 
+/**
+ * Elements whose content is plain text for the HTML parser, so that a `<!>` in
+ * the template would be text as well.
+ */
+export const TEXT_ONLY_ELEMENTS = new Set(['title', 'textarea', 'style', 'script']);
+
 export const DELEGATED_EVENTS = new Set([
   'beforeinput', 'click', 'dblclick', 'contextmenu', 'focusin', 'focusout',
   'input', 'keydown', 'keyup', 'mousedown', 'mousemove', 'mouseout',
@@ -34,6 +40,10 @@ export const DELEGATED_EVENTS = new Set([
 export interface TemplateDecl {
   name: string;
   html: string;
+  /** Whether the root is an SVG element other than `<svg>`. */
+  svg: boolean;
+  /** The attributes that are set later: `[position of the element, names]`. */
+  dynamic: [number, string][];
 }
 
 export interface PluginOptions {
@@ -56,6 +66,8 @@ export interface PluginState {
   serverImports: Set<string>;
   templateCount: number;
   templateDeclarations: TemplateDecl[];
+  /** SVG elements with a tag that HTML has too. */
+  sharedSvgElements: WeakSet<BabelTypes.JSXElement>;
 }
 
 export type Plan =
@@ -67,6 +79,8 @@ export type Plan =
 export interface ElementPlan {
   kind: 'element';
   tag: string;
+  /** Whether it is an SVG element, `<svg>` included. */
+  svg: boolean;
   bakedAttrs: Array<[string, string]>;
   deferredOps: DeferredOp[];
   children: Plan[];

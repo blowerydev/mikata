@@ -82,12 +82,12 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
       }
     };
 
-    const children = props.children;
-    if (children) {
+    appendChildren(el, () => {
+      const children = props.children;
       if (Array.isArray(children)) for (const c of children) prepareChip(c);
-      else prepareChip(children);
-      appendChildren(el, children);
-    }
+      else if (children) prepareChip(children);
+      return children;
+    });
 
     assignRef(props.ref, el);
   });

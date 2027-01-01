@@ -15,14 +15,7 @@ export function VisuallyHidden(userProps: VisuallyHiddenProps = {}): HTMLElement
       el.className = mergeClasses('mkt-visually-hidden', props.class);
     });
 
-    const children = props.children;
-    if (children != null) {
-      if (typeof children === 'string') {
-        if (el.textContent !== children) el.textContent = children;
-      } else {
-        appendChildren(el, children);
-      }
-    }
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

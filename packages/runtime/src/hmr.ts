@@ -14,14 +14,12 @@
 import { getCurrentScope, runWithOwner, type Scope } from '@mikata/reactivity';
 import { _createComponent, disposeComponent, moveComponentScope } from './component';
 import { renderBranch } from './control-flow';
-import { markReplaced } from './replaced-nodes';
+import { holdNode, placeNode, removeNode, setHeldNode, type NodeHolder } from './replaced-nodes';
 
 /**
  * A tracked component instance that can be re-rendered on HMR.
  */
-interface HMRComponentInstance {
-  /** The DOM node this component rendered */
-  node: Node;
+interface HMRComponentInstance extends NodeHolder {
   /** The component's own scope. Null for an error node. */
   scope: Scope | null;
   /** The scope the component was created under; its replacement goes there too. */
@@ -86,12 +84,13 @@ function createProxy<P extends Record<string, unknown>>(
     if (!result) return result;
 
     const scope = getCurrentScope();
-    currentEntry.instances.add({
+    currentEntry.instances.add(holdNode({
       node: result,
       scope,
+      outer: null,
       owner: scope?.parent ?? null,
       props,
-    });
+    }));
 
     return result;
   }
@@ -101,15 +100,6 @@ function createProxy<P extends Record<string, unknown>>(
   proxied.set(HMRProxy, Comp);
 
   return HMRProxy;
-}
-
-/** Point every instance rooted at `from` to `to`. */
-function retarget(from: Node, to: Node): void {
-  for (const entry of registry.values()) {
-    for (const instance of entry.instances) {
-      if (instance.node === from) instance.node = to;
-    }
-  }
 }
 
 /**
@@ -151,8 +141,8 @@ export function _hotReplace(id: string, NewComp?: AnyComponent): void {
       );
       continue;
     }
-    // Null while something holds the node back, like a pending Suspense.
-    // Its replacement is then found through `markReplaced`.
+    // Null while something holds the node back, like a pending Suspense. That
+    // gets the replacement through its holder.
     const parent = node.parentNode;
 
     const nextSibling = node.nextSibling;
@@ -160,28 +150,26 @@ export function _hotReplace(id: string, NewComp?: AnyComponent): void {
     // A component that returns another component's node shares it, and the
     // node then holds the outermost scope. Keep that one alive.
     const shared = moveComponentScope(node, scope);
-    if (shared) scope?.dispose();
-    else disposeComponent(node);
-    parent?.removeChild(node);
+    if (!shared) disposeComponent(node);
+    scope?.dispose();
+    removeNode(node);
 
-    // Put `newNode` in place of `node`, also for components sharing it.
-    const replaceWith = (newNode: Node) => {
-      parent?.insertBefore(newNode, nextSibling);
-      markReplaced(node, newNode);
-      if (!shared) return;
-      shared(newNode);
-      retarget(node, newNode);
+    // Whatever else keeps `node`: components sharing it, or control flow.
+    let holder = instance.outer;
+    while (holder?.scope?.disposed) holder = holder.outer;
+
+    const replaceWith = (root: Node) => {
+      const newNode = parent ? placeNode(parent, root, nextSibling) : root;
+      if (holder?.node === node) setHeldNode(holder, newNode);
+      shared?.(newNode);
     };
 
     // Create new instance - the proxy will track it automatically
     try {
-      let created!: Node;
-      const root = runWithOwner(owner, () =>
-        renderBranch(() => (created = _createComponent(Proxy, props)))
-      );
       // The new version may return a fragment, which gets a single root here.
-      if (root !== created) retarget(created, root);
-      replaceWith(root);
+      replaceWith(runWithOwner(owner, () =>
+        renderBranch(() => _createComponent(Proxy, props))
+      ));
     } catch (err) {
       // On error, insert an error overlay instead of crashing
       if (__DEV__) {
@@ -190,10 +178,9 @@ export function _hotReplace(id: string, NewComp?: AnyComponent): void {
           'padding:16px;margin:8px;background:#fef2f2;border:2px solid #ef4444;' +
           'border-radius:8px;color:#991b1b;font-family:monospace;white-space:pre-wrap;font-size:13px';
         errorNode.textContent = `[HMR] Error re-rendering component:\n${(err as Error).message}\n\n${(err as Error).stack ?? ''}`;
-        replaceWith(errorNode);
-
         // Track this error node so the next successful HMR can replace it
-        entry.instances.add({ node: errorNode, scope: null, owner, props });
+        entry.instances.add(holdNode({ node: errorNode, scope: null, outer: null, owner, props }));
+        replaceWith(errorNode);
       }
       console.error('[mikata:hmr] Error during hot replacement:', err);
     }

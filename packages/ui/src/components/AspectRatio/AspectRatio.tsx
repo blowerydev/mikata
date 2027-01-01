@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { AspectRatioProps } from './AspectRatio.types';
@@ -16,8 +17,7 @@ export function AspectRatio(userProps: AspectRatioProps = {}): HTMLElement {
       el.style.setProperty('--_ratio', String(props.ratio ?? 1));
     });
 
-    const children = props.children;
-    if (children && children.parentNode !== el) el.appendChild(children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

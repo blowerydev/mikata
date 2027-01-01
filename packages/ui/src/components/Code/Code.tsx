@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { CodeProps } from './Code.types';
@@ -13,15 +14,9 @@ export function Code(userProps: CodeProps = {}): HTMLElement {
   // once at setup. Block mode produces <pre><code>..</code></pre>;
   // inline mode is a lone <code>.
   const block = props.block;
-  const children = props.children;
 
   function assignChildren(host: HTMLElement) {
-    if (children == null) return;
-    if (typeof children === 'string') {
-      if (host.textContent !== children) host.textContent = children;
-    } else if (children.parentNode !== host) {
-      host.appendChild(children);
-    }
+    appendChildren(host, () => props.children);
   }
 
   if (block) {

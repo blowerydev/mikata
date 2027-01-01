@@ -36,6 +36,20 @@ export abstract class SNode {
    * instead of an `indexOf` scan.
    */
   _idx = -1;
+  /**
+   * The `ErrorBoundary` children and control-flow branches this node is the root
+   * of. Set by the runtime's `markRoot`; `serializeNode` writes marks for
+   * hydration from it.
+   */
+  _owners: readonly { kind: 'boundary' | 'branch'; ended: boolean }[] | null = null;
+
+  /** On a `<mkt-slot>` that only keeps the place of a dynamic slot. Set by the runtime. */
+  _position?: boolean;
+
+  /** Make this node the root of everything that `node` was the root of. */
+  _takeOwners(node: SNode): void {
+    if (node._owners) this._owners = [...(this._owners ?? []), ...node._owners];
+  }
 
   protected _ensureChildNodes(): SNode[] {
     if (this.childNodes === EMPTY_CHILD_NODES) {
@@ -156,6 +170,7 @@ export abstract class SNode {
     const i = oldChild._indexIn(this);
     if (i < 0) return oldChild;
     this.childNodes[i] = newChild;
+    newChild._takeOwners(oldChild);
     newChild._idx = i;
     newChild.parentNode = this;
     oldChild.parentNode = null;
@@ -209,6 +224,14 @@ export class SText extends SNode {
     this.data = v;
   }
 
+  /** Cut the text at `offset`; the rest becomes the next sibling. */
+  splitText(offset: number): SText {
+    const rest = new SText(this.data.slice(offset));
+    this.data = this.data.slice(0, offset);
+    this.parentNode?.insertBefore(rest, this.nextSibling);
+    return rest;
+  }
+
   cloneNode(): SText {
     return new SText(this.data);
   }
@@ -226,6 +249,43 @@ export class SComment extends SNode {
   cloneNode(): SComment {
     return new SComment(this.data);
   }
+}
+
+/**
+ * Whether `value` can only be the value of one property. Browsers reject others
+ * in `style.setProperty()`; written to HTML, they could add declarations.
+ */
+export function isSafeStyleValue(value: string): boolean {
+  if (!/[;"'()\\\n{}[\]]|\/\*/.test(value)) return true;
+  const closers: string[] = [];
+  let quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (c === '\\') {
+      // An escape at the end would take the `;` that is written after the value.
+      if (++i >= value.length) return false;
+    } else if (quote) {
+      if (c === '\n') return false;
+      if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '/' && value[i + 1] === '*' && !isUnquotedUrl(value, closers.length, i)) {
+      i = value.indexOf('*/', i + 2) + 1;
+      if (i === 0) return false;
+    } else if (c === '(' || c === '[' || c === '{') {
+      closers.push(c === '(' ? ')' : c === '[' ? ']' : '}');
+    } else if (c === ')' || c === ']' || c === '}') {
+      if (closers.pop() !== c) return false;
+    } else if (c === ';' && closers.length === 0) {
+      return false;
+    }
+  }
+  return !quote && closers.length === 0;
+}
+
+/** Whether position `i` in `value` is in a `url(...)` without quotes, where `/*` is no comment. */
+function isUnquotedUrl(value: string, depth: number, i: number): boolean {
+  return depth > 0 && /\burl\([^"'()]*$/i.test(value.slice(0, i));
 }
 
 class SStyle {
@@ -261,8 +321,18 @@ class SStyle {
     }
   }
 
-  setProperty(prop: string, value: string): void {
+  getPropertyValue(prop: string): string {
     if (this._text) this._parseText();
+    return this._props?.get(prop) ?? '';
+  }
+
+  setProperty(prop: string, value: string | null): void {
+    if (value === '' || value === null) {
+      this.removeProperty(prop);
+      return;
+    }
+    if (this._text) this._parseText();
+    if (!isSafeStyleValue(String(value)) || /[;:{}\s]/.test(prop)) return;
     (this._props ??= new Map()).set(prop, value);
   }
 
@@ -287,6 +357,32 @@ class SStyle {
     return copy;
   }
 }
+
+/** CSS name of a style property (`zIndex`), or null if `name` can't be one. */
+function stylePropertyName(name: string | symbol): string | null {
+  // Browsers only take custom properties through `setProperty`.
+  if (typeof name !== 'string' || name.startsWith('--') || name in Object.prototype) return null;
+  if (name === 'cssFloat') return 'float';
+  const cssName = camelToKebab(name);
+  return cssName.startsWith('webkit-') ? `-${cssName}` : cssName;
+}
+
+// `style.display = 'none'` and `style.display`. The proxy is behind the
+// prototype, so it only sees names that `SStyle` doesn't define: `cssText`
+// and `setProperty` never go through it.
+Object.setPrototypeOf(SStyle.prototype, new Proxy(Object.prototype, {
+  get(target, name, style: SStyle) {
+    const cssName = stylePropertyName(name);
+    return cssName === null ? Reflect.get(target, name, style) : style.getPropertyValue(cssName);
+  },
+  set(target, name, value, style: SStyle) {
+    const cssName = stylePropertyName(name);
+    if (cssName === null) return Reflect.set(target, name, value, style);
+    // Browsers ignore `undefined`: it isn't a valid value.
+    if (value !== undefined) style.setProperty(cssName, value === null ? null : String(value));
+    return true;
+  },
+}));
 
 const INVALID_ATTRIBUTE_NAME = /[\s"'<>\/=\u0000]/;
 
@@ -335,6 +431,11 @@ export class SElement extends SNode {
       throw invalidCharacterError(`'${name}' is not a valid attribute name.`);
     }
     (this._attrs ??= new Map()).set(name, String(value));
+  }
+
+  /** The serializer writes the name with its prefix, and HTML parsers restore the namespace. */
+  setAttributeNS(_ns: string | null, name: string, value: string): void {
+    this.setAttribute(name, value);
   }
 
   getAttribute(name: string): string | null {

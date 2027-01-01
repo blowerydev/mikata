@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { MarkProps } from './Mark.types';
@@ -15,14 +16,7 @@ export function Mark(userProps: MarkProps = {}): HTMLElement {
     });
     renderEffect(() => { el.dataset.color = props.color ?? 'yellow'; });
 
-    const children = props.children;
-    if (children != null) {
-      if (typeof children === 'string') {
-        if (el.textContent !== children) el.textContent = children;
-      } else if (children.parentNode !== el) {
-        el.appendChild(children);
-      }
-    }
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

@@ -1,9 +1,8 @@
 import type { Scope } from '@mikata/reactivity';
-import { _latestNode } from '../replaced-nodes';
+import { holdNode, type NodeHolder } from '../replaced-nodes';
 
-export interface ComponentTreeNode {
+export interface ComponentTreeNode extends NodeHolder {
   name: string;
-  node: Node;
   scope: Scope;
   /** performance.now() at mount. */
   mountedAt: number;
@@ -24,12 +23,13 @@ const nodeToComponent = new WeakMap<Node, ComponentTreeNode>();
 
 /** Record a component until its scope is disposed. */
 export function trackComponent(name: string, domNode: Node, scope: Scope): void {
-  const entry: ComponentTreeNode = {
+  const entry: ComponentTreeNode = holdNode({
     name,
     node: domNode,
     scope,
+    outer: null,
     mountedAt: typeof performance !== 'undefined' ? performance.now() : Date.now(),
-  };
+  });
   mounted.set(scope, entry);
   nodeToComponent.set(domNode, entry);
   scope.addCleanup(() => {
@@ -41,8 +41,7 @@ export function trackComponent(name: string, domNode: Node, scope: Scope): void 
 export function getComponentTree(): ComponentTreeSnapshot[] {
   const roots: ComponentTreeSnapshot[] = [];
   const snapshots = new Map<Scope, ComponentTreeSnapshot>();
-  for (const { scope, name, node, mountedAt } of mounted.values()) {
-    const domNode = _latestNode(node);
+  for (const { scope, name, node: domNode, mountedAt } of mounted.values()) {
     snapshots.set(scope, {
       name,
       inDOM: !!domNode.parentNode || domNode.isConnected,

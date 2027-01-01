@@ -17,17 +17,48 @@ import {
   type ReadSignal,
   type Scope,
 } from '@mikata/reactivity';
-import { _createComponent, disposeComponent } from './component';
+import { _createComponent } from './component';
 import {
   isHydrating,
   adoptNext,
+  atEmptyBranch,
+  claimText,
   pushFrame,
   popFrame,
   peekNext,
   currentFrameParent,
+  insertAtCursor,
+  enteredSlot,
+  getAdoptedNodes,
+  isDetachedRoot,
+  markRoot,
+  markRow,
+  noteSlot,
+  placeBranch,
+  placeDetached,
+  placeEmptyBranch,
+  placeListMarker,
+  setAdoptedNodes,
+  takeBranchMark,
+  withinBranch,
+  withinList,
+  withoutHydration,
 } from './adopt';
-import { isMktSlot } from './dom';
-import { _latestNode } from './replaced-nodes';
+import { createSlot, isMktSlot, settle } from './dom';
+import { isSSR } from './env';
+import {
+  _holdNode,
+  _swapNode,
+  firstNodeOf,
+  followNode,
+  holdSlot,
+  moveHolders,
+  parentOfMarker,
+  placeNode,
+  removeNode,
+  setContent,
+  type NodeHolder,
+} from './replaced-nodes';
 
 const DOCUMENT_FRAGMENT = 11;
 
@@ -40,18 +71,19 @@ const DOCUMENT_FRAGMENT = 11;
  * would leave the helper with no anchor for the next swap. Single-child
  * fragments unwrap; empty fragments become a placeholder comment;
  * multi-root fragments are wrapped in a layout-invisible `<mkt-slot>`
- * (display: contents) — the same wrapper `_insert` uses for multi-node
- * dynamic slots, so SSR keeps one structural node per branch.
+ * (display: contents), so a branch is one node in the server's HTML too. In `<select>` and
+ * SVG, `placeNode` puts a marker in its place (see `unwrapSlot`).
  */
 function toSingleRoot(node: Node): Node {
   if (node.nodeType !== DOCUMENT_FRAGMENT) return node;
+  let root: Node;
   const count = node.childNodes.length;
-  if (count === 1) return node.firstChild!;
-  if (count === 0) return document.createComment('empty');
-  const slot = document.createElement('mkt-slot');
-  slot.setAttribute('style', 'display:contents');
-  slot.appendChild(node);
-  return slot;
+  if (count === 1) root = node.firstChild!;
+  else if (count === 0) root = document.createComment('empty');
+  else root = createSlot([node]);
+  moveHolders(node, root);
+  if (count > 1) holdSlot(root);
+  return root;
 }
 
 /**
@@ -59,56 +91,111 @@ function toSingleRoot(node: Node): Node {
  * server-emitted `<mkt-slot>` (a multi-root branch wrapped by
  * `toSingleRoot` during SSR), claim it. Otherwise return null without
  * advancing the cursor.
+ *
+ * A caller that navigated to a slot has entered it already. If that is this
+ * branch's own, a slot at the cursor belongs to something inside the branch.
  */
 function claimSlotIfNext(): HTMLElement | null {
-  const node = peekNext();
-  return node && isMktSlot(node) ? (adoptNext() as HTMLElement) : null;
+  const entered = enteredSlot();
+  if (entered && takeBranchMark(entered)) return null;
+  if (!isMktSlot(peekNext())) return null;
+  const slot = adoptNext() as HTMLElement;
+  takeBranchMark(slot);
+  return slot;
 }
 
 /**
  * Run a branch render and return its single root.
  *
  * Outside hydration the result is normalized via `toSingleRoot`. During
- * hydration the branch's nodes are adopted in place, so no normalization
- * happens; if the server wrapped a multi-root branch in `<mkt-slot>`, the
- * render runs inside the slot's adoption frame (the return value is
- * discarded — the adopted nodes are already the slot's children) and the
- * slot itself becomes the branch root.
+ * hydration the branch's nodes are adopted in place, and the root is the one
+ * the server's `toSingleRoot` left in the page (see `adoptedRoot`). If that is
+ * a `<mkt-slot>` the caller has not entered yet, the render runs inside the
+ * slot's adoption frame (the return value is discarded — the adopted nodes are
+ * already the slot's children) and the slot itself becomes the branch root.
+ *
+ * `isRow` is for rows of a list, which only ever removes what the branch rendered.
  */
-export function renderBranch(fn: () => Node): Node {
+export function renderBranch(fn: () => Node, isRow = false): Node {
   // Branch/row setup runs untracked: the caller is always inside its own
   // render effect, and a signal read while building the branch must not
   // subscribe that effect (it would tear down and rebuild the branch on
   // every change). Reactive bindings inside the branch create their own
   // effects and stay live.
-  return untrack(() => renderBranchTracked(fn));
+  return untrack(() => renderBranchTracked(fn, isRow));
 }
 
-function renderBranchTracked(fn: () => Node): Node {
+/** A branch may return a node from a prop, which has not taken its place yet. */
+function placeResult(result: Node): Node {
+  if (isDetachedRoot(result)) placeDetached(result);
+  return result;
+}
+
+/**
+ * The hydration counterpart of `toSingleRoot`: the node in the page that a
+ * branch's `result` was rendered as on the server. If the server rendered
+ * something else, `result` takes its place.
+ */
+function adoptedRoot(result: Node, isRow: boolean): Node {
+  const nodes = getAdoptedNodes(result);
+  if (nodes.length > 1) {
+    // The caller's `_insert` navigated to the `<mkt-slot>` around the branch
+    // and framed it before running us.
+    const parent = currentFrameParent();
+    if (!isRow && isMktSlot(parent)) {
+      settle(parent!, nodes, null, null);
+      return parent!;
+    }
+    const slot = createSlot([]);
+    const first = nodes.find((node) => node.parentNode === parent);
+    if (first) parent!.insertBefore(slot, first);
+    else placeBranch(slot);
+    for (const node of nodes) placeNode(slot, node, null);
+    moveHolders(result, slot);
+    holdSlot(slot);
+    noteSlot(slot);
+    return slot;
+  }
+  if (nodes.length === 0) {
+    const marker = document.createComment('empty');
+    placeEmptyBranch(marker);
+    return marker;
+  }
+  const root = nodes[0]!;
+  // Elements claim their server node when they are built. Text and comments do
+  // not, and may still be in the fragment that was built for them.
+  if (root.parentNode && root.parentNode.nodeType !== DOCUMENT_FRAGMENT) return root;
+  if (root.nodeType === 8) {
+    anchorHydratedMarker(root as Comment);
+    return root;
+  }
+  const text = root.nodeType === 3 ? claimText((root as Text).data) : null;
+  if (!text) placeBranch(root);
+  return text ?? root;
+}
+
+function renderBranchTracked(fn: () => Node, isRow: boolean): Node {
   if (isHydrating()) {
     const slot = claimSlotIfNext();
     if (slot) {
-      pushFrame(slot, 0);
+      pushFrame(slot, 0, true);
       try {
-        fn();
+        settle(slot, [placeResult(fn())], null, null);
       } finally {
         popFrame();
       }
       return slot;
     }
-    const result = fn();
-    if (result.nodeType === DOCUMENT_FRAGMENT) {
-      // The branch's nodes were adopted in place (the fragment itself is
-      // empty). If the active adoption frame is a `<mkt-slot>` — the
-      // caller's `_insert` navigated to a server-wrapped multi-root slot
-      // and framed it before running us — that slot is the branch's
-      // swappable root.
-      const parent = currentFrameParent();
-      if (isMktSlot(parent)) return parent as HTMLElement;
-    }
-    return result;
+    const render = (): Node => adoptedRoot(placeResult(fn()), isRow);
+    // All of a slot that the caller has entered may be this branch's.
+    return isRow || atEmptyBranch() || !enteredSlot() ? withinBranch(render) : render();
   }
-  return toSingleRoot(fn());
+  const root = toSingleRoot(fn());
+  if (isSSR()) {
+    if (isRow) markRow(root);
+    else markRoot(root, 'branch');
+  }
+  return root;
 }
 
 /**
@@ -122,17 +209,47 @@ function renderBranchTracked(fn: () => Node): Node {
  * later updates on `marker.parentNode`, so a detached marker (e.g. from an
  * empty list, which adopts no nodes) silently ignores every future update.
  */
-function anchorHydratedMarker(marker: Comment): void {
+export function anchorHydratedMarker(marker: Comment): void {
   const next = peekNext();
   if (next && next.nodeType === 8 && (next as Comment).data === marker.data) {
     adoptNext();
     next.parentNode!.replaceChild(marker, next);
     return;
   }
-  const parent = next?.parentNode ?? currentFrameParent();
-  if (!parent) return;
-  if (next) parent.insertBefore(marker, next);
-  else parent.appendChild(marker);
+  insertAtCursor(marker);
+}
+
+/** Hydrate a list: `adopt` claims the server's rows and returns them; `marker` goes after them. */
+function adoptList(marker: Comment, adopt: () => NodeHolder[]): void {
+  const rows = withinList(marker.data, adopt);
+  placeListMarker(marker);
+  setAdoptedNodes(marker, [...rows.map((row) => row.node), marker]);
+}
+
+/**
+ * Server only: the content of a list that was empty until its data arrived is
+ * about to go in front of its `marker`. If that is the root of something, wrap
+ * it like `toSingleRoot` does with a list that has rows from the start, since
+ * that is what the client looks for. The serializer knows where it may not be
+ * an element.
+ */
+export function growOnServer(marker: NodeHolder): void {
+  const { node, outer } = marker;
+  if (outer?.node !== node) return;
+  const slot = createSlot([]);
+  _swapNode(outer, slot);
+  slot.appendChild(node);
+}
+
+/** Put a freshly rendered branch in place of the current one. */
+function swapBranch(current: NodeHolder, next: Node): void {
+  // The first branch of a hydrated page has nothing in the page to replace.
+  if (
+    isHydrating() && !current.node.parentNode && !next.parentNode && next.nodeType === 8
+  ) {
+    placeEmptyBranch(next as Comment);
+  }
+  _swapNode(current, next);
 }
 
 /**
@@ -197,15 +314,16 @@ export function show<T>(
     return showKeepAlive(when, render, fallback);
   }
 
-  let currentNode: Node = document.createComment('show');
   let currentScope: Scope | null = null;
   let currentBranch: 'render' | 'fallback' | 'none' = 'none';
   let currentValue: unknown = undefined;
-  const scoped = !options?.static;
+  // The server has to know when a branch ends (see `markRoot`).
+  const scoped = !options?.static || isSSR();
   // Branches outlive the effect run that mounts them (the effect re-runs
   // without swapping when the value is unchanged), so they belong to the
   // owner rather than the effect's per-run scope.
   const owner = getCurrentScope();
+  const current = _holdNode(document.createComment('show'), owner);
 
   renderEffect(() => runWithOwner(owner, () => {
     const value = when();
@@ -218,8 +336,8 @@ export function show<T>(
       newBranch === currentBranch &&
       (newBranch !== 'render' || Object.is(value, currentValue))
     ) {
-      if (isHydrating() && !currentNode.parentNode) {
-        anchorHydratedMarker(currentNode as Comment);
+      if (isHydrating() && !current.node.parentNode) {
+        placeEmptyBranch(current.node as Comment);
       }
       return;
     }
@@ -246,19 +364,12 @@ export function show<T>(
       newNode = document.createComment('show:empty');
     }
 
-    // Swap in DOM
-    currentNode = _latestNode(currentNode);
-    if (currentNode.parentNode) {
-      currentNode.parentNode.replaceChild(newNode!, currentNode);
-    } else if (isHydrating() && !newNode!.parentNode && newNode!.nodeType === 8) {
-      anchorHydratedMarker(newNode as Comment);
-    }
-    currentNode = newNode!;
+    swapBranch(current, newNode);
     currentBranch = newBranch;
     currentValue = value;
   }));
 
-  return currentNode;
+  return current.node;
 }
 
 /**
@@ -292,9 +403,11 @@ function showKeepAlive<T>(
 
   let renderedWrapper: HTMLDivElement | null = null;
   let fallbackWrapper: HTMLDivElement | null = null;
+  setContent(marker, () => getContent().slice(0, -1));
   let hydrated = false;
   // Both branches are retained across runs, so they belong to the owner.
   const owner = getCurrentScope();
+  const onServer = isSSR() ? _holdNode(marker, owner) : null;
 
   renderEffect(() => runWithOwner(owner, () => {
     const value = when();
@@ -305,37 +418,49 @@ function showKeepAlive<T>(
     // picks up its children.
     if (hydrating && !hydrated) {
       hydrated = true;
-      const adopted = adoptNext();
+      const next = peekNext();
       const wrapper =
-        adopted && adopted.nodeType === 1 && (adopted as Element).tagName.toUpperCase() === 'DIV'
-          ? (adopted as HTMLDivElement)
+        next && next.nodeType === 1 && (next as Element).tagName.toUpperCase() === 'DIV'
+          ? (next as HTMLDivElement)
           : null;
-      if (wrapper) {
-        pushFrame(wrapper, 0);
+      if (wrapper && (value || fallback)) {
+        adoptNext();
+        pushFrame(wrapper, 0, true);
         try {
           if (value) {
             renderedWrapper = wrapper;
-            // Return value discarded: the adopted node is already wrapper's
-            // child. The call exists only to let render's JSX wire events.
-            untrack(() => render(value as NonNullable<T>));
+            // The adopted node is already wrapper's child. The call exists
+            // only to let render's JSX wire events.
+            settle(wrapper, [placeResult(untrack(() => render(value as NonNullable<T>)))], null, null);
           } else if (fallback) {
             fallbackWrapper = wrapper;
-            untrack(fallback);
+            settle(wrapper, [placeResult(untrack(fallback))], null, null);
           }
         } finally {
           popFrame();
         }
-        anchorHydratedMarker(marker);
+        placeListMarker(marker);
+        setAdoptedNodes(marker, [wrapper, marker]);
         return;
       }
-      // Wrapper missing (falsy value with no fallback, so the server only
-      // emitted the marker): anchor it, then fall through to the
-      // fresh-build path so later truthy values have a parent to render into.
-      anchorHydratedMarker(marker);
+      // The client or the server renders nothing. Anchor the marker, which
+      // removes a wrapper of the server, and build what the client has.
+      placeListMarker(marker);
+      if (value || fallback) withoutHydration(() => toggle(value));
+      setAdoptedNodes(marker, getContent());
+      return;
     }
+    toggle(value);
+  }));
 
-    const parent = marker.parentNode;
-    if (!parent) return;
+  function getContent(): Node[] {
+    return [renderedWrapper, fallbackWrapper, marker].filter((node) => node !== null);
+  }
+
+  function toggle(value: T | null | undefined | false | 0 | ''): void {
+
+    if (onServer && !renderedWrapper && !fallbackWrapper && (value || fallback)) growOnServer(onServer);
+    const parent = parentOfMarker(marker);
 
     if (value) {
       if (!renderedWrapper) {
@@ -356,7 +481,7 @@ function showKeepAlive<T>(
       if (renderedWrapper) renderedWrapper.style.display = 'none';
       if (fallbackWrapper) fallbackWrapper.style.display = 'contents';
     }
-  }));
+  }
 
   return container;
 }
@@ -466,9 +591,9 @@ export function each<T>(
         return frag;
       })();
 
-  type ItemEntry = {
-    node: Node;
-    scope: Scope | null;
+  // A row or fallback always has our marker next to it, so nothing outside can
+  // have it as its root, but something inside may swap it.
+  type ItemEntry = NodeHolder & {
     item: T;
     key: unknown;
     /** Null when the row function takes no index argument. */
@@ -478,7 +603,7 @@ export function each<T>(
   };
 
   let entries: ItemEntry[] = [];
-  let fallbackEntry: { node: Node; scope: Scope | null } | null = null;
+  let fallbackEntry: NodeHolder | null = null;
   const keyFn = options?.key ?? ((item: T) => item);
   let hydrated = false;
 
@@ -498,9 +623,9 @@ export function each<T>(
 
     if (!usesIndex) {
       const scope = createLazyScope(() => {
-        node = renderBranch(() => (render as (item: unknown) => Node)(itemArg));
+        node = renderBranch(() => (render as (item: unknown) => Node)(itemArg), true);
       });
-      return { node: node!, scope, item, key, setIndex: null, setItem };
+      return followNode({ node: node!, scope, outer: null, item, key, setIndex: null, setItem });
     }
     let indexValue = i;
     let getIndex: (() => number) | null = null;
@@ -518,9 +643,9 @@ export function each<T>(
       setIndexImpl?.(next);
     };
     const scope = createLazyScope(() => {
-      node = renderBranch(() => (render as (item: unknown, index: () => number) => Node)(itemArg, index));
+      node = renderBranch(() => (render as (item: unknown, index: () => number) => Node)(itemArg, index), true);
     });
-    return { node: node!, scope, item, key, setIndex, setItem };
+    return followNode({ node: node!, scope, outer: null, item, key, setIndex, setItem });
   };
 
   if (options?.static) {
@@ -537,26 +662,37 @@ export function each<T>(
     // While hydrating, rendering adopts the server's rows in place and the
     // fragments built here stay empty.
     const frag = document.createDocumentFragment();
+    const adopted: Node[] = [];
+    if (hydrating) setAdoptedNodes(frag, adopted);
     if (items.length === 0 && fallback) {
       let fallbackNode: Node;
       createLazyScope(() => {
         fallbackNode = untrack(fallback!);
       });
-      if (!hydrating) frag.appendChild(fallbackNode!);
+      if (hydrating) adopted.push(...getAdoptedNodes(fallbackNode!));
+      else frag.appendChild(fallbackNode!);
       return frag;
     }
     for (let i = 0; i < items.length; i++) {
       const node = createStaticNode(items[i], i);
-      if (!hydrating) frag.appendChild(node);
+      if (hydrating) adopted.push(...getAdoptedNodes(node));
+      else frag.appendChild(node);
     }
     return frag;
   }
 
+  setContent(marker, (onlyFirst) => {
+    const rows = fallbackEntry ? [fallbackEntry] : entries;
+    return (onlyFirst ? rows.slice(0, 1) : rows).map((row) => row.node);
+  });
+
   const disposeEntry = (entry: ItemEntry): void => {
-    if (entry.node.parentNode) {
-      entry.node.parentNode.removeChild(entry.node);
-    }
+    removeNode(entry.node);
+    endEntry(entry);
+  };
+  const endEntry = (entry: NodeHolder): void => {
     entry.scope?.dispose();
+    entry.ended = true;
   };
 
   // Remove every row. When the rows (plus our marker) are the parent's
@@ -568,12 +704,12 @@ export function each<T>(
     if (
       entries.length > 1 &&
       parent.lastChild === marker &&
-      parent.firstChild === entries[0].node &&
+      parent.firstChild === firstNodeOf(entries[0].node) &&
       entries[entries.length - 1].node.nextSibling === marker
     ) {
       parent.textContent = '';
       parent.appendChild(marker);
-      for (const entry of entries) entry.scope?.dispose();
+      entries.forEach(endEntry);
     } else {
       for (const entry of entries) disposeEntry(entry);
     }
@@ -583,6 +719,12 @@ export function each<T>(
   // Rows are reused across runs, so they belong to the owner rather than
   // the effect's per-run scope.
   const owner = getCurrentScope();
+  const onServer = isSSR() ? _holdNode(marker, owner) : null;
+  // A row without a scope does not know that the list is gone.
+  owner?.addCleanup(() => {
+    for (const entry of entries) entry.ended = true;
+    if (fallbackEntry) fallbackEntry.ended = true;
+  });
 
   renderEffect(() => runWithOwner(owner, () => {
     const items = list();
@@ -592,16 +734,17 @@ export function each<T>(
     // runs fire from signal changes long after `_insert` has popped.
     if (hydrating && !hydrated) {
       hydrated = true;
-      if (items.length === 0) {
-        // Adopt the server-rendered fallback (if any) in place.
-        if (fallback) {
+      adoptList(marker, () => {
+        if (items.length === 0) {
+          // Adopt the server-rendered fallback (if any) in place.
+          if (!fallback) return [];
           let fallbackNode: Node;
           const scope = createLazyScope(() => {
-            fallbackNode = renderBranch(fallback!);
+            fallbackNode = renderBranch(fallback!, true);
           });
-          fallbackEntry = { node: fallbackNode!, scope };
+          fallbackEntry = followNode({ node: fallbackNode!, scope, outer: null });
+          return [fallbackEntry];
         }
-      } else {
         // The adopted items are already in the real parent via
         // cloneNode → adoptNext.
         const fresh: ItemEntry[] = new Array(items.length);
@@ -610,27 +753,20 @@ export function each<T>(
           fresh[i] = createEntry(item, i, keyFn(item, i));
         }
         entries = fresh;
-      }
-      // The cursor now sits just past the adopted rows / fallback, where
-      // the server put its `<!--each-->` marker.
-      anchorHydratedMarker(marker);
+        return fresh;
+      });
       return;
     }
 
-    const parent = marker.parentNode;
-    if (!parent) return;
-
-    if (__DEV__) {
-      for (const entry of entries) entry.node = _latestNode(entry.node);
-      if (fallbackEntry) fallbackEntry.node = _latestNode(fallbackEntry.node);
+    if (onServer && !fallbackEntry && entries.length === 0 && (items.length > 0 || fallback)) {
+      growOnServer(onServer);
     }
+    const parent = parentOfMarker(marker);
 
     // Remove fallback if it exists
     if (fallbackEntry) {
-      if (fallbackEntry.node.parentNode) {
-        fallbackEntry.node.parentNode.removeChild(fallbackEntry.node);
-      }
-      fallbackEntry.scope?.dispose();
+      removeNode(fallbackEntry.node);
+      endEntry(fallbackEntry);
       fallbackEntry = null;
     }
 
@@ -642,8 +778,8 @@ export function each<T>(
       const scope = createLazyScope(() => {
         fallbackNode = renderBranch(fallback!);
       });
-      parent.insertBefore(fallbackNode!, marker);
-      fallbackEntry = { node: fallbackNode!, scope };
+      fallbackEntry = followNode({ node: fallbackNode!, scope, outer: null });
+      placeNode(parent, fallbackNode!, marker);
       return;
     }
 
@@ -668,9 +804,9 @@ export function each<T>(
         }
         const entry = createEntry(item, i, key);
         fresh[i] = entry;
-        frag.appendChild(entry.node);
+        placeNode(frag, entry.node, null);
       }
-      parent.insertBefore(frag, marker);
+      placeNode(parent, frag, marker);
       entries = fresh;
       return;
     }
@@ -736,7 +872,7 @@ export function each<T>(
       if (shift !== 0) entry.setIndex?.(i);
       newEntries[i] = entry;
     }
-    const anchor: Node = newEnd + 1 < newLength ? newEntries[newEnd + 1].node : marker;
+    const anchor: Node = newEnd + 1 < newLength ? firstNodeOf(newEntries[newEnd + 1].node) : marker;
 
     if (start > oldEnd) {
       // Pure insertion between prefix and suffix, as one DOM insert.
@@ -745,9 +881,9 @@ export function each<T>(
         const item = items[i];
         const entry = createEntry(item, i, keyFn(item, i));
         newEntries[i] = entry;
-        frag.appendChild(entry.node);
+        placeNode(frag, entry.node, null);
       }
-      parent.insertBefore(frag, anchor);
+      placeNode(parent, frag, anchor);
     } else if (start > newEnd) {
       // Pure removal.
       for (let i = start; i <= oldEnd; i++) disposeEntry(entries[i]);
@@ -801,8 +937,8 @@ export function each<T>(
           for (let i = start; i <= oldEnd; i++) disposeEntry(entries[i]);
         }
         const frag = document.createDocumentFragment();
-        for (let i = start; i <= newEnd; i++) frag.appendChild(newEntries[i].node);
-        parent.insertBefore(frag, anchor);
+        for (let i = start; i <= newEnd; i++) placeNode(frag, newEntries[i].node, null);
+        placeNode(parent, frag, anchor);
       } else {
         // Dispose removed entries (any old middle entry not reused).
         for (let i = start; i <= oldEnd; i++) {
@@ -814,9 +950,9 @@ export function each<T>(
           // nodes without running LIS.
           let nextRef: Node = anchor;
           for (let j = middleLength - 1; j >= 0; j--) {
-            const node = newEntries[start + j].node;
-            if (sources[j] === -1) parent.insertBefore(node, nextRef);
-            nextRef = node;
+            let node = newEntries[start + j].node;
+            if (sources[j] === -1) node = placeNode(parent, node, nextRef);
+            nextRef = firstNodeOf(node);
           }
         } else {
           // Compute LIS of `sources` (ignoring -1 entries). Any reused entry
@@ -828,16 +964,16 @@ export function each<T>(
           let lisPtr = lisIndices.length - 1;
           let nextRef: Node = anchor;
           for (let j = middleLength - 1; j >= 0; j--) {
-            const node = newEntries[start + j].node;
+            let node = newEntries[start + j].node;
             if (sources[j] !== -1 && lisPtr >= 0 && lisIndices[lisPtr] === j) {
               // In the LIS: leave in place, but it still anchors nextRef for
               // items to its left. DOM order of LIS nodes is already correct
               // relative to each other because LIS is increasing in oldIndex.
               lisPtr--;
             } else if (node.nextSibling !== nextRef) {
-              parent.insertBefore(node, nextRef);
+              node = placeNode(parent, node, nextRef);
             }
-            nextRef = node;
+            nextRef = firstNodeOf(node);
           }
         }
       }
@@ -914,10 +1050,10 @@ export function switchMatch<T extends string | number>(
   value: () => T,
   cases: Partial<Record<T, () => Node>> & { default?: () => Node }
 ): Node {
-  let currentNode: Node = document.createComment('switch');
   let currentScope: Scope | null = null;
   let currentCase: T | 'default' | null = null;
   const owner = getCurrentScope();
+  const current = _holdNode(document.createComment('switch'), owner);
 
   renderEffect(() => runWithOwner(owner, () => {
     const val = value();
@@ -952,17 +1088,11 @@ export function switchMatch<T extends string | number>(
       newNode = document.createComment('switch:empty');
     }
 
-    currentNode = _latestNode(currentNode);
-    if (currentNode.parentNode) {
-      currentNode.parentNode.replaceChild(newNode!, currentNode);
-    } else if (isHydrating() && !newNode!.parentNode && newNode!.nodeType === 8) {
-      anchorHydratedMarker(newNode as Comment);
-    }
-    currentNode = newNode!;
+    swapBranch(current, newNode);
     currentCase = val;
   }));
 
-  return currentNode;
+  return current.node;
 }
 
 type AnyComponent = (props: Record<string, unknown>) => Node | null;
@@ -997,27 +1127,26 @@ export function Dynamic(props: DynamicProps): Node {
     });
   }
 
-  let currentNode: Node = document.createComment('dynamic');
   let currentComp: AnyComponent | null | undefined = undefined;
   let currentScope: Scope | null = null;
   const owner = getCurrentScope();
+  const current = _holdNode(document.createComment('dynamic'), owner);
 
   renderEffect(() => runWithOwner(owner, () => {
     const Comp = props.component;
     if (Comp === currentComp) {
-      if (isHydrating() && !currentNode.parentNode) {
-        anchorHydratedMarker(currentNode as Comment);
+      if (isHydrating() && !current.node.parentNode) {
+        placeEmptyBranch(current.node as Comment);
       }
       return;
     }
 
+    // This disposes the component too. Not by its node: that may carry the
+    // scope of a component around us, whose root it is as well.
     if (currentScope) {
       currentScope.dispose();
       currentScope = null;
     }
-    // Also dispose the previous rendered node's component scope if it was one.
-    currentNode = _latestNode(currentNode);
-    disposeComponent(currentNode);
 
     let newNode: Node;
     if (!Comp) {
@@ -1030,14 +1159,9 @@ export function Dynamic(props: DynamicProps): Node {
       newNode = instance!;
     }
 
-    if (currentNode.parentNode) {
-      currentNode.parentNode.replaceChild(newNode, currentNode);
-    } else if (isHydrating() && !newNode.parentNode && newNode.nodeType === 8) {
-      anchorHydratedMarker(newNode as Comment);
-    }
-    currentNode = newNode;
+    swapBranch(current, newNode);
     currentComp = Comp;
   }));
 
-  return currentNode;
+  return current.node;
 }

@@ -32,7 +32,7 @@ export function GridCol(userProps: GridColProps = {}): HTMLElement {
       else el.style.order = '';
     });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
     assignRef(props.ref, el);
   });
 }
@@ -55,7 +55,7 @@ export function Grid(userProps: GridProps = {}): HTMLElement {
       else el.style.alignItems = '';
     });
 
-    appendChildren(el, props.children);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

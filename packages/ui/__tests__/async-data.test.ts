@@ -88,10 +88,8 @@ describe('createAsyncDataController', () => {
 
   it('flips onLoading around the fetch window', async () => {
     const loadingStates: boolean[] = [];
-    const fetcher = vi.fn().mockImplementation(async () => {
-      await nextTick(10);
-      return ['done'];
-    });
+    let finish!: (data: string[]) => void;
+    const fetcher = vi.fn(() => new Promise<string[]>((resolve) => { finish = resolve; }));
 
     const ctrl = createAsyncDataController(fetcher, {
       debounceMs: 0,
@@ -100,9 +98,11 @@ describe('createAsyncDataController', () => {
     });
 
     ctrl.request('go');
-    await nextTick(30);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+    expect(loadingStates).toEqual([true]);
 
-    expect(loadingStates).toEqual([true, false]);
+    finish(['done']);
+    await vi.waitFor(() => expect(loadingStates).toEqual([true, false]));
     ctrl.dispose();
   });
 });

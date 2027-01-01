@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
@@ -45,9 +46,7 @@ export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
             w.style.removeProperty('--_ti-left-w');
           }
         });
-        // Only append on fresh render - on hydration the icon is
-        // already sitting inside the adopted section.
-        if (!section.firstChild) section.appendChild(leftSection);
+        appendChildren(section, leftSection);
       });
     }
 
@@ -146,7 +145,7 @@ export function TextInput(userProps: TextInputProps = {}): HTMLDivElement {
             w.style.removeProperty('--_ti-right-w');
           }
         });
-        if (!section.firstChild) section.appendChild(rightSection);
+        appendChildren(section, rightSection);
       });
     }
   });

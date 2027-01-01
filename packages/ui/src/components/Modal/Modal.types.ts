@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, MikataContent, ClassNamesInput } from '../../types';
 
 export type ModalParts = 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'footer' | 'close';
 export type ModalSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full';
@@ -26,6 +26,6 @@ export interface ModalProps extends MikataBaseProps {
   withCloseButton?: boolean;
   /** Class names for individual parts */
   classNames?: Partial<Record<ModalParts, string>>;
-  /** Modal body content */
-  children: Node;
+  /** Modal body content: text, nodes, or a mix */
+  children: MikataContent;
 }

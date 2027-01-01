@@ -26,8 +26,7 @@ import {
   setCurrentScope,
   type Scope,
 } from '@mikata/reactivity';
-import { _createComponent, disposeComponent } from './component';
-import { _latestNode } from './replaced-nodes';
+import { _createComponent } from './component';
 
 /**
  * Options for lazy().
@@ -111,7 +110,6 @@ export function lazy<P extends Record<string, unknown>>(
     container.style.display = 'contents';
 
     let currentScope: Scope | null = null;
-    let currentNode: Node | null = null;
     // Capture the scope that owned us at call time so the post-load
     // swap sees the same context chain (router, loader data, etc.)
     // even though it fires from a microtask where `currentScope` would
@@ -135,13 +133,11 @@ export function lazy<P extends Record<string, unknown>>(
       if (options?.fallback) {
         currentScope = runInOwner(() =>
           createScope(() => {
-            currentNode = options.fallback!();
-            container.appendChild(currentNode);
+            container.appendChild(options.fallback!());
           }),
         );
       } else {
-        currentNode = document.createComment('lazy:loading');
-        container.appendChild(currentNode);
+        container.appendChild(document.createComment('lazy:loading'));
       }
     }
 
@@ -150,17 +146,13 @@ export function lazy<P extends Record<string, unknown>>(
       if (options?.error) {
         currentScope = runInOwner(() =>
           createScope(() => {
-            currentNode = options.error!(err, retry);
-            container.appendChild(currentNode);
+            container.appendChild(options.error!(err, retry));
           }),
         );
       } else {
-        if (__DEV__) {
-          currentNode = document.createComment(`lazy:error - ${err.message}`);
-        } else {
-          currentNode = document.createComment('lazy:error');
-        }
-        container.appendChild(currentNode);
+        container.appendChild(
+          document.createComment(__DEV__ ? `lazy:error - ${err.message}` : 'lazy:error'),
+        );
       }
     }
 
@@ -169,24 +161,19 @@ export function lazy<P extends Record<string, unknown>>(
       if (resolved) {
         currentScope = runInOwner(() =>
           createScope(() => {
-            currentNode = _createComponent(resolved!, props);
-            container.appendChild(currentNode);
+            container.appendChild(_createComponent(resolved!, props));
           }),
         );
       }
     }
 
     function clear() {
-      if (currentNode) currentNode = _latestNode(currentNode);
-      if (currentNode && currentNode.parentNode) {
-        disposeComponent(currentNode);
-        currentNode.parentNode.removeChild(currentNode);
-      }
+      // Everything in the container is ours, however many nodes it became.
+      container.textContent = '';
       if (currentScope) {
         currentScope.dispose();
         currentScope = null;
       }
-      currentNode = null;
     }
 
     function finishLoad() {

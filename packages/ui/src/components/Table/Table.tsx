@@ -75,6 +75,9 @@ export function Table<T extends Record<string, any>>(userProps: TableProps<T>): 
           });
         });
       }
+      const empty = existingTable.querySelector('.mkt-table__empty');
+      const emptyState = empty && props.emptyState;
+      if (emptyState instanceof Node) empty!.replaceChildren(emptyState);
       assignRef(props.ref, wrapper);
       return;
     }

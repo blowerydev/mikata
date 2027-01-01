@@ -96,6 +96,8 @@ export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement 
       const existingInputs = root.querySelectorAll<HTMLInputElement>('.mkt-segmented-control__input');
       existing.forEach((label, i) => {
         labels.push(label);
+        const content = (props.data[i] as SegmentedControlItem).label;
+        if (content instanceof Node) label.replaceChildren(content);
         const input = existingInputs[i];
         if (!input) return;
         inputs.push(input);

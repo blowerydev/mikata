@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { renderChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { KbdProps } from './Kbd.types';
@@ -14,12 +15,7 @@ export function Kbd(userProps: KbdProps = {}): HTMLElement {
     });
     renderEffect(() => { el.dataset.size = props.size ?? 'sm'; });
 
-    renderEffect(() => {
-      const c = props.children;
-      if (c == null) el.textContent = '';
-      else if (typeof c === 'string') el.textContent = c;
-      else el.replaceChildren(c);
-    });
+    renderChildren(el, props);
 
     assignRef(props.ref, el);
   });

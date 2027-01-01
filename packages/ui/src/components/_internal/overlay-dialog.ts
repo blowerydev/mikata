@@ -1,13 +1,13 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { isSSR } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { createBodyPortal, insertChildren } from './body-portal';
 import { pushDialog } from './dialog-stack';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { uniqueId } from '../../utils/unique-id';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
 import { assignRef } from '../../utils/merge-refs';
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export type OverlayDialogParts =
   | 'root' | 'overlay' | 'content' | 'header' | 'title' | 'body' | 'footer' | 'close';
@@ -23,7 +23,7 @@ export interface OverlayDialogProps extends MikataBaseProps {
   onClose: () => void;
   withCloseButton?: boolean;
   classNames?: Partial<Record<OverlayDialogParts, string>>;
-  children: Node;
+  children: MikataContent;
 }
 
 export interface OverlayDialogOptions {
@@ -41,20 +41,18 @@ export interface OverlayDialogOptions {
  * button, then body) appended to `document.body`, with focus trap, scroll
  * lock and Escape / outside-click closing. Returns the Comment that holds
  * the component's slot in its parent.
- *
- * Only the Comment lives in the component's logical slot in the SSR tree,
- * which hydrates via the adoption cursor automatically (Comment nodes are
- * nodeType 8 and adoptNext handles them). Nothing to route through
- * `adoptElement` since there's no SSR-emitted portal content to adopt.
  */
 export function createOverlayDialog(options: OverlayDialogOptions): Comment {
+  return createBodyPortal(options.block, () => mountOverlayDialog(options));
+}
+
+function mountOverlayDialog(options: OverlayDialogOptions): void {
   const { block, props } = options;
 
   // `title`, `children`, `withCloseButton`, `closeOnClickOutside`,
   // `closeOnEscape` are structural — they decide which DOM nodes and
   // listeners exist.
   const title = props.title;
-  const children = props.children;
   const withCloseButton = props.withCloseButton ?? true;
   const closeOnClickOutside = props.closeOnClickOutside ?? true;
   const closeOnEscape = props.closeOnEscape ?? true;
@@ -62,10 +60,6 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
 
   const id = uniqueId(block.replace(/^mkt-/, ''));
   const labels = useUILabels();
-
-  if (isSSR() || !document.body) {
-    return document.createComment(block);
-  }
 
   const overlay = document.createElement('div');
   renderEffect(() => {
@@ -134,7 +128,7 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
   renderEffect(() => {
     body.className = mergeClasses(`${block}__body`, props.classNames?.body);
   });
-  body.appendChild(children);
+  insertChildren(body, props);
   content.appendChild(body);
 
   if (props.footer) {
@@ -158,6 +152,4 @@ export function createOverlayDialog(options: OverlayDialogOptions): Comment {
 
   const isTop = pushDialog(root, content, closeOnEscape ? onClose : undefined);
   assignRef(props.ref, content);
-
-  return document.createComment(block);
 }

@@ -1,5 +1,6 @@
 import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement, onMount } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { SpoilerProps } from './Spoiler.types';
@@ -25,8 +26,7 @@ export function Spoiler(userProps: SpoilerProps): HTMLElement {
         content.className = mergeClasses('mkt-spoiler__content', props.classNames?.content);
       });
       content.style.maxHeight = `${maxHeight}px`;
-      const children = props.children;
-      if (children && children.parentNode !== content) content.appendChild(children);
+      appendChildren(content, () => props.children);
     });
 
     // The show/hide control is a client-only affordance - SSR can't

@@ -22,7 +22,7 @@ import {
 import { renderBranch } from './control-flow';
 import { resolveChildren } from './error-boundary';
 import { withoutHydration } from './adopt';
-import { _latestNode } from './replaced-nodes';
+import { _holdNode, _swapNode, replaceNode } from './replaced-nodes';
 import { isSSR } from './env';
 
 /**
@@ -137,11 +137,13 @@ export function Suspense(props: SuspenseProps): Node {
       ),
     );
   });
+  // Either may swap its root while it waits, also when it is not in the page.
+  const owner = getCurrentScope();
+  const child = _holdNode(childNode, owner);
+  const current = _holdNode(fallbackNode, owner);
   // Hydration: the children adopted the server's nodes in place. Swap the
   // fallback in over them until the data arrives.
-  if (childNode.parentNode) {
-    childNode.parentNode.replaceChild(fallbackNode, childNode);
-  }
+  replaceNode(childNode, fallbackNode);
 
   // Per-boundary out-of-order streaming: during `renderToStream()`, wrap only
   // this Suspense boundary's fallback in a replaceable slot so the outer
@@ -149,22 +151,16 @@ export function Suspense(props: SuspenseProps): Node {
   if (isSSR()) {
     const collector = findSSRStreamCollector();
     if (collector) {
-      return collector.registerBoundary(fallbackNode, () => _latestNode(childNode), ready);
+      return collector.registerBoundary(fallbackNode, () => child.node, ready);
     }
   }
 
-  let currentNode: Node = fallbackNode;
   renderEffect(() => {
-    if (!ready() || currentNode === childNode) return;
-    currentNode = _latestNode(currentNode);
-    const parent = currentNode.parentNode;
-    if (!parent) return;
-    childNode = _latestNode(childNode);
-    parent.replaceChild(childNode, currentNode);
-    currentNode = childNode;
-    fallbackScope?.dispose();
+    if (!ready() || !fallbackScope) return;
+    _swapNode(current, child.node);
+    fallbackScope.dispose();
     fallbackScope = null;
   });
 
-  return fallbackNode;
+  return current.node;
 }
