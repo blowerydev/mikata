@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type ScrollAreaParts = 'root' | 'viewport' | 'scrollbar' | 'thumb';
 
@@ -20,6 +20,6 @@ export interface ScrollAreaProps extends MikataBaseProps {
   /** Keep space for the scrollbar, so the content doesn't move when one appears */
   offsetScrollbars?: boolean;
   classNames?: ClassNamesInput<ScrollAreaParts>;
-  children: Node | Node[];
+  children: MikataContent;
   onScrollPositionChange?: (pos: { x: number; y: number }) => void;
 }

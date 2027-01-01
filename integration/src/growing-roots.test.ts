@@ -291,11 +291,11 @@ describe.each([['empty', []], ['with rows', [9]]] as [string, number[]][])('a li
     flushSync();
     await finish();
     expectText(() => {}, '123111213212223z');
-    // Row 2 is on its way out in front of the others, and moves and goes with them.
-    expectText(() => setItems([1, 3]), '213121113222123z');
-    expectText(() => setGroups([2, 1]), '213222123121113z');
-    expectText(() => setOn(false), '222123121113z');
-    expectText(() => setGroups([1]), '121113z');
+    // Row 2 is on its way out between the others, and moves and goes with them.
+    expectText(() => setItems([1, 3]), '123111213212223z');
+    expectText(() => setGroups([2, 1]), '123212223111213z');
+    expectText(() => setOn(false), '212223111213z');
+    expectText(() => setGroups([1]), '111213z');
     await finish();
     expectText(() => {}, '1113z');
     expectText(() => setOn(true), '131113z');

@@ -27,6 +27,9 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent } from './component';
+import { isSSR } from './env';
+import { hydration, isHydrating } from './hydration';
+import { markWrapper } from './server-marks';
 
 /**
  * Options for lazy().
@@ -59,6 +62,9 @@ export type LazyComponentFn<P extends Record<string, unknown>> = ((
 ) => Node) & {
   preload(): Promise<void>;
 };
+
+/** On the element of a component that the server did not have yet. */
+const LOADING_ATTRIBUTE = 'data-mkt-loading';
 
 /**
  * Create a lazy-loaded component wrapper.
@@ -108,6 +114,11 @@ export function lazy<P extends Record<string, unknown>>(
     // Create a placeholder that swaps when loaded
     const container = document.createElement('div');
     container.style.display = 'contents';
+    if (isSSR()) {
+      container.setAttribute(LOADING_ATTRIBUTE, '');
+      markWrapper(container);
+    }
+    let showsServerContent = false;
 
     let currentScope: Scope | null = null;
     // Capture the scope that owned us at call time so the post-load
@@ -142,6 +153,7 @@ export function lazy<P extends Record<string, unknown>>(
     }
 
     function renderError(err: Error) {
+      if (showsServerContent && !options?.error) return;
       clear();
       if (options?.error) {
         currentScope = runInOwner(() =>
@@ -169,6 +181,7 @@ export function lazy<P extends Record<string, unknown>>(
 
     function clear() {
       // Everything in the container is ours, however many nodes it became.
+      showsServerContent = false;
       container.textContent = '';
       if (currentScope) {
         currentScope.dispose();
@@ -192,8 +205,17 @@ export function lazy<P extends Record<string, unknown>>(
       load().then(finishLoad);
     }
 
-    // Show fallback while loading
-    renderFallback();
+    // The server may have rendered the component, and then that is better to
+    // show while loading than the fallback.
+    const next = isHydrating() ? (hydration!.peekNext() as Element | null) : null;
+    if (next?.nodeType === 1 && !next.hasAttribute(LOADING_ATTRIBUTE)) {
+      hydration!.adoptNext();
+      next.parentNode!.insertBefore(container, next);
+      container.appendChild(next);
+      showsServerContent = true;
+    } else {
+      renderFallback();
+    }
 
     // Start loading
     load().then(finishLoad);

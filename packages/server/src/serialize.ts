@@ -41,7 +41,7 @@ const NO_SLOT_PARENTS = new Set([
  * would not draw what is in the element.
  */
 function needsComments(node: SNode): boolean {
-  if (node._position) return true;
+  if (node._role === 'position') return true;
   let parent = node.parentNode as SElement | null;
   while (parent?._lowerTag === 'mkt-slot') parent = parent.parentNode as SElement | null;
   if (parent && NO_SLOT_PARENTS.has(parent._lowerTag)) return true;
@@ -59,7 +59,7 @@ function needsComments(node: SNode): boolean {
  */
 function wrapInSlot(node: SNode, tag: string, content: string): string {
   return needsComments(node)
-    ? `<!--${tag.slice(1)}-->${content}<!--/mkt-slot-->`
+    ? `<!--${tag.slice(1).replace(/>/g, '&gt;')}-->${content}<!--/mkt-slot-->`
     : `${tag}>${content}</mkt-slot>`;
 }
 
@@ -161,9 +161,15 @@ function serializeElement(el: SElement): string {
   for (let i = 0; i < kids.length; i++) {
     const kid = kids[i]!;
     content += serializeNode(kid);
-    if ((kid as SElement)._lowerTag === 'mkt-slot' || (kid._owners && kid.nodeType === TEXT_NODE)) {
+    if ((kid as SElement)._lowerTag === 'mkt-slot' || kid._role === 'wrapper' || (kid._owners && kid.nodeType === TEXT_NODE)) {
       hasComments ||= needsComments(kid);
     }
+  }
+  if (el._role !== null && needsComments(el)) {
+    if (el._role === 'wrapper') return wrapInSlot(el, out.replace('<div', '<mkt-slot div'), content);
+    // The only elements that a table may have in between rows.
+    const id = escapeAttr(el.getAttribute('id')!);
+    return `<template id="${id}"></template>${content}<template id="${id}_end"></template>`;
   }
   // Lets hydration find the comments without a search through the page.
   if (hasComments) out += ' data-mkt-slots';

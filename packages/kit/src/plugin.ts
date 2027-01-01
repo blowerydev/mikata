@@ -99,6 +99,11 @@ export interface MikataKitOptions {
      * fails the build; `'skip'` logs a warning and continues.
      */
     fallback?: 'error' | 'skip';
+    /**
+     * Hydrate every page once after rendering it, and fail the build if that
+     * does not work. Takes about as long as rendering. Default: `true`.
+     */
+    verifyHydration?: boolean;
   };
   /**
    * Stylesheets to inject as render-blocking `<link rel="stylesheet">`
@@ -445,6 +450,7 @@ export default function mikataKit(options: MikataKitOptions = {}): Plugin {
         baseUrl: prerenderOptions.baseUrl,
         notFoundHtml: prerenderOptions.notFoundHtml,
         fallback: prerenderOptions.fallback,
+        verifyHydration: prerenderOptions.verifyHydration,
         // eslint-disable-next-line no-console
         log: (msg) => console.log(msg),
       });
@@ -471,6 +477,7 @@ interface NormalizedPrerenderOptions {
   baseUrl?: string;
   notFoundHtml?: boolean;
   fallback?: 'error' | 'skip';
+  verifyHydration?: boolean;
 }
 
 function normalizePrerenderOptions(
@@ -487,6 +494,7 @@ function normalizePrerenderOptions(
     baseUrl: raw.baseUrl,
     notFoundHtml: raw.notFoundHtml,
     fallback: raw.fallback,
+    verifyHydration: raw.verifyHydration,
   };
 }
 

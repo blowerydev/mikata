@@ -64,6 +64,8 @@ export function moveNode(parent: Node, node: Node, before: Node | null): void {
 const isSlotEnd = (node: Node | null): boolean =>
   node?.nodeType === 8 && (node as Comment).data === '/mkt-slot';
 
+const ENTITIES: Record<string, string> = { gt: '>', lt: '<', quot: '"', amp: '&' };
+
 /** Put the nodes between each pair of such comments in a `<mkt-slot>`, so that it is one node. */
 function restoreSlots(parent: Element): void {
   parent.removeAttribute(SLOTS_ATTRIBUTE);
@@ -81,13 +83,17 @@ function restoreSlots(parent: Element): void {
       continue;
     }
     if (/^mkt-slot(?= |$)/.test(tag)) {
-      const slot = document.createElement('mkt-slot');
-      for (const [, name, value = ''] of tag.slice(9).matchAll(/([\w-]+)(?:="([^"]*)")?/g)) {
-        slot.setAttribute(name!, value);
+      // `mkt-slot div` stands for a `<div>` that the runtime made, not for a slot.
+      const isDiv = /^mkt-slot div(?= |$)/.test(tag);
+      const slot = document.createElement(isDiv ? 'div' : 'mkt-slot');
+      for (const [, name, value = ''] of tag.slice(isDiv ? 13 : 9).matchAll(/([\w-]+)(?:="([^"]*)")?/g)) {
+        slot.setAttribute(name!, value.replace(/&(gt|lt|quot|amp);/g, (_, entity: string) => ENTITIES[entity]!));
       }
-      noteIsSlot(slot);
-      holdSlot(slot);
-      noteSlot(slot);
+      if (!isDiv) {
+        noteIsSlot(slot);
+        holdSlot(slot);
+        noteSlot(slot);
+      }
       target.insertBefore(slot, target === parent ? node : null);
       parent.removeChild(node);
       target = slot;

@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type SpoilerParts = 'root' | 'content' | 'control';
 
@@ -10,5 +10,5 @@ export interface SpoilerProps extends MikataBaseProps {
   /** Label for collapse control */
   hideLabel?: string;
   classNames?: ClassNamesInput<SpoilerParts>;
-  children: Node;
+  children: MikataContent;
 }

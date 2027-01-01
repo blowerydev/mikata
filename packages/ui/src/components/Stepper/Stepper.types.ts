@@ -1,4 +1,4 @@
-import type { MikataBaseProps, MikataSize, MikataColor, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, MikataSize, MikataColor, ClassNamesInput, MikataContent } from '../../types';
 
 export type StepperParts =
   | 'root'
@@ -16,7 +16,7 @@ export interface StepperStep {
   description?: string | Node;
   icon?: Node;
   /** Content to show when this step is active */
-  children?: Node;
+  children?: MikataContent;
   /** If true, step is displayed as error */
   error?: boolean;
 }
@@ -33,6 +33,6 @@ export interface StepperProps extends MikataBaseProps {
   size?: MikataSize;
   color?: MikataColor;
   /** Content to show after the last step is complete */
-  completedContent?: Node;
+  completedContent?: MikataContent;
   classNames?: ClassNamesInput<StepperParts>;
 }

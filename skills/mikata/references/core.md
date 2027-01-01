@@ -135,6 +135,8 @@ const isActive = createSelector(activeId);
 
 `reactive()` creates a deep proxy for object and array state. Property reads are tracked, nested objects are wrapped lazily, and array mutators notify the affected keys and iteration consumers.
 
+Only plain objects and arrays are wrapped. A `Date`, `Map`, `Set`, `File`, DOM element or class instance inside is returned as it is, so its own methods work, but changes within it are not tracked. Replace it to trigger updates: `state.tags = new Set([...state.tags, tag])`.
+
 ```tsx
 import { reactive, effect, toRaw } from '@mikata/reactivity';
 
@@ -389,7 +391,7 @@ import { show } from 'mikata';
 )}
 ```
 
-Branches may return fragments: a multi-root branch is wrapped in a layout-invisible `<mkt-slot>` element (`display: contents`) so it can be swapped as one node. In `<select>` and SVG, where an extra element would hide the content, there is no wrapper.
+Branches may return fragments: a multi-root branch is wrapped in a layout-invisible `<mkt-slot>` element (`display: contents`) so it can be swapped as one node. Where an extra element would hide the content, such as in `<select>`, `<picture>`, `<details>` and SVG, there is no wrapper.
 
 Pass `{ keepAlive: true }` (as the 3rd argument when no fallback is needed, or 4th with a fallback) when you want visited branches to stay mounted and toggle visibility instead of remounting.
 
@@ -418,16 +420,16 @@ const [todos, setTodos] = signal([{ id: 1, text: 'Write docs' }]);
 <ul>
   {each(
     todos,
-    (todo, index) => <li>{index() + 1}. {todo.text}</li>,
+    (todo, index) => <li>{index() + 1}. {todo().text}</li>,
     () => <li>No todos yet</li>,
-    { key: (todo) => todo.id }
+    { key: (todo) => todo.id, reactive: true }
   )}
 </ul>
 ```
 
 **Choosing a key.** By default rows are keyed by item reference: a row is recreated exactly when its item reference changes. With selective immutable updates (only the changed item gets a new object) this is minimal, and content changes propagate by recreating the changed row. But if every update rebuilds every item (a fresh API response, a deep clone), every row is recreated - pass `options.key` (which receives `(item, index)`) so rows survive.
 
-**Keyed rows and item updates.** By default, when a key matches, the existing row is reused and its render closure keeps the item reference it first rendered with (read changing data from a store or signal inside the row). Pass `{ key, reactive: true }` when you want keyed rows to receive a reactive `item()` getter that updates in place whenever a fresh object arrives for the same key.
+**Keyed rows and item updates.** By default, when a key matches, the existing row is reused and keeps the item it first rendered with. That is enough for items from `createStore()` or `reactive()`, which are changed in place: `{todo.text}` follows them. When a new object arrives for the same key instead, pass `{ key, reactive: true }`. The row then receives a reactive `item()` getter that updates it in place.
 
 The second argument receives an index signal. Call `index()` inside JSX when the visible row number should update after moves.
 
@@ -908,7 +910,7 @@ function Page() {
 }
 ```
 
-`Suspense` waits for queries created inside it with `suspend: true`. In JSX, pass children directly (the compiler wraps JSX children in a lazy getter so they run inside the boundary's scope); when calling `Suspense()` outside JSX, pass a factory function `() =>...`. Once the children have been shown, later refetches do not bring the fallback back; use the query's `isFetching()` for that.
+`Suspense` waits for queries created inside it with `suspend: true`. In JSX, pass children directly (the compiler wraps JSX children in a lazy getter so they run inside the boundary's scope); when calling `Suspense()` outside JSX, pass a factory function `() =>...`. Once the children have been shown, later refetches do not bring the fallback back; use the query's `isFetching()` for that. `onMount()` callbacks of the children run once they are shown.
 
 ### Render somewhere else
 

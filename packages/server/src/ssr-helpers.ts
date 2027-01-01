@@ -103,14 +103,16 @@ export function _ssrClass(value: unknown): string {
   return cls ? ` class="${escapeAttr(cls)}"` : '';
 }
 
+const INVALID_STYLE_NAME = /[;:{}\s]/;
 const MAX_KEBAB_CACHE = 512;
 const KEBAB_CACHE = new Map<string, string>();
 
-function toKebabCase(prop: string): string {
-  if (prop.charCodeAt(0) === 45) return prop; // CSS custom property `--*`
+/** CSS name of a style property, or an empty string if `prop` can't be one. */
+function stylePropertyName(prop: string): string {
+  if (prop.charCodeAt(0) === 45) return INVALID_STYLE_NAME.test(prop) ? '' : prop; // `--*`
   let cached = KEBAB_CACHE.get(prop);
   if (cached !== undefined) return cached;
-  cached = prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+  cached = INVALID_STYLE_NAME.test(prop) ? '' : prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
   if (KEBAB_CACHE.size >= MAX_KEBAB_CACHE) KEBAB_CACHE.clear();
   KEBAB_CACHE.set(prop, cached);
   return cached;
@@ -128,9 +130,9 @@ export function _ssrStyle(value: unknown): string {
     for (const k in record) {
       const v = record[k];
       if (v == null || v === false) continue;
-      const name = toKebabCase(k);
+      const name = stylePropertyName(k);
       const text = String(v);
-      if (!isSafeStyleValue(text) || /[;:{}\s]/.test(name)) continue;
+      if (!name || !isSafeStyleValue(text)) continue;
       const decl = `${name}: ${text};`;
       css = css ? `${css} ${decl}` : decl;
     }

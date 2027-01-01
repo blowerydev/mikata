@@ -43,8 +43,14 @@ export abstract class SNode {
    */
   _owners: readonly { kind: 'boundary' | 'branch'; ended: boolean }[] | null = null;
 
-  /** On a `<mkt-slot>` that only keeps the place of a dynamic slot. Set by the runtime. */
-  _position?: boolean;
+  /**
+   * What an element is for, if the app did not ask for it:
+   * - `position`: a `<mkt-slot>` that only keeps the place of a dynamic slot.
+   *   Set by the runtime.
+   * - `wrapper`: see the runtime's `markWrapper`.
+   * - `streamed`: a streamed `Suspense` takes its place.
+   */
+  _role: 'position' | 'wrapper' | 'streamed' | null = null;
 
   /** Make this node the root of everything that `node` was the root of. */
   _takeOwners(node: SNode): void {
@@ -430,7 +436,10 @@ export class SElement extends SNode {
     if (!isValidAttributeName(name)) {
       throw invalidCharacterError(`'${name}' is not a valid attribute name.`);
     }
-    (this._attrs ??= new Map()).set(name, String(value));
+    // These are kept apart, and must not be in the HTML twice.
+    if (name === 'style') this.style = String(value);
+    else if (name === 'class') this._className = String(value);
+    else (this._attrs ??= new Map()).set(name, String(value));
   }
 
   /** The serializer writes the name with its prefix, and HTML parsers restore the namespace. */
@@ -439,17 +448,21 @@ export class SElement extends SNode {
   }
 
   getAttribute(name: string): string | null {
+    if (name === 'style') return this._getCssText() || null;
+    if (name === 'class') return this._className || null;
     if (!this._attrs) return null;
     const v = this._attrs.get(name);
     return v !== undefined ? v : null;
   }
 
   hasAttribute(name: string): boolean {
-    return this._attrs !== null && this._attrs.has(name);
+    return this.getAttribute(name) !== null;
   }
 
   removeAttribute(name: string): void {
-    this._attrs?.delete(name);
+    if (name === 'style') this.style = '';
+    else if (name === 'class') this._className = '';
+    else this._attrs?.delete(name);
   }
 
   /** Iterate all attributes — used by the serializer. */

@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type HoverCardParts = 'root' | 'dropdown' | 'arrow';
 
@@ -14,6 +14,6 @@ export interface HoverCardProps extends MikataBaseProps {
   /** Trigger element */
   target: Node | (() => Node);
   /** Dropdown content */
-  children: Node;
+  children: MikataContent;
   classNames?: ClassNamesInput<HoverCardParts>;
 }

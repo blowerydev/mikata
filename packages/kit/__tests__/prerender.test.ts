@@ -9,6 +9,7 @@ import {
 } from '../src/prerender';
 import { _template } from '@mikata/runtime';
 import { renderRoute } from '../src/server';
+import { _getVerifyHydration } from '../src/verify-flag';
 import type { EdgeServerEntry, EdgeRenderResult } from '../src/adapter-edge';
 
 const TEMPLATE =
@@ -664,5 +665,31 @@ describe('prerender — fallback option', () => {
     });
     expect(result.skipped).toHaveLength(1);
     expect(result.errors).toHaveLength(0);
+  });
+});
+
+describe('prerender — runs at the same time', () => {
+  it('each verify hydration or not, as they were asked to', async () => {
+    const seen: Record<string, boolean[]> = { on: [], off: [] };
+    const run = async (name: 'on' | 'off', delay: number) => prerender({
+      template: TEMPLATE,
+      outDir: await mkTempDir(),
+      routes: [{ path: '/' }, { path: '/about' }] as RouteDefinition[],
+      verifyHydration: name === 'on',
+      notFoundHtml: false,
+      serverEntry: {
+        render: async () => {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          seen[name]!.push(_getVerifyHydration());
+          return { html: '', status: 200 };
+        },
+      },
+    });
+    // The one that does not verify ends first, and starts last.
+    const both = [run('on', 20), run('off', 5)];
+    expect(_getVerifyHydration()).toBe(false);
+    await Promise.all(both);
+    expect(seen).toEqual({ on: [true, true], off: [false, false] });
+    expect(_getVerifyHydration()).toBe(false);
   });
 });

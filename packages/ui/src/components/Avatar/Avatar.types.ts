@@ -1,4 +1,4 @@
-import type { MikataSize, MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataColor, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type AvatarParts = 'root' | 'image' | 'placeholder';
 export type AvatarVariant = 'filled' | 'light' | 'outline';
@@ -15,6 +15,6 @@ export interface AvatarProps extends MikataBaseProps {
 }
 
 export interface AvatarGroupProps extends MikataBaseProps {
-  children: Node[];
+  children: MikataContent;
   spacing?: MikataSize;
 }

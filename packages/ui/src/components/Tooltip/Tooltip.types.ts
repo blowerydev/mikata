@@ -1,4 +1,4 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export type TooltipPosition = 'top' | 'bottom' | 'left' | 'right';
 
@@ -12,5 +12,5 @@ export interface TooltipProps extends MikataBaseProps {
   /** Whether the tooltip is disabled */
   disabled?: boolean;
   /** The trigger element */
-  children: Node;
+  children: MikataContent;
 }

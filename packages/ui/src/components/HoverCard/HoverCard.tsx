@@ -39,7 +39,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
         arrow.className = mergeClasses('mkt-hover-card__arrow', props.classNames?.arrow);
         dropdown.appendChild(arrow);
       }
-      dropdown.appendChild(props.children);
+      appendChildren(dropdown, () => props.children);
       return dropdown;
     };
 

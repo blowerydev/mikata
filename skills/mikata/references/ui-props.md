@@ -11,7 +11,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
 | `component` | `string` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Stack
 
@@ -23,7 +23,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `justify` | `string` | No |  |
 | `wrap` | `boolean` | No |  |
 | `classNames` | `ClassNamesInput<StackParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Group
 
@@ -35,7 +35,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `wrap` | `boolean` | No |  |
 | `grow` | `boolean` | No |  |
 | `classNames` | `ClassNamesInput<GroupParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Grid
 
@@ -44,7 +44,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `columns` | `number` | No | Number of equal columns (default: 12) |
 | `gap` | `MikataSize` | No | Gap between grid cells |
 | `align` | `'stretch' \| 'start' \| 'center' \| 'end'` | No | Vertical alignment of items |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### GridCol
 
@@ -53,7 +53,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `span` | `number \| 'auto'` | No | Number of columns this cell spans (default: 1) |
 | `offset` | `number` | No | Number of leading columns to offset before this cell |
 | `order` | `number` | No | Explicit CSS flex/grid order |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Flex
 
@@ -68,7 +68,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `columnGap` | `MikataSize \| string` | No |  |
 | `inline` | `boolean` | No |  |
 | `classNames` | `ClassNamesInput<FlexParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### SimpleGrid
 
@@ -78,7 +78,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `spacing` | `MikataSize \| string` | No | Gap between cells |
 | `verticalSpacing` | `MikataSize \| string` | No | Vertical gap (defaults to spacing) |
 | `classNames` | `ClassNamesInput<SimpleGridParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Container
 
@@ -86,7 +86,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `size` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` | No |  |
 | `fluid` | `boolean` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Center
 
@@ -94,7 +94,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `inline` | `boolean` | No | Render as an inline-flex container instead of flex |
 | `classNames` | `ClassNamesInput<CenterParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### AspectRatio
 
@@ -102,7 +102,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `ratio` | `number` | No | Width / height - e.g. 16 / 9 |
 | `classNames` | `ClassNamesInput<AspectRatioParts>` | No |  |
-| `children` | `Node` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Paper
 
@@ -113,7 +113,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `padding` | `MikataSize \| 'none'` | No | Padding size |
 | `withBorder` | `boolean` | No | Render a border |
 | `classNames` | `ClassNamesInput<PaperParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Divider
 
@@ -136,7 +136,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
-| `children` | `Node \| Node[] \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### AppShell
 
@@ -146,7 +146,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `footer` | `AppShellSection` | No | Bottom bar |
 | `navbar` | `AppShellSection` | No | Left sidebar |
 | `aside` | `AppShellSection` | No | Right sidebar |
-| `children` | `Node` | Yes | Main content |
+| `children` | `MikataContent` | Yes | Main content |
 | `padding` | `MikataSize \| number \| string` | No | Optional padding for the main area (accepts MikataSize tokens xs–xl or CSS lengths) |
 | `breakpoint` | `number` | No | Responsive mobile breakpoint in px below which navbar overlays content (default: 768) |
 | `classNames` | `ClassNamesInput<AppShellParts>` | No |  |
@@ -162,7 +162,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `width` | `string \| number` | No | Width of the viewport |
 | `offsetScrollbars` | `boolean` | No | Keep space for the scrollbar, so the content doesn't move when one appears |
 | `classNames` | `ClassNamesInput<ScrollAreaParts>` | No |  |
-| `children` | `Node \| Node[]` | Yes |  |
+| `children` | `MikataContent` | Yes |  |
 | `onScrollPositionChange` | `(pos: { x: number; y: number }) => void` | No |  |
 
 ## Typography
@@ -196,7 +196,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `underline` | `'always' \| 'hover' \| 'never'` | No |  |
 | `color` | `MikataColor` | No |  |
 | `size` | `MikataSize` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Kbd
 
@@ -211,14 +211,14 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `block` | `boolean` | No | Render as a block-level <pre> instead of inline |
 | `color` | `MikataColor` | No | Background/text color palette |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Mark
 
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
 | `color` | `MikataColor` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Blockquote
 
@@ -241,14 +241,14 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `center` | `boolean` | No | Center list items relative to their icon |
 | `withPadding` | `boolean` | No | Indent to align with icon-less lists |
 | `classNames` | `ClassNamesInput<ListParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### ListItem
 
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
 | `icon` | `Node` | No | Optional icon (Node) shown before the item content, overrides list's icon |
-| `children` | `Node \| Node[] \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### ThemeIcon
 
@@ -258,7 +258,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `size` | `MikataSize \| number` | No |  |
 | `color` | `MikataColor` | No |  |
 | `radius` | `MikataSize \| 'full' \| number` | No |  |
-| `children` | `Node` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### ColorSwatch
 
@@ -269,7 +269,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `radius` | `number \| 'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'full'` | No | Radius - number = pixels, string = CSS token, 'full' = round |
 | `withShadow` | `boolean` | No | Add a subtle inset outline around the swatch |
 | `onClick` | `(e: MouseEvent) => void` | No |  |
-| `children` | `Node` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ## Buttons
 
@@ -301,7 +301,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `loading` | `boolean` | No |  |
 | `onClick` | `(e: MouseEvent) => void` | No |  |
 | `aria-label` | `string` | No |  |
-| `children` | `Node` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### CloseButton
 
@@ -317,7 +317,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
 | `orientation` | `'horizontal' \| 'vertical'` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### UnstyledButton
 
@@ -326,7 +326,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `type` | `'button' \| 'submit' \| 'reset'` | No |  |
 | `disabled` | `boolean` | No |  |
 | `onClick` | `(e: MouseEvent) => void` | No |  |
-| `children` | `string \| Node` | No |  |
+| `children` | `MikataContent` | No |  |
 | `as` | `'button' \| 'a' \| 'div' \| 'span'` | No | Render as a different element (e.g. 'a' for links). Default 'button'. |
 | `href` | `string` | No | When `as="a"`, the href |
 
@@ -384,7 +384,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `closable` | `boolean` | No |  |
 | `onClose` | `() => void` | No |  |
 | `classNames` | `ClassNamesInput<AlertParts>` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Badge
 
@@ -409,7 +409,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `inline` | `boolean` | No | Inline (target does not get position: relative; assumes it already does) |
 | `radius` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'full' \| number` | No | Radius, 'full' for round |
 | `classNames` | `ClassNamesInput<IndicatorParts>` | No |  |
-| `children` | `Node` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Progress
 
@@ -460,7 +460,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `withBorder` | `boolean` | No | Draw a 1px border instead of the drop shadow |
 | `onClose` | `() => void` | No | Called when close button is clicked |
 | `classNames` | `ClassNamesInput<NotificationParts>` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ## Form Inputs
 
@@ -844,7 +844,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `defaultValue` | `string \| string[]` | No | Uncontrolled initial value |
 | `onChange` | `(value: string \| string[]) => void` | No | Called when selection changes |
 | `gap` | `MikataSize` | No | Gap between chips |
-| `children` | `Node \| Node[]` | No | Chip children |
+| `children` | `MikataContent` | No | Chip children |
 
 ### Fieldset
 
@@ -854,7 +854,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `variant` | `'default' \| 'filled' \| 'unstyled'` | No | Visual variant |
 | `disabled` | `boolean` | No | Disable all nested inputs |
 | `classNames` | `ClassNamesInput<FieldsetParts>` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### FileInput
 
@@ -907,7 +907,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `title` | `string` | No | Default prompt title (when `children` is omitted) |
 | `description` | `string` | No | Default helper description (when `children` is omitted) |
 | `aria-label` | `string` | No | Accessible label for the dropzone button surface |
-| `children` | `Node` | No | Optional custom content replacing default icon/title/description |
+| `children` | `MikataContent` | No | Optional custom content replacing default icon/title/description |
 | `classNames` | `ClassNamesInput<DropzoneParts>` | No |  |
 
 ## Dates
@@ -1129,7 +1129,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `interactive` | `boolean` | No | Enable interactive hover elevation and pointer/keyboard focus styles |
 | `onClick` | `(e: MouseEvent) => void` | No |  |
 | `classNames` | `ClassNamesInput<CardParts>` | No |  |
-| `children` | `Node \| Node[] \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 | `header` | `Node \| string` | No |  |
 | `footer` | `Node \| string` | No |  |
 
@@ -1139,7 +1139,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `withBorder` | `boolean` | No | Add top and/or bottom subtle border separating the section |
 | `inheritPadding` | `boolean` | No | Inherit the parent Card's horizontal padding inside the full-bleed band |
-| `children` | `Node \| Node[] \| string` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### EmptyState
 
@@ -1196,7 +1196,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
-| `children` | `Node[]` | Yes |  |
+| `children` | `MikataContent` | Yes |  |
 | `spacing` | `MikataSize` | No |  |
 
 ### Accordion
@@ -1231,7 +1231,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `src` | `string` | Yes |  |
 | `radius` | `MikataSize \| 'full' \| number` | No |  |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 
 ### Highlight
 
@@ -1249,7 +1249,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `showLabel` | `string` | No | Label for expand control |
 | `hideLabel` | `string` | No | Label for collapse control |
 | `classNames` | `ClassNamesInput<SpoilerParts>` | No |  |
-| `children` | `Node` | Yes |  |
+| `children` | `MikataContent` | Yes |  |
 
 ### Timeline
 
@@ -1354,7 +1354,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `onClick` | `(e: MouseEvent) => void` | No |  |
 | `opened` | `boolean` | No |  |
 | `defaultOpened` | `boolean` | No |  |
-| `children` | `Node[]` | No |  |
+| `children` | `MikataContent` | No |  |
 | `classNames` | `ClassNamesInput<NavLinkParts>` | No |  |
 
 ### Stepper
@@ -1368,7 +1368,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `orientation` | `'horizontal' \| 'vertical'` | No |  |
 | `size` | `MikataSize` | No |  |
 | `color` | `MikataColor` | No |  |
-| `completedContent` | `Node` | No | Content to show after the last step is complete |
+| `completedContent` | `MikataContent` | No | Content to show after the last step is complete |
 | `classNames` | `ClassNamesInput<StepperParts>` | No |  |
 
 ## Overlays
@@ -1383,7 +1383,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `fixed` | `boolean` | No | Position. `absolute` inside the nearest positioned ancestor, `fixed` covers the viewport. Default `absolute`. |
 | `zIndex` | `number \| string` | No | Custom z-index. Default `var(--mkt-z-overlay)`. |
 | `radius` | `number \| string` | No | Border radius (px or CSS) applied to the overlay |
-| `children` | `Node` | No | Optional content rendered on top of the dim layer (centered) |
+| `children` | `MikataContent` | No | Optional content rendered on top of the dim layer (centered) |
 | `onClick` | `(e: MouseEvent) => void` | No | Click handler on the overlay itself (often used to close) |
 
 ### Tooltip
@@ -1394,7 +1394,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `position` | `'top' \| 'bottom' \| 'left' \| 'right'` | No | Placement relative to trigger element |
 | `delay` | `number` | No | Delay before showing tooltip in ms |
 | `disabled` | `boolean` | No | Whether the tooltip is disabled |
-| `children` | `Node` | Yes | The trigger element |
+| `children` | `MikataContent` | Yes | The trigger element |
 
 ### Popover
 
@@ -1408,7 +1408,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `closeOnEscape` | `boolean` | No | Close when pressing Escape. Requires `onClose`. |
 | `classNames` | `Partial<Record<PopoverParts, string>>` | No | Class names for individual parts |
 | `target` | `Node \| (() => Node)` | Yes | The trigger element |
-| `children` | `Node` | Yes | Dropdown content |
+| `children` | `MikataContent` | Yes | Dropdown content |
 
 ### HoverCard
 
@@ -1419,7 +1419,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `closeDelay` | `number` | No | Delay before close (ms) |
 | `withArrow` | `boolean` | No | Show arrow pointing at trigger |
 | `target` | `Node \| (() => Node)` | Yes | Trigger element |
-| `children` | `Node` | Yes | Dropdown content |
+| `children` | `MikataContent` | Yes | Dropdown content |
 | `classNames` | `ClassNamesInput<HoverCardParts>` | No |  |
 
 ### Modal
@@ -1509,4 +1509,4 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `duration` | `number` | No | Animation duration in ms (default 200) |
 | `timing` | `string` | No | Timing function |
 | `onTransitionEnd` | `() => void` | No | Called when the open or close animation completes |
-| `children` | `Node` | Yes |  |
+| `children` | `MikataContent` | Yes |  |

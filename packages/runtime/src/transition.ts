@@ -399,10 +399,12 @@ async function doOutIn(
   oldScope: Scope | null, opts: TransitionOptions
 ): Promise<void> {
   const next = _holdNode(newNode, current.scope);
+  const after = current.node.nextSibling;
   if (current.node instanceof Element) await runLeave(current.node, opts);
   // Something around the transition may have removed it in the meantime.
   if (current.scope?.disposed) return;
-  if (!current.node.parentNode) placeNode(parent, next.node, null);
+  // So may a hook, and then the new node goes where it was.
+  if (!current.node.parentNode) placeNode(parent, next.node, after?.parentNode === parent ? after : null);
   _swapNode(current, next.node);
   next.ended = true;
   if (oldScope) oldScope.dispose();
@@ -690,10 +692,14 @@ export function transitionGroup<T>(
     if (adopting) {
       finishAdoption(newEntries);
     } else {
+      const leavingNodes = new Set<Node>([...leaving].map((entry) => entry.node));
       let nextRef: Node = marker;
       for (let i = newEntries.length - 1; i >= 0; i--) {
         let node = newEntries[i].node;
-        if (node.nextSibling !== nextRef) {
+        // Those that are leaving stay between the others.
+        let next = node.nextSibling;
+        while (next && next !== nextRef && leavingNodes.has(next)) next = next.nextSibling;
+        if (next !== nextRef) {
           node = placeNode(parent!, node, nextRef);
         }
         nextRef = firstNodeOf(node);

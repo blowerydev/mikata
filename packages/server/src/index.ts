@@ -335,7 +335,14 @@ function serializeStreamed(boundary: StreamBoundary): string {
   const node = coerceToNode(boundary.getChildNode());
   if (!node) return '';
   node._takeOwners(boundary.wrapper);
-  return serializeNode(node);
+  // It depends on what it goes into whether its slots can be elements.
+  const { parentNode } = node;
+  node.parentNode = boundary.wrapper.parentNode;
+  try {
+    return serializeNode(node);
+  } finally {
+    node.parentNode = parentNode;
+  }
 }
 
 function buildSwapScript(slotId: string, tmplId: string, html: string): string {
@@ -344,7 +351,10 @@ function buildSwapScript(slotId: string, tmplId: string, html: string): string {
     `<script>(function(){` +
     `var s=document.getElementById(${JSON.stringify(slotId)}),` +
     `t=document.getElementById(${JSON.stringify(tmplId)});` +
-    `if(s&&t){s.replaceWith(t.content);t.remove();}` +
+    // In a table there is no element around the fallback, but one on each side.
+    `var e=document.getElementById(${JSON.stringify(`${slotId}_end`)});` +
+    `if(s&&t){${html.startsWith('<!--mkt-slot') ? `s.parentNode.setAttribute('data-mkt-slots','');` : ''}if(e){while(s.nextSibling!==e)s.nextSibling.remove();e.remove();}` +
+    `s.replaceWith(t.content);t.remove();}` +
     `var c=document.currentScript;if(c)c.remove();` +
     `})();</script>`
   );
@@ -397,6 +407,7 @@ export function renderToStream(
                   const wrapper = shim.document.createElement('div');
                   wrapper.setAttribute('id', slotId);
                   wrapper.setAttribute('style', 'display:contents');
+                  (wrapper as unknown as SNode)._role = 'streamed';
                   const fb = coerceToNode(fallbackNode);
                   if (fb) wrapper.appendChild(fb);
                   boundaries.push({

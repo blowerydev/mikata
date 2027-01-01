@@ -50,3 +50,11 @@ export function markRoot(root: Node, kind: RootOwner['kind']): void {
 export function markRow(root: Node): void {
   addOwners(root, ROW);
 }
+
+/**
+ * Server only: note that `element` is there for the runtime, not for the app. The
+ * HTML has comments in place of it where the parser would not leave it, as in a table.
+ */
+export function markWrapper(element: Node): void {
+  (element as Node & { _role?: string })._role = 'wrapper';
+}

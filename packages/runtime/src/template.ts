@@ -39,7 +39,7 @@ const TEMPLATE_CACHE = new WeakMap<Document, Map<string, Node>>();
  * Per-instantiation:
  *   const el = _tmpl$0.cloneNode(true);
  */
-export function _template(html: string, svg = false, dynamic: Record<number, string> = {}): Node {
+export function _template(html: string, svg = false, dynamic?: Record<number, string>): Node {
   // The parser closes the `<svg>` itself. No compiled template looks like this,
   // so it does not share a cache entry with an HTML root such as `<a>`.
   if (svg) html = `<svg>${html}`;
@@ -48,7 +48,7 @@ export function _template(html: string, svg = false, dynamic: Record<number, str
     cache = new Map();
     TEMPLATE_CACHE.set(document, cache);
   }
-  const key = html + Object.entries(dynamic);
+  const key = dynamic ? html + Object.entries(dynamic) : html;
   const cached = cache.get(key);
   if (cached) return cached;
 
@@ -66,7 +66,7 @@ export function _template(html: string, svg = false, dynamic: Record<number, str
   const origClone = root.cloneNode;
   const clone = (deep?: boolean): Node =>
     fastClone ? fastClone(deep !== false) : origClone.call(root, deep !== false);
-  const template: Template = { root, dynamic, clone: () => clone(true) };
+  const template: Template = { root, dynamic: dynamic ?? {}, clone: () => clone(true) };
   // `cloneNode` is overridden so that during hydration it returns the
   // next unclaimed server node instead of a fresh clone.
   (root as unknown as { cloneNode: (deep?: boolean) => Node }).cloneNode = (deep?: boolean) =>

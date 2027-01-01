@@ -68,21 +68,17 @@ export function Menu(userProps: MenuProps): HTMLElement {
       const target = typeof input === 'function' ? input() : input;
       appendChildren(targetWrapper, target);
 
-      const handleTargetClick = (e: MouseEvent) => {
-        e.stopPropagation();
-        toggle();
-      };
       const handleTargetKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           open();
         }
       };
-      targetWrapper.addEventListener('click', handleTargetClick);
+      targetWrapper.addEventListener('click', toggle);
       targetWrapper.addEventListener('keydown', handleTargetKeyDown);
       if (getCurrentScope()) {
         onCleanup(() => {
-          targetWrapper.removeEventListener('click', handleTargetClick);
+          targetWrapper.removeEventListener('click', toggle);
           targetWrapper.removeEventListener('keydown', handleTargetKeyDown);
         });
       }
@@ -213,8 +209,9 @@ export function Menu(userProps: MenuProps): HTMLElement {
       }
     });
 
-    const onDocClick = () => {
-      if (isOpen) close();
+    const onDocClick = (e: MouseEvent) => {
+      // The target toggles the menu itself.
+      if (isOpen && !targetWrapperRef?.contains(e.target as Node)) close();
     };
     document.addEventListener('click', onDocClick);
     if (getCurrentScope()) {

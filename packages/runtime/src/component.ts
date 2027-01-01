@@ -84,8 +84,8 @@ export function _createComponent<P extends Record<string, unknown>>(
 }
 
 /**
- * Dispose the scope attached to a component's root node. Used by lazy()
- * and HMR; other control flow disposes the owning scope directly.
+ * Dispose the scope attached to a component's root node. Used by HMR;
+ * control flow disposes the owning scope directly.
  */
 export function disposeComponent(node: Node): void {
   const scope = (node as any)[SCOPE_KEY] as Scope | undefined;

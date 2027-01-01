@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type PopoverPosition = 'top' | 'bottom' | 'left' | 'right';
 export type PopoverParts = 'root' | 'dropdown' | 'arrow';
@@ -21,5 +21,5 @@ export interface PopoverProps extends MikataBaseProps {
   /** The trigger element */
   target: Node | (() => Node);
   /** Dropdown content */
-  children: Node;
+  children: MikataContent;
 }

@@ -1,11 +1,11 @@
-import type { MikataBaseProps, MikataColor, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, MikataColor, ClassNamesInput, MikataContent } from '../../types';
 
 export type TimelineParts = 'root' | 'item' | 'itemBullet' | 'itemBody' | 'itemTitle' | 'itemContent';
 
 export interface TimelineItem {
   title?: string | Node;
   bullet?: Node;
-  children?: string | Node | (() => Node);
+  children?: MikataContent;
 }
 
 export interface TimelineProps extends MikataBaseProps {

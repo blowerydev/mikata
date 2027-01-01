@@ -65,9 +65,6 @@ export type { KitMiddleware, MiddlewareContext } from './render-reply';
 import { _getVerifyHydration } from './verify-flag';
 import { LOADER_HEADER, matchedLoaders, type PageLoader } from './loader-request';
 import { extractPathname } from './request-url';
-// `prerender.ts` imports this from `./verify-flag` directly, to avoid
-// loading this module.
-export { _setVerifyHydration } from './verify-flag';
 
 const METHOD_OVERRIDE_FIELD = '_method';
 const ALLOWED_METHOD_OVERRIDES = new Set(['PUT', 'PATCH', 'DELETE']);

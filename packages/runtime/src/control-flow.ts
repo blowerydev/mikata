@@ -18,7 +18,7 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent } from './component';
-import { markRoot, markRow } from './server-marks';
+import { markRoot, markRow, markWrapper } from './server-marks';
 import { createSlot } from './dom';
 import { hydration, isHydrating, withoutHydration } from './hydration';
 import { isSSR } from './env';
@@ -240,6 +240,14 @@ export function show<T>(
   return _heldRoot(current);
 }
 
+/** The element around a branch that stays in the page. */
+function createWrapper(): HTMLDivElement {
+  const wrapper = document.createElement('div');
+  wrapper.style.display = 'contents';
+  if (isSSR()) markWrapper(wrapper);
+  return wrapper;
+}
+
 /**
  * keepAlive mode: render both branches on first visit, toggle `display: none`
  * on swap instead of unmounting. Effects inside each branch stay alive, so
@@ -332,8 +340,7 @@ function showKeepAlive<T>(
 
     if (value) {
       if (!renderedWrapper) {
-        renderedWrapper = document.createElement('div');
-        renderedWrapper.style.display = 'contents';
+        renderedWrapper = createWrapper();
         renderedWrapper.appendChild(untrack(() => render(value as NonNullable<T>)));
         parent.insertBefore(renderedWrapper, marker);
       }
@@ -341,8 +348,7 @@ function showKeepAlive<T>(
       if (fallbackWrapper) fallbackWrapper.style.display = 'none';
     } else {
       if (fallback && !fallbackWrapper) {
-        fallbackWrapper = document.createElement('div');
-        fallbackWrapper.style.display = 'contents';
+        fallbackWrapper = createWrapper();
         fallbackWrapper.appendChild(untrack(fallback));
         parent.insertBefore(fallbackWrapper, marker);
       }

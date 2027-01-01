@@ -38,7 +38,7 @@ const HOLDER_KEY = '__mikata_holder';
 type HeldNode = Node & { [HOLDER_KEY]?: NodeHolder };
 
 /** Whether anything holds `node`, or did before. */
-export function isHeld(node: Node): boolean {
+function isHeld(node: Node): boolean {
   return (node as HeldNode)[HOLDER_KEY] !== undefined;
 }
 

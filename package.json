@@ -29,7 +29,7 @@
     "bench:server": "vitest bench --run --config bench/vitest.config.ts bench/server.bench.ts",
     "bench:store": "vitest bench --run --config bench/vitest.config.ts bench/store.bench.ts",
     "bench:ui": "vitest bench --run --config bench/vitest.config.ts bench/ui.bench.ts",
-    "typecheck": "pnpm -r --filter \"./packages/*\" exec tsc --noEmit && tsc -p packages/router/tsconfig.types.json && tsc -p apps/docs/tsconfig.scripts.json",
+    "typecheck": "pnpm -r --filter \"./packages/*\" exec tsc --noEmit && tsc -p packages/runtime/tsconfig.types.json && tsc -p packages/router/tsconfig.types.json && tsc -p apps/docs/tsconfig.scripts.json",
     "lint": "pnpm --filter @mikata/eslint-plugin build && eslint .",
     "test": "vitest",
     "test:run": "vitest run && pnpm --filter @mikata/docs test",

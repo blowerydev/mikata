@@ -2,6 +2,7 @@ import { createIcon, Check } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
+import { appendChildren } from '../../utils/append-children';
 import { assignRef } from '../../utils/merge-refs';
 import type { StepperProps } from './Stepper.types';
 import { useProps } from '../../theme/component-defaults';
@@ -128,15 +129,7 @@ export function Stepper(userProps: StepperProps): HTMLElement {
       renderEffect(() => {
         content.className = mergeClasses('mkt-stepper__content', props.classNames?.content);
       });
-      renderEffect(() => {
-        const active = props.active;
-        content.replaceChildren();
-        if (active >= steps.length && completedContent) {
-          content.appendChild(completedContent);
-        } else if (active >= 0 && active < steps.length && steps[active]?.children) {
-          content.appendChild(steps[active].children!);
-        }
-      });
+      appendChildren(content, () => (props.active >= steps.length ? completedContent : steps[props.active]?.children));
     });
 
     assignRef(props.ref, root);

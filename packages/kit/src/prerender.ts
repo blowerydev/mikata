@@ -33,6 +33,7 @@
  *   - API routes are not prerendered — they're inherently dynamic.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { compilePattern, fillParams, joinPaths, type RouteDefinition } from '@mikata/router';
@@ -41,7 +42,7 @@ import {
   createFetchHandler,
   type EdgeServerEntry,
 } from './adapter-edge';
-import { _setVerifyHydration } from './verify-flag';
+import { runWithVerify } from './verify-flag';
 
 /**
  * Shape of a route module's optional `getStaticPaths` export. Returns a
@@ -193,12 +194,6 @@ export async function prerender(
   const log = options.log ?? (() => {});
   const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
   const outDir = path.resolve(options.outDir);
-  const verifyHydration = options.verifyHydration ?? true;
-  // Flip the module-level verify flag for the whole prerender run so the
-  // user's existing entry-server.tsx (which doesn't know about this
-  // option) still triggers the verify pass. Reset in the finally below
-  // so a subsequent normal `renderRoute` doesn't inherit the flag.
-  _setVerifyHydration(verifyHydration);
   // Install the DOM shim before we start walking the route tree.
   // `flattenRoutes` calls `leaf.lazy()` for every parametric route so it
   // can read `getStaticPaths`, and the compiler hoists `_template(...)`
@@ -209,9 +204,12 @@ export async function prerender(
   // shared shim alive across all of them until the `finally` below.
   const shim = installShim();
   try {
-    return await runPrerender(options, log, baseUrl, outDir);
+    return await runWithVerify(
+      options.verifyHydration ?? true,
+      () => new AsyncLocalStorage<boolean>(),
+      () => runPrerender(options, log, baseUrl, outDir),
+    );
   } finally {
-    _setVerifyHydration(false);
     shim.restore();
   }
 }

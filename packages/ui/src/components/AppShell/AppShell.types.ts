@@ -1,4 +1,4 @@
-import type { MikataBaseProps, MikataSize, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, MikataSize, ClassNamesInput, MikataContent } from '../../types';
 
 export type AppShellParts =
   | 'root'
@@ -10,7 +10,7 @@ export type AppShellParts =
 
 export interface AppShellSection {
   /** Content for this section */
-  children: Node;
+  children: MikataContent;
   /** Width/height in pixels or CSS length (default: 60 for header/footer, 260 for navbar/aside) */
   size?: number | string;
   /** Whether this section is collapsed (accepts a reactive getter); `collapseRemoves` controls the effect */
@@ -33,7 +33,7 @@ export interface AppShellProps extends MikataBaseProps {
   /** Right sidebar */
   aside?: AppShellSection;
   /** Main content */
-  children: Node;
+  children: MikataContent;
   /** Optional padding for the main area (accepts MikataSize tokens xs–xl or CSS lengths) */
   padding?: MikataSize | number | string;
   /** Responsive mobile breakpoint in px below which navbar overlays content (default: 768) */

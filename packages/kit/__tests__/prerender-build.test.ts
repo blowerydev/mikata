@@ -65,11 +65,11 @@ it('checks hydration although the server bundle has its own copy of the kit', as
     import { renderRoute } from '@mikata/kit/server';
     export const routes = [{ path: '/', lazy: () => import('./Broken.js') }];
     export const render = (ctx) => renderRoute(routes, ctx);`);
-  await expect(build({
+  const run = (verifyHydration?: boolean) => build({
     root,
     configFile: false,
     logLevel: 'silent',
-    plugins: [mikataKit({ prerender: { notFoundHtml: false } })],
+    plugins: [mikataKit({ prerender: { notFoundHtml: false, verifyHydration } })],
     // Bundled from source, as a linked package is in the docs build.
     ssr: { noExternal: true },
     define: { __DEV__: 'false' },
@@ -80,7 +80,11 @@ it('checks hydration although the server bundle has its own copy of the kit', as
       ],
     },
     build: { ssr: 'src/entry-server.js', outDir: 'dist/server' },
-  })).rejects.toThrow('Prerender failed');
+  });
+  await expect(run()).rejects.toThrow('Prerender failed');
   const logged = vi.mocked(console.error).mock.calls.map((args) => args.join(' ')).join('\n');
   expect(logged).toContain('hydration verify failed');
+
+  await run(false);
+  expect(readFileSync(join(root, 'dist/static/index.html'), 'utf8')).toContain('<main><p>a</p></main>');
 }, 30000);
