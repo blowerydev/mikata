@@ -57,7 +57,7 @@ type Configs = Record<ConfigName, Linter.FlatConfig> & Record<LegacyConfigName, 
 const plugin: ESLint.Plugin & { configs: Configs } = {
   meta: {
     name: '@mikata/eslint-plugin',
-    version: '0.1.0',
+    version: '0.2.0',
   },
   rules,
   // Filled in below: the flat configs refer back to the plugin.

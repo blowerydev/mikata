@@ -1,6 +1,6 @@
 {
   "name": "@mikata/reactivity",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fine-grained reactive primitives: signals, computed, effects, reactive proxies",
   "keywords": [
     "mikata",

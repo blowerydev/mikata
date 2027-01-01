@@ -1,6 +1,6 @@
 {
   "name": "@mikata/compiler",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Vite/Babel plugin that compiles Mikata JSX to direct DOM operations",
   "keywords": [
     "mikata",

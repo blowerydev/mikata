@@ -1,6 +1,6 @@
 {
   "name": "@mikata/persist",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Storage-backed signals with cross-tab sync for Mikata",
   "keywords": [
     "mikata",

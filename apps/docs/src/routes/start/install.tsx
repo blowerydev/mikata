@@ -7,12 +7,12 @@ export const nav = { title: 'Installation', section: 'Start', order: 3 };
 const manualDeps = await highlight(
   `{
   "dependencies": {
-    "mikata": "^0.1.0",
-    "@mikata/runtime": "^0.1.0",
-    "@mikata/reactivity": "^0.1.0"
+    "mikata": "^0.2.0",
+    "@mikata/runtime": "^0.2.0",
+    "@mikata/reactivity": "^0.2.0"
   },
   "devDependencies": {
-    "@mikata/compiler": "^0.1.0",
+    "@mikata/compiler": "^0.2.0",
     "vite": "^6.0.0"
   }
 }`,

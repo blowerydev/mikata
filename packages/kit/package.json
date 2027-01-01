@@ -1,6 +1,6 @@
 {
   "name": "@mikata/kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Meta-framework for Mikata: file-based routing, Vite plugin, and dev-mode SSR",
   "keywords": [
     "mikata",

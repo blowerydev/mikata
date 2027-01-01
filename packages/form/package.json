@@ -1,6 +1,6 @@
 {
   "name": "@mikata/form",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Form state and validation for Mikata - zod, yup, and valibot resolvers",
   "keywords": [
     "mikata",

@@ -64,6 +64,6 @@ export function createDevToolsAPI(overlay: {
     show: overlay.show,
     hide: overlay.hide,
     toggle: overlay.toggle,
-    version: '0.1.0',
+    version: '0.2.0',
   };
 }
