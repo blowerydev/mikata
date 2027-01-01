@@ -1,16 +1,19 @@
 import { expect, it } from 'vitest';
 import { flushSync } from '@mikata/reactivity';
-import { hydrate, render } from '@mikata/runtime';
+import { _setSSR, hydrate, render } from '@mikata/runtime';
 import { DateExample, FormExample, MenuExample } from './Examples';
 
-// Reparse the HTML before hydration to drop listeners and empty Text nodes,
-// just as a browser does when loading a prerendered page.
+// Render like the server, and reparse the HTML before hydration to drop listeners
+// and empty Text nodes, just as a browser does when loading a prerendered page.
+// `renderToString()` has a document of its own, which templates can't change to.
 function roundTrip(view: () => Node, check: (root: HTMLElement) => void) {
   const root = document.createElement('div');
   document.body.append(root);
   try {
+    _setSSR(true);
     const dispose = render(view, root);
     flushSync();
+    _setSSR(false);
     // Match serializeNode's treatment of empty compiler anchors.
     const html = root.innerHTML.replaceAll('<!---->', '');
     dispose();
@@ -25,6 +28,7 @@ function roundTrip(view: () => Node, check: (root: HTMLElement) => void) {
       detach();
     }
   } finally {
+    _setSSR(false);
     root.remove();
   }
 }

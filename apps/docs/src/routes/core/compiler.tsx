@@ -59,12 +59,25 @@ export default function Compiler() {
           <code>class</code> accepts strings, arrays, and object maps.{' '}
           <code>style</code> accepts strings or objects.
         </li>
+        <li>
+          SVG attributes work under their own names and in camel case:{' '}
+          <code>stroke-width</code> or <code>strokeWidth</code>.
+        </li>
         <li>Spread props are supported and stay reactive through getters.</li>
       </ul>
 
       <h2>Limitations</h2>
       <ul>
         <li>Namespaced JSX names are not supported.</li>
+        <li>
+          <code>&lt;a&gt;</code>, <code>&lt;title&gt;</code>,{' '}
+          <code>&lt;style&gt;</code>, and <code>&lt;script&gt;</code> exist in
+          both HTML and SVG. The compiler makes them SVG when an{' '}
+          <code>&lt;svg&gt;</code> or an SVG shape in the same component shows
+          that they are. Otherwise, for example in a link component that only
+          renders <code>props.children</code>, add{' '}
+          <code>xmlns="http://www.w3.org/2000/svg"</code>.
+        </li>
         <li>Component functions should return one DOM node or fragment.</li>
         <li>Component bodies are setup code; put changing reads in JSX or effects.</li>
         <li>Compiler output is an implementation detail, not a public API.</li>

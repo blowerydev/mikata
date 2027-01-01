@@ -108,7 +108,9 @@ export default function ControlFlow() {
       <p>
         Branches may return fragments: a multi-root branch is wrapped in a
         layout-invisible <code>&lt;mkt-slot&gt;</code> element (
-        <code>display: contents</code>) so it can be swapped as one node.
+        <code>display: contents</code>) so it can be swapped as one node. In{' '}
+        <code>&lt;select&gt;</code> and SVG, where an extra element would hide
+        the content, there is no wrapper.
       </p>
       <p>
         Pass <code>{'{ keepAlive: true }'}</code> (as the 3rd argument when no

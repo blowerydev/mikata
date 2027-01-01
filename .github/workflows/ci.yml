@@ -30,3 +30,8 @@ jobs:
       - run: pnpm lint
 
       - run: pnpm test:run
+
+      - run: pnpm --filter @mikata/docs exec playwright install --with-deps chromium
+
+      # Loads every built docs page and compares it with its HTML.
+      - run: pnpm --filter @mikata/docs test:pages

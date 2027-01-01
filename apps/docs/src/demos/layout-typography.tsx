@@ -40,6 +40,11 @@ const COLOR_CTRL = {
 } as const;
 
 const cell = (label: string) => <div class="demo-layout-cell">{label}</div>;
+// Called from a prop, so the content is built once AppShell runs and can hydrate.
+const appShellSection = (size: number, label: string) => ({
+  size,
+  children: <div class="demo-appshell-slot">{label}</div>,
+});
 
 export const LAYOUT_TYPOGRAPHY_DEMOS: Record<string, ComponentDemoSpec> = {
   // Layout
@@ -377,8 +382,8 @@ export const LAYOUT_TYPOGRAPHY_DEMOS: Record<string, ComponentDemoSpec> = {
         render={(p) => (
           <div class="demo-appshell-frame">
             <AppShell
-              header={{ size: 36, children: <div class="demo-appshell-slot">Header</div> }}
-              navbar={{ size: 100, children: <div class="demo-appshell-slot">Navbar</div> }}
+              header={appShellSection(36, 'Header')}
+              navbar={appShellSection(100, 'Navbar')}
               padding={p.padding}
             >
               <div class="demo-appshell-slot">Main content area</div>
