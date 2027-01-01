@@ -10,6 +10,7 @@ import { transformSync } from '@babel/core';
 import { parse } from '@babel/parser';
 import syntaxTypeScript from '@babel/plugin-syntax-typescript';
 import type * as BabelTypes from '@babel/types';
+import { serveOpenSource } from './open-source';
 import { mikataJSXPlugin } from './transform';
 
 export interface MikataPluginOptions {
@@ -53,6 +54,10 @@ export default function mikata(options: MikataPluginOptions = {}): Plugin {
           __DEV__: JSON.stringify(isDev),
         },
       };
+    },
+
+    configureServer(server) {
+      serveOpenSource(server);
     },
 
     transform(code, id) {

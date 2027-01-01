@@ -82,7 +82,7 @@ Load only the topic bundle you need instead of the full reference. Append `.md` 
 - [State, Queries, Persistence, i18n & Forms](https://blowerydev.github.io/mikata/llms/state.md) (~21 KB): @mikata/store, createQuery/createMutation, @mikata/persist, @mikata/i18n, and @mikata/form with schema resolvers.
 - [UI Guides, Theming & Utilities](https://blowerydev.github.io/mikata/llms/ui.md) (~42 KB): @mikata/ui setup, tokens/theming, component categories, and reactive/DOM utilities (create*, on*, use*).
 - [@mikata/ui Component Props Reference](https://blowerydev.github.io/mikata/llms/ui-props.md) (~66 KB): Complete prop tables for all @mikata/ui components extracted from TypeScript declarations.
-- [Tooling, Testing & DevTools](https://blowerydev.github.io/mikata/llms/tooling.md) (~20 KB): create-mikata CLI, Vite compiler plugin, ESLint rules, @mikata/testing, TypeScript setup, and DevTools.
+- [Tooling, Testing & DevTools](https://blowerydev.github.io/mikata/llms/tooling.md) (~24 KB): create-mikata CLI, Vite compiler plugin, ESLint rules, @mikata/testing, TypeScript setup, and DevTools.
 - [Package API References](https://blowerydev.github.io/mikata/llms/packages.md) (~33 KB): Install commands, exports, core API tables, and examples for all 16 Mikata packages.
 - [Complete Reference (llms-full.txt)](https://blowerydev.github.io/mikata/llms-full.txt): Single-file concatenation of the core guide and all topic bundles.
 

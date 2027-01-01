@@ -35,3 +35,6 @@ jobs:
 
       # Loads every built docs page and compares it with its HTML.
       - run: pnpm --filter @mikata/docs test:pages
+
+      # Uses the DevTools panel of the docs' dev server.
+      - run: pnpm --filter @mikata/docs test:devtools

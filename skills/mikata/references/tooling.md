@@ -505,32 +505,102 @@ Development builds include a panel for signals, effects and components. It needs
 
 ### Open the panel
 
-Press `Ctrl`+`Shift`+`M`, or `Cmd`+`Shift`+`M` on a Mac. The tabs are Overview, Signals, Effects and Components. If the browser uses the shortcut itself, run `__MIKATA_DEVTOOLS__.show()` in the console.
+Press `Ctrl`+`Shift`+`M`, or `Cmd`+`Shift`+`M` on a Mac. If the browser uses the shortcut itself, run `__MIKATA_DEVTOOLS__.show()` in the console.
+
+Drag the panel by its header, and resize it from its top left corner. It keeps its place and size when you reload.
+
+### What each tab shows
+
+#### Overview
+
+How many signals, computed values, effects and components exist, and how many are dirty. Below that are the five effects whose last run took the longest, and the five values that changed most often.
+
+#### Signals
+
+Every signal and computed value, with its current value, the component that created it, how often and how long ago it changed, and how many subscribers it has.
+
+#### Effects
+
+Every effect, with the number of values it depends on, the time its last run took, and the time of all runs together. Most are render effects, which Mikata creates to update the page. Those that read no signals never run again, so they are not listed.
+
+#### Components
+
+The tree of mounted components. Point at one to highlight it on the page. Click it to scroll there and log its element to the console. A count like `2s · 5fx` is its signals, including computed values, and its effects. Components with the same name share one count. A dimmed component is not in the page right now.
+
+#### Badges
+
+| Badge | Meaning |
+| --- | --- |
+| `SIG` | A signal. |
+| `CMP` | A computed value. |
+| `FX` | An effect from effect(). |
+| `RFX` | A render effect, which updates the page. |
+| `dirty` | Out of date, and not run again yet. A computed value stays dirty until something reads it, so this is not a problem by itself. |
+
+### Look into a signal or effect
+
+Click a row in Signals or Effects to see more:
+
+- **value** is the whole value, where the row has a short form.
+- **sources** are what it depends on, and **subscribers** what depends on it. Click one to go to it.
+- **created** is the code that created it. Click a line to open it in your editor.
+
+The first lines under **created** are often inside Mikata, with your own code below them. The line numbers shown are those of the compiled code, but the link opens the original line. Links need the Mikata Vite plugin and its dev server. If the wrong editor opens, set the `LAUNCH_EDITOR` environment variable to the command of yours before you start the server.
+
+### Filter, pause and pick
+
+- The **filter** in Signals and Effects matches labels, component names and exact ids.
+- **Pause** stops the refresh that runs twice a second. You can still change tabs, filter and open rows, which shows the values of that moment.
+- **Pick** finds the component behind something on the page. Point to see its name, click to log it to the console, or press `Esc` to stop.
 
 ### Name your signals
 
-The last argument of `signal()`, `computed()` and `effect()` is a label. It is shown in the panel and in warnings.
+Labels are shown in the panel and in warnings. Without one you only see an id, like `#12`. In `.tsx` and `.jsx` files, the [compiler](https://blowerydev.github.io/mikata/core/compiler.md) labels signals and computed values with the name of their variable. In other files, and for effects, pass the label as the last argument.
 
 ```ts
 import { computed, effect, signal } from 'mikata';
 
-const [count, setCount] = signal(0, 'count');
-const doubled = computed(() => count() * 2, 'doubled');
+// In a .tsx or .jsx file, these two are labelled "count" and "doubled".
+const [count, setCount] = signal(0);
+const doubled = computed(() => count() * 2);
+
+// An effect has no name of its own, so give it one.
 effect(() => console.log(doubled()), 'log doubled');
 ```
+
+### Find out why an effect ran
+
+1. Open the panel before you cause the run, and leave it running. It only notices changes while it is open and not paused.
+2. Do what makes the effect run.
+3. In Effects, filter by its label and click its row.
+4. Click each of its sources. The one that changed last is the likely cause. If that is a computed value, look at its sources too.
+
+The console can do the last step at once. Use the id from the row, and look for the highest `lastChangedAt`. It is 0 for what has not changed.
+
+```js
+console.table(__MIKATA_DEVTOOLS__.why(12), ['id', 'label', 'value', 'lastChangedAt']);
+```
+
+### Find a slow effect
+
+1. Do what feels slow, then look at **Slowest effects** in Overview.
+2. In Effects, filter by the label or component shown there. A high total with a short last run means the effect runs too often.
+3. Click the row, then a line under **created**, to open its code.
+
+Several changes between two refreshes count as one, so use the change counts to compare values, not as exact numbers.
 
 ### Use the console
 
 ```js
 __MIKATA_DEVTOOLS__.stats();           // how many signals, computeds and effects exist
 __MIKATA_DEVTOOLS__.search('count');   // nodes whose label contains "count"
-__MIKATA_DEVTOOLS__.why(12);           // everything node 12 depends on
-__MIKATA_DEVTOOLS__.subscribers(12);   // everything that depends on node 12
+__MIKATA_DEVTOOLS__.why(12);           // node 12 and everything it depends on
+__MIKATA_DEVTOOLS__.subscribers(12);   // node 12 and everything that depends on it
 __MIKATA_DEVTOOLS__.components();      // the component tree
 __MIKATA_DEVTOOLS__.findComponent($0); // the component that owns the selected element
 ```
 
-`list(kind)`, `inspect(id)` and `graph()` return nodes, and `show()`, `hide()` and `toggle()` control the panel.
+`list(kind)`, `inspect(id)` and `graph()` return nodes. A kind is `'signal'`, `'computed'`, `'effect'` or `'renderEffect'`. `show()`, `hide()` and `toggle()` control the panel.
 
 ### Error overlay
 

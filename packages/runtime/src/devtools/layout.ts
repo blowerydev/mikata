@@ -5,6 +5,12 @@ const LAYOUT_KEY = '__mikata_devtools_layout';
 const MIN_W = 360;
 const MIN_H = 300;
 
+/** The area `right` and `bottom` count from, which leaves out the page's scrollbars. */
+function viewport(): { width: number; height: number } {
+  const { clientWidth, clientHeight } = document.documentElement;
+  return { width: clientWidth || window.innerWidth, height: clientHeight || window.innerHeight };
+}
+
 interface StoredLayout { right: number; bottom: number; width: number; height: number }
 
 function loadLayout(): StoredLayout | null {
@@ -14,15 +20,18 @@ function loadLayout(): StoredLayout | null {
     const p = JSON.parse(raw);
     if (typeof p?.right !== 'number' || typeof p?.bottom !== 'number' ||
         typeof p?.width !== 'number' || typeof p?.height !== 'number') return null;
+    // Never a size the user chose: earlier versions stored a collapsed panel.
+    if (p.width < MIN_W || p.height < MIN_H) return null;
     return p;
   } catch { return null; }
 }
 
 export function saveLayout(el: HTMLElement): void {
   const rect = el.getBoundingClientRect();
+  const view = viewport();
   const layout: StoredLayout = {
-    right: Math.max(0, window.innerWidth - rect.right),
-    bottom: Math.max(0, window.innerHeight - rect.bottom),
+    right: Math.max(0, view.width - rect.right),
+    bottom: Math.max(0, view.height - rect.bottom),
     width: rect.width,
     height: rect.height,
   };
@@ -30,19 +39,21 @@ export function saveLayout(el: HTMLElement): void {
 }
 
 export function clampLayout(el: HTMLElement): void {
-  const maxW = Math.max(MIN_W, window.innerWidth);
-  const maxH = Math.max(MIN_H, window.innerHeight);
+  const view = viewport();
+  const maxW = Math.max(MIN_W, view.width);
+  const maxH = Math.max(MIN_H, view.height);
   const rect = el.getBoundingClientRect();
   const width = Math.min(rect.width, maxW);
   const height = Math.min(rect.height, maxH);
-  const right = Math.min(Math.max(0, window.innerWidth - rect.right), maxW - width);
-  const bottom = Math.min(Math.max(0, window.innerHeight - rect.bottom), maxH - height);
+  const right = Math.min(Math.max(0, view.width - rect.right), maxW - width);
+  const bottom = Math.min(Math.max(0, view.height - rect.bottom), maxH - height);
   el.style.width = `${width}px`;
   el.style.height = `${height}px`;
   el.style.right = `${right}px`;
   el.style.bottom = `${bottom}px`;
 }
 
+/** Restore the stored layout. `el` has to be in the page to be measured. */
 export function applyLayout(el: HTMLElement): void {
   const stored = loadLayout();
   if (stored) {
@@ -66,8 +77,9 @@ export function makeDraggable(el: HTMLElement): void {
     startX = e.clientX;
     startY = e.clientY;
     const rect = el.getBoundingClientRect();
-    startRight = window.innerWidth - rect.right;
-    startBottom = window.innerHeight - rect.bottom;
+    const view = viewport();
+    startRight = view.width - rect.right;
+    startBottom = view.height - rect.bottom;
     e.preventDefault();
   });
   document.addEventListener('mousemove', (e: MouseEvent) => {

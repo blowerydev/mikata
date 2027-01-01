@@ -1,6 +1,7 @@
 /** Stylesheet for the devtools panel, injected into its `<style>`. */
 export const DEVTOOLS_STYLES = `
   #__mikata-devtools__ {
+    box-sizing: border-box;
     position: fixed;
     bottom: 16px;
     right: 16px;

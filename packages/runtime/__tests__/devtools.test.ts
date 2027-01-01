@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render } from '../src/render';
 import { _createComponent } from '../src/component';
 import { installDevTools, parseStackFrames } from '../src/devtools';
+import { openSource } from '../src/devtools/stack';
 import { show } from '../src/control-flow';
 import { countComponents, getComponentTree } from '../src/devtools/component-tree';
 import { createScope, signal, flushSync, _resetDebugRegistry } from '@mikata/reactivity';
@@ -222,6 +223,98 @@ describe('DevTools', () => {
 
     devtools.hide();
     consoleSpy.mockRestore();
+  });
+
+  it('keeps showing what the user does while paused, and stops the timer', () => {
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.useFakeTimers();
+    installDevTools();
+    signal(1, 'paused-signal');
+    const devtools = (window as any).__MIKATA_DEVTOOLS__;
+    devtools.show();
+    const overlay = document.getElementById('__mikata-devtools__')!;
+    const body = overlay.querySelector<HTMLElement>('#__mdt-body')!;
+    const pause = overlay.querySelector<HTMLElement>('#__mdt-pause')!;
+    const search = overlay.querySelector<HTMLInputElement>('#__mdt-search')!;
+    const row = () => body.querySelector<HTMLElement>('.__mdt-node')!;
+
+    try {
+      overlay.querySelector<HTMLElement>('[data-tab="overview"]')!.click();
+      pause.click();
+      overlay.querySelector<HTMLElement>('[data-tab="signals"]')!.click();
+      expect(body.textContent).toContain('paused-signal');
+      row().click();
+      expect(body.querySelector('.__mdt-node-detail')).toBeTruthy();
+      search.value = 'no such label';
+      search.dispatchEvent(new Event('input'));
+      expect(row()).toBeNull();
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+
+      const before = row();
+      vi.advanceTimersByTime(2000);
+      expect(row()).toBe(before);
+
+      pause.click();
+      expect(row()).not.toBe(before);
+    } finally {
+      devtools.hide();
+      vi.useRealTimers();
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it('keeps the rows while a button is down, so the click reaches them', () => {
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.useFakeTimers();
+    installDevTools();
+    signal(1, 'pressed-signal');
+    const devtools = (window as any).__MIKATA_DEVTOOLS__;
+    devtools.show();
+    const overlay = document.getElementById('__mikata-devtools__')!;
+    overlay.querySelector<HTMLElement>('[data-tab="signals"]')!.click();
+    const row = () => overlay.querySelector<HTMLElement>('#__mdt-body .__mdt-node')!;
+
+    try {
+      const pressed = row();
+      pressed.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      vi.advanceTimersByTime(2000);
+      expect(row()).toBe(pressed);
+
+      document.dispatchEvent(new Event('pointerup'));
+      vi.advanceTimersByTime(500);
+      expect(row()).not.toBe(pressed);
+    } finally {
+      devtools.hide();
+      vi.useRealTimers();
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it('asks the dev server for the source of a frame', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const frame = { raw: '', file: 'http://localhost:5173/src/App.tsx?t=1', line: 42, column: 19 };
+
+    try {
+      fetch.mockResolvedValue({ ok: true, status: 204 });
+      await openSource(frame);
+      const url = new URL(fetch.mock.calls[0][0], 'http://localhost');
+      expect(url.pathname).toBe('/__mikata-open-source');
+      expect(Object.fromEntries(url.searchParams)).toEqual({ url: frame.file, line: '42', column: '19' });
+      expect(open).not.toHaveBeenCalled();
+
+      // The app's HTML from a server without the endpoint.
+      fetch.mockResolvedValue({ ok: true, status: 200 });
+      await openSource(frame);
+      expect(open).toHaveBeenCalledWith(frame.file, '_blank', 'noopener');
+    } finally {
+      vi.unstubAllGlobals();
+      open.mockRestore();
+      log.mockRestore();
+    }
   });
 
   it('auto-installs on render() in dev mode', () => {

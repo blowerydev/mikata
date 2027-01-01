@@ -35,16 +35,21 @@ export function shortenFrame(frame: ParsedFrame): string {
   return `${tail}:${frame.line}:${frame.column}`;
 }
 
+/**
+ * Open the source of a frame in the editor. The frame has the URL and position
+ * of the compiled module, which the plugin of `@mikata/compiler` maps back.
+ */
 export async function openSource(frame: ParsedFrame): Promise<void> {
   if (!frame.file) return;
   const q = new URLSearchParams({
-    file: frame.file,
+    url: frame.file,
     line: String(frame.line),
     column: String(frame.column),
   }).toString();
   try {
-    const res = await fetch(`/__open-in-editor?${q}`, { method: 'GET' });
-    if (res.ok) return;
+    const res = await fetch(`/__mikata-open-source?${q}`);
+    // Other servers may answer any path with the app's HTML and a 200.
+    if (res.status === 204) return;
   } catch {
     // Endpoint unavailable - fall through.
   }

@@ -40,7 +40,10 @@ let refreshTimer: ReturnType<typeof setInterval> | null = null;
 const expandedNodes = new Set<number>();
 const activeTab = { current: 'overview' as 'overview' | 'signals' | 'effects' | 'components' };
 const filter = { query: '', ownerOnly: false };
+/** Stops the timer only: what the user does in the panel still shows. */
 let paused = false;
+/** A button is down in the panel's body. Replacing the rows now would lose the click. */
+let pressing = false;
 let pickerActive = false;
 let highlightEl: HTMLElement | null = null;
 
@@ -79,6 +82,7 @@ function createOverlay(): HTMLElement {
     paused = !paused;
     (e.currentTarget as HTMLElement).classList.toggle('active', paused);
     (e.currentTarget as HTMLElement).textContent = paused ? 'Resume' : 'Pause';
+    if (!paused) refreshContent();
   });
   overlay.querySelector('#__mdt-pick')!.addEventListener('click', (e) => {
     togglePicker(e.currentTarget as HTMLElement);
@@ -101,9 +105,13 @@ function createOverlay(): HTMLElement {
     refreshContent();
   });
 
+  overlay.querySelector('#__mdt-body')!.addEventListener('pointerdown', () => { pressing = true; });
+  const release = () => { pressing = false; };
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+
   makeDraggable(overlay);
   makeResizable(overlay);
-  applyLayout(overlay);
 
   return overlay;
 }
@@ -113,7 +121,7 @@ function createOverlay(): HTMLElement {
 // ---------------------------------------------------------------------------
 
 function refreshContent(): void {
-  if (!overlayEl || paused) return;
+  if (!overlayEl) return;
   const body = overlayEl.querySelector('#__mdt-body') as HTMLElement;
   const toolbar = overlayEl.querySelector('#__mdt-toolbar') as HTMLElement;
   if (!body) return;
@@ -493,11 +501,14 @@ function showOverlay(): void {
   if (!overlayEl) overlayEl = createOverlay();
   document.body.appendChild(overlayEl);
   overlayVisible = true;
-  clampLayout(overlayEl);
+  // Measures the panel, so it has to be in the page.
+  applyLayout(overlayEl);
   window.addEventListener('resize', onWindowResize);
   refreshContent();
   if (refreshTimer) clearInterval(refreshTimer);
-  refreshTimer = setInterval(refreshContent, 500);
+  refreshTimer = setInterval(() => {
+    if (!paused && !pressing) refreshContent();
+  }, 500);
 }
 
 function hideOverlay(): void {
