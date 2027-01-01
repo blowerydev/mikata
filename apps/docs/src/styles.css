@@ -300,6 +300,7 @@ a:hover {
 .docs-content {
   padding: 2.5rem 3rem 6rem;
   max-width: calc(var(--content-max) + 6rem);
+  justify-self: center;
   min-width: 0;
   width: 100%;
   overflow-wrap: break-word;
@@ -867,11 +868,22 @@ a:hover {
 .api-results dt { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; font-weight: 600; }
 .api-results dd { margin: .3rem 0 0; }
 @media (min-width: 1190px) {
-  .docs-shell { grid-template-columns: var(--sidebar-width) minmax(0, 54rem) minmax(12rem, 1fr); }
+  /* Sidebar stays pinned left; equal gutters center the content + outline
+     pair in the remaining space. The outline gives up width before the
+     content does on narrower desktops. */
+  .docs-shell {
+    grid-template-columns:
+      var(--sidebar-width)
+      minmax(0, 1fr)
+      minmax(0, 54rem)
+      clamp(12rem, 100% - var(--sidebar-width) - 54rem, 16rem)
+      minmax(0, 1fr);
+  }
+  .docs-content { grid-column: 3; }
   .docs-outline {
+    grid-column: 4;
     position: sticky;
     top: calc(var(--topbar-height) + 2.75rem);
-    max-width: 16rem;
     align-self: start;
     display: grid;
     gap: .65rem;
@@ -1690,7 +1702,7 @@ a:hover {
   border-top: 1px solid var(--mkt-color-border);
 }
 
-.docs-outline-edit {
+.docs-outline-action {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -1701,7 +1713,7 @@ a:hover {
   color: var(--mkt-color-text-dimmed);
 }
 
-.docs-outline-edit:hover {
+.docs-outline-action:hover {
   color: var(--mkt-color-text);
 }
 
