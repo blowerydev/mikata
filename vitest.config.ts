@@ -38,6 +38,8 @@ export default defineConfig({
       '**/node_modules/**',
       '**/dist/**',
       'apps/docs/**',
+      // Other checkouts of this repository.
+      '.claude/**',
     ],
   },
   define: {
