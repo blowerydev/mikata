@@ -819,7 +819,7 @@ export function _insert(
  * Insert a static component or fragment child into `parent` without creating
  * an auto-disposed `renderEffect`. The callback runs after pushing the
  * hydration frame for `parent` (so child `cloneNode()` calls adopt from the
- * right server slot).
+ * right server slot). `isLast` is as for `_insert`.
  */
 export function _insertNode(
   parent: HTMLElement,

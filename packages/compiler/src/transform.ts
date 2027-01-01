@@ -633,6 +633,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         t.arrowFunctionExpression([], child.expr),
       ];
       if (markerId) args.push(markerId);
+      // As for `_insert` below.
+      if (markerId && isLast) args.push(t.booleanLiteral(true));
       stmts.push(t.expressionStatement(t.callExpression(t.identifier('_insertNode'), args)));
       return;
     }

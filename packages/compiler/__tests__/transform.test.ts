@@ -343,6 +343,13 @@ describe('JSX transform', () => {
     expect(secondSlotRef).toBeLessThan(firstInsert);
   });
 
+  it('tells which component or expression is the last child', () => {
+    const inserts = (jsx: string) => [...transform(`const el = ${jsx};`).matchAll(/_el\$\d+(, true)?\);/g)].map(([, last]) => !!last);
+    expect(inserts('<p><A /><B /></p>')).toEqual([false, true]);
+    expect(inserts('<p>{n()}{m()}</p>')).toEqual([false, true]);
+    expect(inserts('<p><A />text</p>')).toEqual([false]);
+  });
+
   it('auto-labels signal() with its destructured name', () => {
     const output = transform(`const [count, setCount] = signal(0);`);
     expect(output).toContain('signal(0, "count")');

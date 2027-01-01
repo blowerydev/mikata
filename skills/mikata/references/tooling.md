@@ -617,7 +617,7 @@ hydrate(() => <App />, document.getElementById('root')!, { errorOverlay: false }
 
 ### Leak warnings
 
-If an effect adds an event listener or timer and does not remove it, the console reports a possible subscription leak. Return a cleanup function, call `onCleanup()`, or use [useEventListener, useInterval or useTimeout](https://blowerydev.github.io/mikata/core/props-lifecycle.md), which clean up for you.
+If an effect adds an event listener or timer and does not remove it, the console reports a possible subscription leak. Return a cleanup function, call `onCleanup()`, or use [useEventListener, useInterval or useTimeout](https://blowerydev.github.io/mikata/core/props-lifecycle.md), which clean up for you. Listeners on elements that the effect creates do not count, as they go away together.
 
 ### For integrations
 
