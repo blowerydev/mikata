@@ -114,7 +114,9 @@ it('a leaving transitionGroup() row stays between the others', async () => {
   flushSync();
   expect(root.textContent!.replace('b', '')).toBe('adc');
   expect(root.textContent!.indexOf('b')).toBeGreaterThan(0);
-  void done;
+  done();
+  await later();
+  expect(root.textContent).toBe('adc');
 });
 
 it('an out-in transition() puts the next branch where the last one was', async () => {

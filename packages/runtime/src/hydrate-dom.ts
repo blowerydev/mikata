@@ -410,9 +410,7 @@ export function placeChild(value: unknown, marker: Comment): Node[] {
 
 /** Like `unpackFragments`, for fragments whose children are in the page already. */
 export function unpackAdopted(nodes: Node[]): Node[] {
-  return nodes.some((node) => node.nodeType === DOCUMENT_FRAGMENT)
-    ? nodes.flatMap((node) => (node.nodeType === DOCUMENT_FRAGMENT ? getAdoptedNodes(node) : node))
-    : nodes;
+  return unpackFragments(nodes, getAdoptedNodes);
 }
 
 /** See `_hydrateChildren`. */
@@ -432,6 +430,19 @@ export function hydrateRef<T extends Element>(el: T, ref: (el: T) => void): void
   for (const child of el.childNodes) if (!before.has(child)) noteForeign(child);
 }
 
+/**
+ * Put what `render` returns in front of `marker`, where the server had nothing.
+ * It may be a fragment that was made before, with its nodes in the page already.
+ */
+function placeFresh(parent: Node, render: () => unknown, marker: Node): Node[] {
+  const nodes = unpackFragments(resolveNodes(withoutHydration(render)), (fragment) => {
+    const adopted = getAdoptedNodes(fragment);
+    return adopted[0] === fragment ? [...fragment.childNodes] : adopted;
+  });
+  for (const node of [...nodes]) placeNode(parent, node, marker);
+  return nodes;
+}
+
 /** The first run of a dynamic `_insert`. Notes in `state` what the next one has to know. */
 export function hydrateInsert(
   parent: HTMLElement,
@@ -443,9 +454,7 @@ export function hydrateInsert(
   if (isEmptySlot(marker)) {
     // Nothing to adopt. Usually the client renders nothing here either;
     // if it does render something, build it fresh.
-    const nodes = resolveNodes(withoutHydration(read));
-    state.nodes = followNodes(unpackFragments(nodes));
-    for (const node of nodes) placeNode(parent, node, marker!);
+    state.nodes = followNodes(placeFresh(parent, read, marker!));
     return;
   }
 
@@ -520,8 +529,7 @@ export function hydrateNode(
   isLast: boolean,
 ): void {
   if (isEmptySlot(marker)) {
-    const nodes = resolveNodes(withoutHydration(render));
-    for (const node of nodes) placeNode(parent, node, marker!);
+    placeFresh(parent, render, marker!);
     return;
   }
   let slot = isMktSlot(marker) ? (marker as HTMLElement) : null;

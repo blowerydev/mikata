@@ -43,13 +43,25 @@ const NO_SLOT_PARENTS = new Set([
 function needsComments(node: SNode): boolean {
   if (node._role === 'position') return true;
   let parent = node.parentNode as SElement | null;
-  while (parent?._lowerTag === 'mkt-slot') parent = parent.parentNode as SElement | null;
+  while (parent && (parent._lowerTag === 'mkt-slot' || parent._role === 'streamed')) parent = parent.parentNode as SElement | null;
   if (parent && NO_SLOT_PARENTS.has(parent._lowerTag)) return true;
-  for (; parent; parent = parent.parentNode as SElement | null) {
+  return isInSvg(node);
+}
+
+export function isInSvg(node: SNode): boolean {
+  for (let parent = node.parentNode as SElement | null; parent; parent = parent.parentNode as SElement | null) {
     if (parent._lowerTag === 'svg') return true;
     if (parent._lowerTag === 'foreignobject') return false;
   }
   return false;
+}
+
+/** Whether the HTML parser would not leave `node`, a `<div>` of the runtime, where it is. */
+function movesDiv(node: SNode): boolean {
+  for (let parent = node.parentNode as SElement | null; parent; parent = parent.parentNode as SElement | null) {
+    if (parent._lowerTag === 'p') return true;
+  }
+  return needsComments(node);
 }
 
 /**
@@ -58,10 +70,11 @@ function needsComments(node: SNode): boolean {
  * `adopt.ts`).
  */
 function wrapInSlot(node: SNode, tag: string, content: string): string {
-  return needsComments(node)
-    ? `<!--${tag.slice(1).replace(/>/g, '&gt;')}-->${content}<!--/mkt-slot-->`
-    : `${tag}>${content}</mkt-slot>`;
+  return needsComments(node) ? asComments(tag, content) : `${tag}>${content}</mkt-slot>`;
 }
+
+const asComments = (tag: string, content: string): string =>
+  `<!--${tag.slice(1).replace(/>/g, '&gt;')}-->${content}<!--/mkt-slot-->`;
 
 /**
  * Stringify an S-DOM subtree to HTML, escaping text and attributes. The root of
@@ -161,12 +174,14 @@ function serializeElement(el: SElement): string {
   for (let i = 0; i < kids.length; i++) {
     const kid = kids[i]!;
     content += serializeNode(kid);
-    if ((kid as SElement)._lowerTag === 'mkt-slot' || kid._role === 'wrapper' || (kid._owners && kid.nodeType === TEXT_NODE)) {
+    if ((kid as SElement)._lowerTag === 'mkt-slot' || (kid._owners && kid.nodeType === TEXT_NODE)) {
       hasComments ||= needsComments(kid);
+    } else if (kid._role === 'wrapper') {
+      hasComments ||= movesDiv(kid);
     }
   }
-  if (el._role !== null && needsComments(el)) {
-    if (el._role === 'wrapper') return wrapInSlot(el, out.replace('<div', '<mkt-slot div'), content);
+  if (el._role !== null && movesDiv(el)) {
+    if (el._role === 'wrapper') return asComments(out.replace('<div', '<mkt-slot div'), content);
     // The only elements that a table may have in between rows.
     const id = escapeAttr(el.getAttribute('id')!);
     return `<template id="${id}"></template>${content}<template id="${id}_end"></template>`;

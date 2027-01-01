@@ -2,8 +2,8 @@
  * createStore - higher-level reactive state management.
  *
  * Returns a reactive state proxy and a `setState` updater. In dev mode,
- * direct writes or deletions at any nesting depth log an error and throw
- * instead of silently bypassing `setState`.
+ * direct writes or deletions in it and its nested plain objects and arrays log
+ * an error and throw instead of silently bypassing `setState`.
  */
 
 import { _isPlain, reactive } from '@mikata/reactivity';

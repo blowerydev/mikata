@@ -299,11 +299,9 @@ export function _child(read: () => unknown): unknown {
     }
     const all = resolveNodes(next);
     if (all.length === nodes.length && all.every((node, i) => node === nodes[i])) return;
-    for (const node of nodes) removeNode(node);
-    // Emptied, it no longer counts as a holder of those nodes.
-    nodes.length = 0;
-    nodes = followNodes(unpackFragments(all));
     const parent = parentOfMarker(marker);
+    takeOut(nodes, parent);
+    nodes = followNodes(unpackFragments(all));
     for (const node of [...nodes]) placeNode(parent, node, marker);
   });
   // A function may be a render prop.
@@ -491,9 +489,35 @@ export function createSlot(nodes: Node[]): HTMLElement {
  * `nodes` with the children of its fragments, which empty themselves when they
  * are inserted.
  */
-export function unpackFragments(nodes: Node[]): Node[] {
+export function unpackFragments(nodes: Node[], childrenOf = (fragment: Node): Node[] => [...fragment.childNodes]): Node[] {
   if (nodes.every((node) => node.nodeType !== 11)) return nodes;
-  return nodes.flatMap((node) => (node.nodeType === 11 ? [...node.childNodes] : node));
+  const from: (Node | undefined)[] = [];
+  const unpacked = nodes.flatMap((node) => {
+    const isFragment = node.nodeType === 11;
+    const children = isFragment ? childrenOf(node) : [node];
+    for (const _ of children) from.push(isFragment ? node : undefined);
+    return children;
+  });
+  fragmentsOf.set(unpacked, from);
+  return unpacked;
+}
+
+/** By a list from `unpackFragments`: the fragment that the node at each index was in. */
+const fragmentsOf = new WeakMap<Node[], (Node | undefined)[]>();
+
+/**
+ * Empty a slot with `nodes` in `parent`. Those of a fragment go back into it, so
+ * that there is something in it if it is shown again: `{open() ? body : null}`.
+ */
+export function takeOut(nodes: Node[], parent: Node): void {
+  const from = fragmentsOf.get(nodes);
+  nodes.slice().forEach((node, i) => {
+    if (node.parentNode !== parent) return;
+    if (from?.[i]) placeNode(from[i], node, null);
+    else removeNode(node);
+  });
+  // Emptied, it no longer counts as a holder of those nodes.
+  nodes.length = 0;
 }
 
 /**
@@ -621,11 +645,7 @@ export function _insert(
       // parent's child list in a known state — important because the
       // eventual `insertBefore(slot, anchor)` below needs `anchor` to
       // still be a valid sibling.
-      for (const node of currentNodes) {
-        if (node.parentNode === parent) removeNode(node);
-      }
-      // Emptied, it no longer counts as a holder of those nodes.
-      currentNodes.length = 0;
+      takeOut(currentNodes, parent);
 
       const anchor =
         state.anchor && state.anchor.parentNode === parent

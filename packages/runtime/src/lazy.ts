@@ -27,8 +27,10 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent } from './component';
+import { renderBranch } from './control-flow';
 import { isSSR } from './env';
 import { hydration, isHydrating } from './hydration';
+import { isMktSlot } from './dom';
 import { markWrapper } from './server-marks';
 
 /**
@@ -65,6 +67,8 @@ export type LazyComponentFn<P extends Record<string, unknown>> = ((
 
 /** On the element of a component that the server did not have yet. */
 const LOADING_ATTRIBUTE = 'data-mkt-loading';
+/** On the `<mkt-slot>` of a component with several nodes. The caller may have entered it already. */
+const SLOT_ATTRIBUTE = 'data-mkt-lazy';
 
 /**
  * Create a lazy-loaded component wrapper.
@@ -108,7 +112,10 @@ export function lazy<P extends Record<string, unknown>>(
   function LazyComponent(props: P): Node {
     // Already resolved - render immediately
     if (resolved) {
-      return _createComponent(resolved, props);
+      // One node, so that hydration can tell what of the server's belongs to it.
+      const root = renderBranch(() => _createComponent(resolved!, props)) as Element;
+      if (isSSR() && isMktSlot(root)) root.setAttribute(SLOT_ATTRIBUTE, '');
+      return root;
     }
 
     // Create a placeholder that swaps when loaded
@@ -190,9 +197,9 @@ export function lazy<P extends Record<string, unknown>>(
     }
 
     function finishLoad() {
-      // A detached layout can still parent the placeholder after its
-      // owning route or application has been disposed.
-      if (cancelled || (!container.parentNode && !container.isConnected)) return;
+      // Being detached does not mean that it is gone: a pending Suspense may
+      // hold it. Without an owner there is nothing else to go by.
+      if (cancelled || (!ownerScope && !container.parentNode)) return;
       if (resolved) renderComponent();
       else if (loadError) renderError(loadError);
     }
@@ -209,9 +216,11 @@ export function lazy<P extends Record<string, unknown>>(
     // show while loading than the fallback.
     const next = isHydrating() ? (hydration!.peekNext() as Element | null) : null;
     if (next?.nodeType === 1 && !next.hasAttribute(LOADING_ATTRIBUTE)) {
-      hydration!.adoptNext();
-      next.parentNode!.insertBefore(container, next);
-      container.appendChild(next);
+      const parent = next.parentNode as Element;
+      parent.insertBefore(container, next);
+      const isAll = parent.hasAttribute(SLOT_ATTRIBUTE);
+      do container.appendChild(hydration!.adoptNext()!);
+      while (isAll && hydration!.peekNext());
       showsServerContent = true;
     } else {
       renderFallback();

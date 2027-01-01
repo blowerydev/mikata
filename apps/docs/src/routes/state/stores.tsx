@@ -127,10 +127,11 @@ export default function Stores() {
       <h2>Mutation rules</h2>
       <p>
         Update stores through the setter. In development, direct writes and
-        deletions at any nesting depth on the returned store log an error and
-        throw. Callbacks and class instances are preserved by reference. Changes
-        within a class instance, <code>Date</code>, <code>Map</code> or{' '}
-        <code>Set</code> are not tracked, so set a new one to trigger updates. Arrays are supported inside a store
+        deletions in the returned store and its nested plain objects and arrays
+        log an error and throw. Callbacks and class instances are preserved by
+        reference. Changes within a class instance, <code>Date</code>,{' '}
+        <code>Map</code> or <code>Set</code> are neither tracked nor reported, so
+        set a new one to trigger updates. Arrays are supported inside a store
         object, but creating a store from an array root is discouraged.
       </p>
 

@@ -23,11 +23,12 @@ import {
   type SSRQueryRegistry,
 } from '@mikata/store';
 import {
+  DOCUMENT_FRAGMENT_NODE,
   installShim,
   type SNode,
   type SElement,
 } from './dom-shim';
-import { serializeNode, renderStateScript, escapeText } from './serialize';
+import { isInSvg, serializeNode, renderStateScript, escapeText } from './serialize';
 import { _isSSRHtml, type _SSRHtml } from './ssr-helpers';
 
 // ---------------------------------------------------------------------------
@@ -330,31 +331,90 @@ interface StreamBoundary {
   flushed: boolean;
 }
 
-/** HTML of the children, which take the place of the boundary's wrapper in the page. */
-function serializeStreamed(boundary: StreamBoundary): string {
-  const node = coerceToNode(boundary.getChildNode());
-  if (!node) return '';
-  node._takeOwners(boundary.wrapper);
-  // It depends on what it goes into whether its slots can be elements.
-  const { parentNode } = node;
-  node.parentNode = boundary.wrapper.parentNode;
-  try {
-    return serializeNode(node);
-  } finally {
-    node.parentNode = parentNode;
+/** The `Suspense` boundaries of a stream that were still pending when it started. */
+class StreamBoundaries {
+  private list: StreamBoundary[] = [];
+
+  get size(): number {
+    return this.list.length;
+  }
+
+  add(boundary: StreamBoundary): void {
+    this.list.push(boundary);
+  }
+
+  /**
+   * HTML that puts the children of those that are ready, or of `all`, in the
+   * page. One in the children of another has no place there before these do.
+   */
+  flush(all: boolean): string {
+    let chunk = '';
+    for (;;) {
+      const next = this.list.find((b) => !b.flushed && (all || untrack(b.ready)) && !this.isInPending(b));
+      if (!next) return chunk;
+      const { wrapper, slotId, tmplId } = next;
+      const node = this.take(next, all);
+      // Without a parent, what it was in is gone by now.
+      if (!node || !wrapper.parentNode) continue;
+      // Like in the page. It depends on what it, and any in it that is still
+      // pending, goes into whether slots can be elements.
+      const isSvg = isInSvg(wrapper);
+      wrapper.parentNode.replaceChild(node, wrapper);
+      chunk += buildSwapScript(slotId, tmplId, serializeNode(node), isSvg);
+    }
+  }
+
+  private isInPending({ wrapper }: StreamBoundary): boolean {
+    const root = rootOf(wrapper);
+    return this.list.some((b) => {
+      const child = b.flushed || b.wrapper === wrapper ? null : coerceToNode(b.getChildNode());
+      return child !== null && rootOf(child) === root;
+    });
+  }
+
+  /** The children of `boundary`, with those of the ones in it that can go along. */
+  private take(boundary: StreamBoundary, all: boolean): SNode | null {
+    boundary.flushed = true;
+    let node = coerceToNode(boundary.getChildNode());
+    if (!node) return null;
+    // Content that came later is in front of its marker. Like all that has
+    // several nodes, it goes in a slot.
+    const group = node.parentNode;
+    if (group?.nodeType === DOCUMENT_FRAGMENT_NODE && group.childNodes.length > 1) {
+      const slot = document.createElement('mkt-slot');
+      slot.setAttribute('style', 'display:contents');
+      slot.appendChild(group as unknown as Node);
+      node = slot as unknown as SNode;
+    }
+    for (const inner of this.list) {
+      const { wrapper } = inner;
+      if (inner.flushed || !(all || untrack(inner.ready)) || rootOf(wrapper) !== rootOf(node)) continue;
+      const content = this.take(inner, all);
+      if (!content) continue;
+      if (wrapper === node) node = content;
+      else (wrapper.parentNode as SElement).replaceChild(content, wrapper);
+    }
+    node._takeOwners(boundary.wrapper);
+    return node;
   }
 }
 
-function buildSwapScript(slotId: string, tmplId: string, html: string): string {
+function rootOf(node: SNode): SNode {
+  while (node.parentNode) node = node.parentNode;
+  return node;
+}
+
+/** `html` takes the place of the fallback, which is in the element with `slotId`. */
+function buildSwapScript(slotId: string, tmplId: string, html: string, isSvg: boolean): string {
   return (
-    `<template id="${tmplId}">${html}</template>` +
+    `<template id="${tmplId}">${isSvg ? `<svg>${html}</svg>` : html}</template>` +
     `<script>(function(){` +
     `var s=document.getElementById(${JSON.stringify(slotId)}),` +
     `t=document.getElementById(${JSON.stringify(tmplId)});` +
-    // In a table there is no element around the fallback, but one on each side.
+    // Where a `<div>` can't be, there is an empty element on each side instead.
     `var e=document.getElementById(${JSON.stringify(`${slotId}_end`)});` +
     `if(s&&t){${html.startsWith('<!--mkt-slot') ? `s.parentNode.setAttribute('data-mkt-slots','');` : ''}if(e){while(s.nextSibling!==e)s.nextSibling.remove();e.remove();}` +
-    `s.replaceWith(t.content);t.remove();}` +
+    `s.replaceWith(${isSvg ? '...t.content.firstChild.childNodes' : 't.content'});t.remove();}` +
     `var c=document.currentScript;if(c)c.remove();` +
     `})();</script>`
   );
@@ -389,7 +449,7 @@ export function renderToStream(
         let host: SElement | null = null;
         let staticHtml: string | null = null;
         let scopeDispose: (() => void) | null = null;
-        const boundaries: StreamBoundary[] = [];
+        const boundaries = new StreamBoundaries();
         let boundarySeq = 0;
 
         try {
@@ -410,7 +470,7 @@ export function renderToStream(
                   (wrapper as unknown as SNode)._role = 'streamed';
                   const fb = coerceToNode(fallbackNode);
                   if (fb) wrapper.appendChild(fb);
-                  boundaries.push({
+                  boundaries.add({
                     slotId,
                     tmplId,
                     wrapper: wrapper as unknown as SNode,
@@ -449,22 +509,11 @@ export function renderToStream(
             return;
           }
 
-          if (boundaries.length > 0) {
+          if (boundaries.size > 0) {
             // Per-<Suspense> streaming: only each pending boundary is wrapped
             // in its own replaceable slot; static shell markup streams unwrapped.
             controller.enqueue(encoder.encode(shellHtml));
             options.onShellReady?.();
-
-            const drainReadyBoundaries = (): string => {
-              let chunk = '';
-              for (let i = 0; i < boundaries.length; i++) {
-                const b = boundaries[i]!;
-                if (b.flushed || !untrack(b.ready)) continue;
-                b.flushed = true;
-                chunk += buildSwapScript(b.slotId, b.tmplId, serializeStreamed(b));
-              }
-              return chunk;
-            };
 
             const state = await collectAll(10, (remaining) => {
               flushSync();
@@ -472,7 +521,7 @@ export function renderToStream(
               // Suspense boundaries immediately (out-of-order streaming).
               // When remaining === 0, coalesce the final boundary with stateScript.
               if (remaining > 0) {
-                const readyChunk = drainReadyBoundaries();
+                const readyChunk = boundaries.flush(false);
                 if (readyChunk) {
                   controller.enqueue(encoder.encode(readyChunk));
                 }
@@ -482,13 +531,7 @@ export function renderToStream(
 
             // Flush any remaining boundaries (including any whose query rejected)
             // together with the hydration state script.
-            let finalChunk = '';
-            for (let i = 0; i < boundaries.length; i++) {
-              const b = boundaries[i]!;
-              if (b.flushed) continue;
-              b.flushed = true;
-              finalChunk += buildSwapScript(b.slotId, b.tmplId, serializeStreamed(b));
-            }
+            let finalChunk = boundaries.flush(true);
             const stateScript = Object.keys(state).length > 0
               ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
               : '';
@@ -519,7 +562,7 @@ export function renderToStream(
             ? renderStateScript(state, options.stateGlobal ?? '__MIKATA_STATE__')
             : '';
 
-          const swapChunk = buildSwapScript(slotId, tmplId, resolvedHtml) + stateScript;
+          const swapChunk = buildSwapScript(slotId, tmplId, resolvedHtml, false) + stateScript;
           controller.enqueue(encoder.encode(swapChunk));
           options.onAllReady?.();
           controller.close();

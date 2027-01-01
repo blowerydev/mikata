@@ -149,7 +149,9 @@ export default function ControlFlow() {
         matches, the existing row is reused and keeps the item it first
         rendered with. That is enough for items from{' '}
         <code>createStore()</code> or <code>reactive()</code>, which are changed
-        in place: <code>{'{todo.text}'}</code> follows them. When a new object
+        in place: <code>{'{todo.text}'}</code> follows them. Destructuring the
+        item in the callback reads it only once, so <code>{'({ text }) =>'}</code>{' '}
+        does not. When a new object
         arrives for the same key instead, pass{' '}
         <code>{'{ key, reactive: true }'}</code>. The row then receives a
         reactive <code>item()</code> getter that updates it in place.

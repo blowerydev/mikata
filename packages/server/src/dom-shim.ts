@@ -687,11 +687,20 @@ const setString = (el: SElement, name: string, value: unknown): void => {
   if (value == null) el.removeAttribute(name);
   else el.setAttribute(name, String(value));
 };
-reflect(REFLECTED_STRINGS, (el, name) => el.getAttribute(name) ?? '', setString);
+/** What a browser says while there is no attribute, by tag or for all others. */
+const DEFAULTS: Record<string, Record<string, string | number>> = {
+  type: { input: 'text', button: 'submit' },
+  tabindex: { a: 0, button: 0, input: 0, select: 0, textarea: 0, '*': -1 },
+  maxlength: { '*': -1 }, minlength: { '*': -1 }, size: { input: 20 }, start: { '*': 1 },
+  rows: { '*': 2 }, cols: { '*': 20 }, colspan: { '*': 1 }, rowspan: { '*': 1 }, span: { '*': 1 },
+};
+const defaultOf = (el: SElement, name: string): string | number | undefined =>
+  DEFAULTS[name]?.[el._lowerTag] ?? DEFAULTS[name]?.['*'];
+reflect(REFLECTED_STRINGS, (el, name) => el.getAttribute(name) ?? defaultOf(el, name) ?? '', setString);
 reflect(REFLECTED_FLAGS, (el, name) => el.getAttribute(name) === 'true', setString);
 reflect(
   REFLECTED_NUMBERS,
-  (el, name) => Number(el.getAttribute(name) ?? (name === 'tabindex' ? -1 : 0)),
+  (el, name) => Number(el.getAttribute(name) ?? defaultOf(el, name) ?? 0),
   setString,
 );
 

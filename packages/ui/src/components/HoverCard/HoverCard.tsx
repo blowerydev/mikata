@@ -1,4 +1,4 @@
-import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
+import { getCurrentScope, onCleanup, renderEffect, runWithOwner } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
@@ -28,6 +28,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
     // after mount). Built lazily on first show so `props.children` is
     // evaluated outside hydration, then reused across show/hide cycles.
     let dropdown: HTMLDivElement | null = null;
+    const scope = getCurrentScope();
     const ensureDropdown = (): HTMLDivElement => {
       if (dropdown) return dropdown;
       dropdown = document.createElement('div');
@@ -52,7 +53,7 @@ export function HoverCard(userProps: HoverCardProps): HTMLElement {
       clearTimeout(closeT);
       if (visible) return;
       openT = setTimeout(() => {
-        const dd = ensureDropdown();
+        const dd = runWithOwner(scope, ensureDropdown);
         wrapper.appendChild(dd);
         disposeClamp?.();
         disposeClamp = clampFloatingElement(dd);

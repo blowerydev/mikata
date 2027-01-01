@@ -37,13 +37,14 @@ export function Menu(userProps: MenuProps): HTMLElement {
     first?.focus();
   }
 
-  function close() {
+  function close(focusTarget = true) {
     if (!isOpen) return;
     isOpen = false;
     if (dropdownRef) dropdownRef.hidden = true;
     disposeClamp?.();
     disposeClamp = undefined;
     targetWrapperRef?.querySelector('button')?.setAttribute('aria-expanded', 'false');
+    if (!focusTarget) return;
     const targetBtn = targetWrapperRef?.querySelector('button')
       || (targetWrapperRef?.firstElementChild as HTMLElement | null);
     targetBtn?.focus();
@@ -210,8 +211,11 @@ export function Menu(userProps: MenuProps): HTMLElement {
     });
 
     const onDocClick = (e: MouseEvent) => {
-      // The target toggles the menu itself.
-      if (isOpen && !targetWrapperRef?.contains(e.target as Node)) close();
+      // The target and the items have their own handlers, which may have replaced
+      // what was clicked. The path is that of before.
+      if (!isOpen || e.composedPath().includes(root)) return;
+      // Leave the focus alone if it has moved on, as to another menu.
+      close(!!dropdownRef?.contains(document.activeElement));
     };
     document.addEventListener('click', onDocClick);
     if (getCurrentScope()) {
