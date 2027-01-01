@@ -300,11 +300,13 @@ renderEffect(() => _el.textContent = count());
 - Fragments compile to document fragments.
 - Event props such as `onClick` attach native listeners.
 - `class` accepts strings, arrays, and object maps. `style` accepts strings or objects.
+- SVG attributes work under their own names and in camel case: `stroke-width` or `strokeWidth`.
 - Spread props are supported and stay reactive through getters.
 
 ### Limitations
 
 - Namespaced JSX names are not supported.
+- `<a>`, `<title>`, `<style>`, and `<script>` exist in both HTML and SVG. The compiler makes them SVG when an `<svg>` or an SVG shape in the same component shows that they are. Otherwise, for example in a link component that only renders `props.children`, add `xmlns="http://www.w3.org/2000/svg"`.
 - Component functions should return one DOM node or fragment.
 - Component bodies are setup code; put changing reads in JSX or effects.
 - Compiler output is an implementation detail, not a public API.
@@ -387,7 +389,7 @@ import { show } from 'mikata';
 )}
 ```
 
-Branches may return fragments: a multi-root branch is wrapped in a layout-invisible `<mkt-slot>` element (`display: contents`) so it can be swapped as one node.
+Branches may return fragments: a multi-root branch is wrapped in a layout-invisible `<mkt-slot>` element (`display: contents`) so it can be swapped as one node. In `<select>` and SVG, where an extra element would hide the content, there is no wrapper.
 
 Pass `{ keepAlive: true }` (as the 3rd argument when no fallback is needed, or 4th with a fallback) when you want visited branches to stay mounted and toggle visibility instead of remounting.
 

@@ -178,14 +178,14 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `lineClamp` | `number` | No |  |
 | `inline` | `boolean` | No |  |
 | `component` | `string` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### Title
 
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
 | `order` | `1 \| 2 \| 3 \| 4 \| 5 \| 6` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### Anchor
 
@@ -203,7 +203,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | Prop | Type | Required | Description |
 | --- | --- | --- | --- |
 | `size` | `MikataSize` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### Code
 
@@ -228,7 +228,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `cite` | `string \| Node` | No | Citation text displayed beneath the quote |
 | `icon` | `Node` | No | Optional icon rendered on the left |
 | `classNames` | `ClassNamesInput<BlockquoteParts>` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### List
 
@@ -288,7 +288,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `type` | `'submit' \| 'reset' \| 'button'` | No |  |
 | `onClick` | `(e: MouseEvent) => void` | No |  |
 | `classNames` | `ClassNamesInput<ButtonParts>` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### ActionIcon
 
@@ -393,7 +393,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `variant` | `'filled' \| 'light' \| 'outline' \| 'dot'` | No |  |
 | `size` | `MikataSize` | No |  |
 | `color` | `MikataColor` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### Indicator
 
@@ -833,7 +833,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `name` | `string` | No |  |
 | `onChange` | `(checked: boolean, value?: string) => void` | No |  |
 | `classNames` | `ClassNamesInput<ChipParts>` | No |  |
-| `children` | `Node \| string` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ### ChipGroup
 
@@ -1437,7 +1437,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `onClose` | `() => void` | Yes | Called when the modal should close |
 | `withCloseButton` | `boolean` | No | Show the close button in the header |
 | `classNames` | `Partial<Record<ModalParts, string>>` | No | Class names for individual parts |
-| `children` | `Node` | Yes | Modal body content |
+| `children` | `MikataContent` | Yes | Modal body content: text, nodes, or a mix |
 
 ### ConfirmModal
 
@@ -1445,7 +1445,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `title` | `string \| Node` | Yes | Dialog title shown in the header |
 | `description` | `string \| Node` | No | Supporting message describing the action and consequences |
-| `children` | `Node` | No | Optional extra body content rendered below description |
+| `children` | `MikataContent` | No | Optional extra body content rendered below description: text, nodes, or a mix |
 | `intent` | `'default' \| 'danger' \| 'warning'` | No | Semantic severity controlling icon & confirm button color (default: 'default') |
 | `icon` | `Node` | No | Custom icon node shown beside the description |
 | `confirmLabel` | `string` | No | Confirm button label (default: 'Confirm') |
@@ -1489,7 +1489,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | `onClose` | `() => void` | Yes | Called when the drawer should close |
 | `withCloseButton` | `boolean` | No | Show the close button in the header |
 | `classNames` | `Partial<Record<DrawerParts, string>>` | No | Class names for individual parts |
-| `children` | `Node` | Yes | Drawer body content |
+| `children` | `MikataContent` | Yes | Drawer body content: text, nodes, or a mix |
 
 ### Affix
 
@@ -1497,7 +1497,7 @@ Common conventions: unless stated otherwise, components accept `class` and `ref`
 | --- | --- | --- | --- |
 | `position` | `{ top?: number \| string; right?: number \| string; bottom?: number \| string; left?: number \| string; }` | No |  |
 | `zIndex` | `number` | No | Z-index (defaults to --mkt-z-sticky) |
-| `children` | `Node \| Node[]` | No |  |
+| `children` | `MikataContent` | No | Text, nodes, or a mix |
 
 ## Behavior
 
