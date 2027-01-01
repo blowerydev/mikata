@@ -128,8 +128,9 @@ export default function Stores() {
       <p>
         Update stores through the setter. In development, direct writes and
         deletions at any nesting depth on the returned store log an error and
-        throw. Non-cloneable values such as callbacks or class instances are
-        preserved safely by reference. Arrays are supported inside a store
+        throw. Callbacks and class instances are preserved by reference. Changes
+        within a class instance, <code>Date</code>, <code>Map</code> or{' '}
+        <code>Set</code> are not tracked, so set a new one to trigger updates. Arrays are supported inside a store
         object, but creating a store from an array root is discouraged.
       </p>
 

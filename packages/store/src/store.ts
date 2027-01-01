@@ -6,7 +6,7 @@
  * instead of silently bypassing `setState`.
  */
 
-import { reactive } from '@mikata/reactivity';
+import { _isPlain, reactive } from '@mikata/reactivity';
 
 export type SetStoreFunction<T extends object> = {
   (updater: Partial<T> | ((draft: T) => void)): void;
@@ -71,7 +71,7 @@ function wrapReadOnly<T extends object>(target: T): T {
       if (typeof key === 'symbol' || value === null || typeof value !== 'object') {
         return value;
       }
-      return wrapReadOnly(value);
+      return _isPlain(value) ? wrapReadOnly(value) : value;
     },
     set(_target, key) {
       console.error(

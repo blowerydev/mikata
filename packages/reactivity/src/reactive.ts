@@ -130,11 +130,23 @@ for (const methodName of [
   };
 }
 
+/**
+ * Whether `value` is an array or a plain object, whose properties can be tracked.
+ * The methods of `Date`, `Map`, `File`, elements and classes with private fields
+ * throw when they are called on a proxy, so those are used as they are.
+ */
+export function _isPlain(value: object): boolean {
+  if (Array.isArray(value)) return true;
+  const proto = Object.getPrototypeOf(value) as object | null;
+  // One from another window has that window's `Object.prototype`.
+  return proto === null || proto === Object.prototype ||
+    (Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf'));
+}
+
 function createProxy<T extends object>(target: T): T {
   // Return existing proxy if already created
-  if (proxyCache.has(target)) {
-    return proxyCache.get(target) as T;
-  }
+  const existing = proxyCache.get(target);
+  if (existing) return existing as T;
 
   const isArray = Array.isArray(target);
 
@@ -161,8 +173,10 @@ function createProxy<T extends object>(target: T): T {
       trackProperty(target, key);
 
       // Deep proxy: wrap nested objects lazily
-      if (value !== null && typeof value === 'object' && !((value as any)[REACTIVE_BRAND])) {
-        return createProxy(value);
+      if (value !== null && typeof value === 'object') {
+        const existing = proxyCache.get(value);
+        if (existing) return existing;
+        if (_isPlain(value) && !(value as any)[REACTIVE_BRAND]) return createProxy(value);
       }
 
       return value;
@@ -240,10 +254,23 @@ function createProxy<T extends object>(target: T): T {
  *   const state = reactive({ count: 0, items: ['a'] });
  *   state.count++;          // triggers effects reading state.count
  *   state.items.push('b');  // triggers effects reading state.items.length or iterating it
+ *
+ * Only arrays and plain objects in it are wrapped. A `Date`, `Map`, element or
+ * instance of a class is returned as it is: replace it to trigger updates.
  */
 export function reactive<T extends object>(target: T): T {
   if ((target as any)[REACTIVE_BRAND]) {
     return target; // Already reactive
+  }
+  // An instance of a class that is passed in itself is meant to be reactive.
+  if (!_isPlain(target) && Object.prototype.toString.call(target) !== '[object Object]') {
+    if (__DEV__) {
+      console.warn(
+        `[mikata] reactive() can't track what is in a ${target.constructor?.name ?? 'built-in object'}, ` +
+        'and returned it as it is. Keep it in a signal(), and set a new one to update.'
+      );
+    }
+    return target;
   }
   return createProxy(target);
 }

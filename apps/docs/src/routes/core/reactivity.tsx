@@ -212,6 +212,13 @@ export default function Reactivity() {
         Property reads are tracked, nested objects are wrapped lazily, and array
         mutators notify the affected keys and iteration consumers.
       </p>
+      <p>
+        Only plain objects and arrays are wrapped. A <code>Date</code>,{' '}
+        <code>Map</code>, <code>Set</code>, <code>File</code>, DOM element or
+        class instance inside is returned as it is, so its own methods work,
+        but changes within it are not tracked. Replace it to trigger updates:{' '}
+        <code>{'state.tags = new Set([...state.tags, tag])'}</code>.
+      </p>
       <CodeBlock html={reactiveExample} />
 
       <h2>Utilities and caveats</h2>
