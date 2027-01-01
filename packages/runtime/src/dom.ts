@@ -593,8 +593,9 @@ function needsSlot(nodes: Node[], marker: Node | undefined): boolean {
 /** Server only: a slot that hydration takes off again (see `leaveSlot`). */
 function createPositionSlot(nodes: Node[]): HTMLElement {
   const slot = document.createElement('mkt-slot') as HTMLElement & { _role?: string };
+  // Not noted as a slot, or it would be unwrapped in an `<option>` or the like. It is
+  // written as comments there.
   slot._role = 'position';
-  noteIsSlot(slot);
   for (const node of nodes) placeNode(slot, node, null);
   return slot;
 }
