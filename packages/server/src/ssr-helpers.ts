@@ -6,7 +6,7 @@
  * compiled markup from untrusted user strings (which are HTML-escaped).
  */
 
-import { _svgAttributeName } from '@mikata/runtime';
+import { _attributeValue, _svgAttributeName } from '@mikata/runtime';
 import { isSafeStyleValue, isValidAttributeName, SHtml, type SNode } from './dom-shim';
 import { escapeAttr, escapeText, serializeNode } from './serialize';
 
@@ -171,11 +171,11 @@ export function _ssrAttr(name: string, value: unknown): string {
   }
   if (name === 'class' || name === 'className') return _ssrClass(value);
   if (name === 'style') return _ssrStyle(value);
-  const isAria = name.startsWith('aria-');
-  if (value == null || (value === false && !isAria)) return '';
+  value = _attributeValue(name, value);
+  if (value == null || value === false) return '';
   const attrName = Object.hasOwn(SSR_ATTR_NAMES, name) ? SSR_ATTR_NAMES[name]! : name;
   if (!isValidAttributeName(attrName)) return '';
-  if (value === true && !isAria) return ` ${attrName}`;
+  if (value === true) return ` ${attrName}`;
   return ` ${attrName}="${escapeAttr(String(value))}"`;
 }
 

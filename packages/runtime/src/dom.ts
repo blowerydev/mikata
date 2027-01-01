@@ -135,16 +135,84 @@ export function _setStyle(el: HTMLElement, value: unknown): void {
 }
 
 /**
+ * Attributes that say "true" or "false". Without `aria-pressed`, a button is not
+ * a toggle button, and an empty `draggable` means "auto". The compiler has the
+ * same ones.
+ */
+const WORD_ATTRIBUTES = /^(?:aria-.*|draggable|spellcheck|contenteditable)$/i;
+
+/** For attributes: a boolean as a word, if the attribute needs that, and any other value as it is. */
+export function _attributeValue(name: string, value: unknown): unknown {
+  return typeof value === 'boolean' && WORD_ATTRIBUTES.test(name) ? String(value) : value;
+}
+
+/**
  * Specialized compiler helper for plain HTML attributes (`data-*`, `aria-*`).
- * A boolean adds or removes the attribute, as in `[data-active]`. But ARIA needs
- * "true" or "false": without `aria-pressed`, a button is not a toggle button.
+ * Most booleans add or remove the attribute, as in `[data-active]`.
  */
 export function _setAttr(el: HTMLElement, key: string, value: unknown): void {
-  const isAria = key.startsWith('aria-');
-  if (value == null || (value === false && !isAria)) {
+  const text = _attributeValue(key, value);
+  if (text == null || text === false) {
     el.removeAttribute(key);
   } else {
-    el.setAttribute(key, value === true && !isAria ? '' : String(value));
+    el.setAttribute(key, text === true ? '' : String(text));
+  }
+}
+
+/** Props and the attributes they stand for. */
+const ATTRIBUTE_NAMES: Record<string, string> = {
+  className: 'class',
+  htmlFor: 'for',
+  acceptCharset: 'accept-charset',
+  httpEquiv: 'http-equiv',
+};
+
+/** Properties that are kept in an attribute with another name, besides those. */
+const DEFAULT_NAMES: Record<string, string> = {
+  defaultValue: 'value',
+  defaultChecked: 'checked',
+  defaultMuted: 'muted',
+  defaultSelected: 'selected',
+};
+
+/**
+ * Set a DOM property to undefined or null. Most strings and numbers would turn
+ * into "undefined" and 0, so their attribute is removed.
+ */
+function unsetProp(el: HTMLElement, key: string, value: null | undefined): void {
+  const props = el as unknown as Record<string, unknown>;
+  const tag = el.localName;
+  const before = props[key];
+  const names = Object.hasOwn(DEFAULT_NAMES, key) ? DEFAULT_NAMES : ATTRIBUTE_NAMES;
+  const attribute = Object.hasOwn(names, key) ? names[key]! : key;
+  const hadAttribute = el.hasAttribute(attribute);
+  const assign = (next: unknown): void => {
+    try {
+      Reflect.set(el, key, next);
+    } catch {
+      // The setter rejected the value.
+    }
+  };
+  const remove = (): void => {
+    el.removeAttribute(attribute);
+    // The server's DOM has the names in lower case, and SVG has both.
+    if (attribute !== attribute.toLowerCase()) el.removeAttribute(attribute.toLowerCase());
+  };
+
+  if (typeof before !== 'string' || key.startsWith('aria')) assign(value);
+  remove();
+  if (typeof before !== 'string') return;
+  // What is left is not in the attribute.
+  if (tag.includes('-')) {
+    if (before && props[key] === before) assign(value);
+    return;
+  }
+  const isTyped = key === 'value' && (tag === 'input' || tag === 'textarea' || tag === 'select');
+  // The user may have typed before hydration, in an input that the server gave no value.
+  if (isTyped && tag !== 'select' && isHydrating() && !hadAttribute) return;
+  if ((isTyped || key === 'innerText' || (key === 'defaultValue' && tag === 'textarea')) && props[key] !== '') {
+    assign('');
+    remove();
   }
 }
 
@@ -382,7 +450,9 @@ export function _setProp(
         'Use textContent or sanitize the input - innerHTML bypasses all escaping.'
       );
     }
-    (el as any)[key] = value;
+    (el as any)[key] = value ?? '';
+  } else if (value == null && key in el) {
+    unsetProp(el, key, value);
   } else if (key in el) {
     // DOM property. Most of those of SVG elements are read-only. An assignment
     // only reports that in strict mode, which a bundle may not be in.
@@ -822,13 +892,6 @@ function isEventPropKey(key: string): boolean {
   return c >= 65 && c <= 90;
 }
 
-const ATTRIBUTE_NAMES: Record<string, string> = {
-  className: 'class',
-  htmlFor: 'for',
-  acceptCharset: 'accept-charset',
-  httpEquiv: 'http-equiv',
-};
-
 /** The name to compare attributes by. The compiler spells them in the same way in `namesTakenBy`. */
 function attributeName(key: string, svg: boolean): string {
   const name = Object.hasOwn(ATTRIBUTE_NAMES, key) ? ATTRIBUTE_NAMES[key]! : key;
@@ -844,10 +907,17 @@ type SpreadProps = Readonly<Record<string, unknown>> | null | undefined;
  * each time props change, so repeated spread updates don't accumulate listeners.
  * Non-handler props fall through to `_setProp`. The compiler passes `svg` for
  * SVG elements, whose attributes can have another name in JSX, and in `later` the
- * names of the attributes that come after the spread, which it must not set.
+ * names of the attributes that come after the spread, which it must not set. The
+ * template has those in `before`, which count again when the spread drops one.
  */
-export function _spread(el: HTMLElement, accessor: () => SpreadProps, svg = false, later = ''): void {
-  _spreads(el, () => [accessor()], svg, later);
+export function _spread(
+  el: HTMLElement,
+  accessor: () => SpreadProps,
+  svg = false,
+  later = '',
+  before?: SpreadProps,
+): void {
+  _spreads(el, () => [accessor()], svg, later, before);
 }
 
 /**
@@ -859,13 +929,14 @@ export function _spreads(
   accessor: () => readonly SpreadProps[],
   svg = false,
   later = '',
+  before?: SpreadProps,
 ): void {
   // Track the last handler attached per event name and last value applied per
-  // non-event prop so unchanged props skip DOM writes and dropped handlers are
-  // removed cleanly.
+  // non-event prop so unchanged props skip DOM writes and dropped handlers and
+  // attributes are removed cleanly.
   const attached: Map<string, EventListener>[] = [];
   const refs: unknown[] = [];
-  const prevProps = new Map<string, unknown>();
+  const prevProps = new Map<string, { key: string; value: unknown }>();
   const laterNames = later ? later.split(' ') : [];
   let leftovers = hydration?.takeLeftovers(el);
 
@@ -885,6 +956,18 @@ export function _spreads(
     if (leftovers) {
       hydration!.applyLeftovers(el, leftovers, owners!.keys());
       leftovers = undefined;
+    }
+    for (const [name, { key }] of prevProps) {
+      const props = sources[0];
+      const isKept = owners ? owners.has(name) : props != null && Object.prototype.hasOwnProperty.call(props, key);
+      if (isKept) continue;
+      prevProps.delete(name);
+      _setProp(el, svg ? _svgAttributeName(key) : key, undefined);
+      // An empty class or style is still there.
+      if (name === 'class' || name === 'style') el.removeAttribute(name);
+      for (const fixed in before) {
+        if (attributeName(fixed, svg) === name) _setProp(el, fixed, before[fixed]);
+      }
     }
 
     for (let i = 0; i < sources.length; i++) {
@@ -916,9 +999,10 @@ export function _spreads(
           const name = attributeName(key, svg);
           if (laterNames.includes(name) || (owners && owners.get(name) !== i)) continue;
           const value = props[key];
-          const prev = prevProps.get(name);
-          if (Object.is(prev, value) && prevProps.has(name)) continue;
-          prevProps.set(name, value);
+          const entry = prevProps.get(name);
+          const prev = entry?.value;
+          if (entry && Object.is(prev, value)) continue;
+          prevProps.set(name, { key, value });
           // An object only sets its own declarations, and would keep those of
           // the style that it replaces.
           if (name === 'style' && value && typeof value === 'object' && (!prev || typeof prev !== 'object')) {

@@ -55,6 +55,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     httpEquiv: 'http-equiv',
   };
 
+  /** Attributes whose booleans are the words "true" and "false". */
+  const WORD_ATTRIBUTES = /^(?:aria-.*|draggable|spellcheck|contenteditable)$/i;
+
   /**
    * The names that an attribute after a spread takes from it. `_spread` compares
    * them, so they are spelled like its `attributeName` does. What is baked for
@@ -178,8 +181,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       // Non-reactive — try to bake into template HTML.
       const htmlName = Object.hasOwn(HTML_NAMES, propName) ? HTML_NAMES[propName]! : propName;
       if (t.isBooleanLiteral(value)) {
-        // The same as `_setAttr` in the runtime: ARIA has no attributes that are just there.
-        if (htmlName.startsWith('aria-')) bake(htmlName, String(value.value));
+        // The same as `_attributeValue` in the runtime.
+        if (WORD_ATTRIBUTES.test(htmlName)) bake(htmlName, String(value.value));
         else bake(htmlName, value.value ? '' : null);
       } else if (t.isStringLiteral(value) || t.isNumericLiteral(value)) {
         bake(htmlName, String(value.value));
@@ -556,8 +559,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
   /**
    * Emit the operations of an element with a spread, so that the last attribute
    * of a name wins, whichever of them changes. Those after the last spread stay
-   * on their own, and the spread gets their names to leave out. What comes before
-   * and may change, or is between two spreads, is set together with them.
+   * on their own, and the spread gets their names to leave out. All others are
+   * set together with the spreads, except for fixed ones before the first spread:
+   * those are in the template, and only needed when a spread drops its own.
    */
   function emitSpreads(
     { deferredOps: ops, svg }: ElementPlan,
@@ -567,9 +571,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
   ): void {
     const first = ops.findIndex((op) => op.kind === 'spread');
     const last = ops.map((op) => op.kind).lastIndexOf('spread');
-    const start = ops.findIndex((op) => op.kind === 'spread' || op.kind === 'reactive-attr');
+    const start = ops.findIndex((op) => op.kind === 'spread' || op.kind === 'reactive-attr' || op.kind === 'runtime-attr');
     const sources: BabelTypes.Expression[] = [];
     const later: string[] = [];
+    const before: BabelTypes.ObjectProperty[] = [];
     let attributes: BabelTypes.ObjectExpression | null = null;
     const isMerged = (op: DeferredOp, i: number): boolean =>
       i >= start && i <= last && op.kind !== 'event' && op.kind !== 'ref' && !(op.kind === 'fixed-attr' && i < first);
@@ -584,6 +589,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       } else if (isMerged(op, i)) {
         if (!attributes) sources.push(attributes = t.objectExpression([]));
         attributes.properties.push(t.objectProperty(t.stringLiteral(op.name), op.expr));
+      } else {
+        before.push(t.objectProperty(t.stringLiteral(op.name), op.expr));
       }
     });
 
@@ -593,8 +600,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       targetId,
       t.arrowFunctionExpression([], sources.length > 1 ? t.arrayExpression(sources) : sources[0]!),
     ];
-    if (svg || later.length) args.push(t.booleanLiteral(svg));
-    if (later.length) args.push(t.stringLiteral([...new Set(later)].join(' ')));
+    if (svg || later.length || before.length) args.push(t.booleanLiteral(svg));
+    if (later.length || before.length) args.push(t.stringLiteral([...new Set(later)].join(' ')));
+    if (before.length) args.push(t.objectExpression(before));
 
     ops.forEach((op, i) => {
       if (i === start) stmts.push(t.expressionStatement(t.callExpression(t.identifier(helper), args)));

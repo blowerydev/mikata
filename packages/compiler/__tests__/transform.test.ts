@@ -615,17 +615,18 @@ describe('SVG attributes with a JSX name', () => {
   it('are left alone on HTML and custom elements', () => {
     const output = transform(`const el = <my-icon strokeWidth="2" clipPath={path()} {...rest} />;`);
     expect(output).toContain('<my-icon strokeWidth=\\"2\\">');
-    expect(output).toMatch(/_spreads\([\w$]+, \(\) => \[\{\s*"clipPath": path\(\)\s*\}, rest\]\)/);
+    expect(output).toMatch(/_spreads\([\w$]+, \(\) => \[\{\s*"clipPath": path\(\)\s*\}, rest\], false, "", \{\s*"strokeWidth": "2"\s*\}\)/);
   });
 });
 
 describe('element spread ordering', () => {
   const compact = (jsx: string) => transform(`const el = ${jsx};`).replace(/\s+/g, ' ');
 
-  it('only sets attributes before a spread again if they may change', () => {
+  it('bakes attributes before a spread, which needs them if it drops its own', () => {
     const output = compact('<p class="a" {...rest} />');
     expect(output).toContain('_template("<p class=\\"a\\"></p>"');
-    expect(output).toContain('_spread(_el, () => rest);');
+    expect(output).toContain('_spread(_el, () => rest, false, "", { "class": "a" });');
+    expect(compact('<p {...rest} />')).toContain('_spread(_el, () => rest);');
   });
 
   it('bakes attributes after a spread, and has the spread leave them out', () => {
@@ -648,7 +649,9 @@ describe('element spread ordering', () => {
   });
 });
 
-it('bakes booleans of ARIA attributes as words', () => {
+it('bakes some booleans as words', () => {
+  expect(transform('const el = <p draggable spellcheck={false} contentEditable={true} />;'))
+    .toContain('<p draggable=\\"true\\" spellcheck=\\"false\\" contentEditable=\\"true\\">');
   const output = transform('const el = <p aria-busy aria-live={false} aria-level={2} data-a data-b={false} hidden />;');
   expect(output).toContain('<p aria-busy=\\"true\\" aria-live=\\"false\\" aria-level=\\"2\\" data-a hidden>');
 });

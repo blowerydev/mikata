@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as runtime from '@mikata/runtime';
 import { renderToString } from '@mikata/server';
 import { flushSync, signal } from '@mikata/reactivity';
+import { createStore } from '@mikata/store';
 import { compileApp, mountClient, mountHydrated, type Mounted } from './compile-app';
 
 const mounted: Mounted[] = [];
@@ -63,6 +64,20 @@ const cases: [jsx: string, expected: (n: number) => Attributes][] = [
   ['<p style="color: red" {...{ style: n() === 2 ? "top: 0px" : { left: "0px" } }}>x</p>',
     (n) => ({ style: n === 2 ? 'top: 0px' : 'left: 0px' })],
   ['<p style={{ width: n() + "px" }} {...{ style: { color: "red" } }}>x</p>', () => ({ style: 'color: red' })],
+  // What a spread no longer has is gone, or as it was without the spread.
+  ['<p {...(n() === 2 ? {} : { title: "b", className: "b", style: { top: "0px" }, tabIndex: 1, "data-x": 1, hidden: true })}>x</p>',
+    (n): Attributes => (n === 2 ? {} : { title: 'b', class: 'b', style: 'top: 0px', tabindex: '1', 'data-x': '1', hidden: '' })],
+  ['<p {...(n() === 2 ? null : { title: "b" })}>x</p>', (n): Attributes => (n === 2 ? {} : { title: 'b' })],
+  ['<label class="a" style="color: red" title="a" htmlFor="a" {...(n() === 2 ? {} : { className: "b", style: { top: "0px" }, title: "b", for: "b" })}>x</label>',
+    (n) => (n === 2 ? { class: 'a', style: 'color: red', title: 'a', for: 'a' } : { class: 'b', style: 'top: 0px', title: 'b', for: 'b' })],
+  ['<p class={fixed} title={fixed} {...(n() === 2 ? {} : { class: "b", title: "b" })}>x</p>',
+    (n) => (n === 2 ? { class: 'f', title: 'f' } : { class: 'b', title: 'b' })],
+  ['<button disabled {...(n() === 2 ? {} : { disabled: false })}>x</button>', (n): Attributes => (n === 2 ? { disabled: '' } : {})],
+  ['<p {...(n() === 2 ? { class: "x" } : { className: "y" })}>x</p>', (n) => ({ class: n === 2 ? 'x' : 'y' })],
+  ['<svg stroke-width="1" {...(n() === 2 ? {} : { strokeWidth: 2, viewBox: "0 0 1 1" })} />',
+    (n): Attributes => (n === 2 ? { 'stroke-width': '1' } : { 'stroke-width': '2', viewBox: '0 0 1 1' })],
+  ['<p {...a({ title: "s" })} {...(n() === 2 ? {} : { title: "b", id: "b" })}>x</p>',
+    (n): Attributes => (n === 2 ? { title: 's2' } : { title: 'b', id: 'b' })],
 ];
 
 function setUp(jsx: string) {
@@ -152,6 +167,26 @@ describe.each([['client', mountClient], ['hydrated', mountHydrated]] as const)('
     calls.length = 0;
     element.click();
     expect(calls.sort()).toEqual(['1', '2', '3']);
+  });
+
+  it('a key that is deleted from a store is gone', async () => {
+    const [store, setStore] = createStore<{ props: Record<string, string> }>({ props: { title: 'a', id: 'b' } });
+    const element = await open('<p lang="en" {...store.props} />', { store });
+    setStore((draft) => { delete draft.props.title; });
+    flushSync();
+    expect(attributesOf(element.parentElement!)).toEqual({ lang: 'en', id: 'b' });
+    setStore((draft) => { draft.props.lang = 'de'; });
+    flushSync();
+    expect(attributesOf(element.parentElement!)).toEqual({ lang: 'de', id: 'b' });
+  });
+
+  it('an input is empty once its spread has no value', async () => {
+    const [on, setOn] = signal(true);
+    const input = await open('<input {...(on() ? { value: "a" } : {})} />', { on });
+    expect(input.value).toBe('a');
+    setOn(false);
+    flushSync();
+    expect(input.value).toBe('');
   });
 
   it('a spread is evaluated once for each change', async () => {

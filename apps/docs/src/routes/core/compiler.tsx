@@ -76,7 +76,8 @@ export default function Compiler() {
       <p>
         When an element gets the same attribute more than once, the last one in
         the source wins, as it does for the props of a component. This also
-        holds when a spread changes later.
+        holds when a spread changes later. If the spread no longer has an
+        attribute, the one before it counts again.
       </p>
       <CodeBlock html={attributeOrder} />
       <p>
@@ -84,13 +85,17 @@ export default function Compiler() {
         merged. Event handlers and refs do not replace each other: all of them
         run.
       </p>
-      <p>A boolean value depends on the attribute:</p>
+      <p>
+        <code>undefined</code> and <code>null</code> leave an attribute out, and
+        empty the <code>value</code> of an input. What a boolean does depends on
+        the attribute:
+      </p>
       <ul>
         <li>
           <code>aria-*</code> attributes get the text <code>"true"</code> or{' '}
           <code>"false"</code>, as ARIA requires. Select them with{' '}
-          <code>[aria-pressed="true"]</code>, and pass <code>undefined</code> to
-          leave one out.
+          <code>[aria-pressed="true"]</code>. <code>draggable</code>,{' '}
+          <code>spellcheck</code>, and <code>contenteditable</code> get them too.
         </li>
         <li>
           <code>data-*</code> attributes are present for <code>true</code> and

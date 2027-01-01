@@ -12,6 +12,7 @@ export {
   _fragmentRoot,
   _spread,
   _spreads,
+  _attributeValue,
   _detached,
   _placed,
   _child,

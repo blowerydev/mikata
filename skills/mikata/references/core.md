@@ -307,7 +307,7 @@ renderEffect(() => _el.textContent = count());
 
 ### Attributes
 
-When an element gets the same attribute more than once, the last one in the source wins, as it does for the props of a component. This also holds when a spread changes later.
+When an element gets the same attribute more than once, the last one in the source wins, as it does for the props of a component. This also holds when a spread changes later. If the spread no longer has an attribute, the one before it counts again.
 
 ```tsx
 // `class` is always "field". `rest` can replace the placeholder.
@@ -316,9 +316,9 @@ When an element gets the same attribute more than once, the last one in the sour
 
 `class` and `style` are replaced as a whole, not merged. Event handlers and refs do not replace each other: all of them run.
 
-A boolean value depends on the attribute:
+`undefined` and `null` leave an attribute out, and empty the `value` of an input. What a boolean does depends on the attribute:
 
-- `aria-*` attributes get the text `"true"` or `"false"`, as ARIA requires. Select them with `[aria-pressed="true"]`, and pass `undefined` to leave one out.
+- `aria-*` attributes get the text `"true"` or `"false"`, as ARIA requires. Select them with `[aria-pressed="true"]`. `draggable`, `spellcheck`, and `contenteditable` get them too.
 - `data-*` attributes are present for `true` and absent for `false`. Select them with `[data-active]`.
 - HTML attributes such as `disabled` and `hidden` are also present or absent.
 
