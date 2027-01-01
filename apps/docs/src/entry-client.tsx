@@ -22,7 +22,10 @@ installThemeVars();
 // paint (a sliding indicator, a virtualised list reading offsetTop)
 // would otherwise read pre-CSS values. In production the stylesheet
 // link is render-blocking and has normally loaded by this point.
-mount(manifest, document.getElementById('root')!, {
+const { ready } = mount(manifest, document.getElementById('root')!, {
   defer: 'css',
   scrollBehavior: 'auto',
 });
+
+// `check-pages.ts` waits for this.
+void ready.then(() => { document.documentElement.dataset.hydrated = ''; });

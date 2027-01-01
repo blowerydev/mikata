@@ -1,5 +1,5 @@
 /**
- * Loads every page of the built site in Chromium and fails when one:
+ * Loads every page of the built site in a browser and fails when one:
  *   - throws, logs an error, or requests a local file that is missing
  *   - is not interactive (Ctrl+K has to open the search)
  *   - has other elements, text or attributes after hydrating than in its HTML
@@ -8,6 +8,7 @@
  * Run after `pnpm build`:
  *   pnpm --filter @mikata/docs test:pages                  every page
  *   pnpm --filter @mikata/docs test:pages /ui/components   paths starting so
+ *   pnpm --filter @mikata/docs test:pages --browser=webkit  or firefox, instead of chromium
  */
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type BrowserContext, type ElementHandle, type Page } from 'playwright';
+import { chromium, firefox, webkit, type BrowserContext, type ElementHandle, type Page } from 'playwright';
 
 const BASE = '/mikata';
 const CONCURRENCY = 6;
@@ -220,6 +221,8 @@ async function checkPage(context: BrowserContext, origin: string, path: string):
   });
   try {
     await page.goto(url, { waitUntil: 'networkidle' });
+    // Firefox can be idle before the scripts have run.
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     problems.push(...await page.evaluate(compareWithHtml, { clientOnly: CLIENT_ONLY, clientAttributes: CLIENT_ATTRIBUTES }));
     // The 404 page has no toolbar, and so no search shortcut.
     if (path !== NOT_FOUND) {
@@ -243,6 +246,9 @@ async function checkPage(context: BrowserContext, origin: string, path: string):
 }
 
 const NOT_FOUND = '/no-such-page';
+const browserName = process.argv.find((arg) => arg.startsWith('--browser='))?.slice('--browser='.length) ?? 'chromium';
+const browserType = [chromium, firefox, webkit].find((type) => type.name() === browserName);
+if (!browserType) throw new Error(`Unknown browser ${browserName}. Use chromium, firefox or webkit.`);
 const { paths, skipped } = findPages();
 const prefix = process.argv.slice(2).find((arg) => arg.startsWith('/'));
 const selected = [...paths, NOT_FOUND].filter((path) => !prefix || path.startsWith(prefix));
@@ -250,7 +256,7 @@ if (!selected.length) throw new Error(`No built page${prefix ? ` starts with ${p
 
 await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-const browser = await chromium.launch();
+const browser = await browserType.launch();
 const failures = new Map<string, string[]>();
 try {
   const context = await browser.newContext({ viewport: { width: 1300, height: 900 } });
