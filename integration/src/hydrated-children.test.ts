@@ -157,7 +157,9 @@ it('keeps the elements that both have', async () => {
   mounted.push({ container, dispose: runtime.hydrate(App, container) });
   expect([...container.querySelectorAll('input, a, .mkt-stack')]).toEqual(before);
   expect(before.every((element) => container.contains(element))).toBe(true);
-  expect(console.warn).not.toHaveBeenCalled();
+  // Only about the two that differ, and no component had to be created again.
+  expect(console.warn).toHaveBeenCalledOnce();
+  expect(vi.mocked(console.warn).mock.calls[0]![0]).toContain('the server rendered <s>, <div.mkt-stack>, and the client <u>')
 });
 
 it('renders a component again that took the root of another one, and disposes the first try', async () => {

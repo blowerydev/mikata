@@ -15,7 +15,7 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import { chromium, type BrowserContext, type ElementHandle, type Page } from 'playwright';
 
 const BASE = '/mikata';
 const CONCURRENCY = 6;
@@ -34,29 +34,33 @@ const CLIENT_ATTRIBUTES: [selector: string, attributes: string[]][] = [
 /** The gallery before these only has pictures of components in links. */
 const COMPONENT_PAGE = /^\/ui\/components\/./;
 const ENABLED = ':not(:disabled, [aria-disabled="true"])';
+const PLAYGROUND_CONTROL = '.playground-controls :is(select, .mkt-checkbox__label, .playground-swatch:not([aria-pressed]), input[type="text"])';
 /**
- * What to click in a component, or to pick from in a `<select>`, one after the
- * other. Each has to change the HTML of the component, which shows that its
- * handlers and effects work on the server's nodes. Used on the component pages.
+ * What to click in a component, to fill in, or to pick from in a `<select>`, one after the
+ * other, and a selector for what that changes: other elements match it, or they
+ * have another text. This shows that the handlers and effects of the component
+ * work on the server's nodes. Used on the component pages.
  */
-const USES: Record<string, string[]> = {
-  '.mkt-accordion': ['.mkt-accordion__control[aria-expanded="false"]'],
-  '.mkt-calendar': [`.mkt-calendar__day:not([data-selected], [data-outside])${ENABLED}`],
-  '.mkt-menu': ['.mkt-menu__target button'],
-  '.mkt-month-picker': [`.mkt-month-picker__month:not([data-selected])${ENABLED}`],
-  '.mkt-pagination': ['.mkt-pagination__item[data-page]:not([data-active])'],
-  '.mkt-password-input': ['.mkt-password-input__toggle'],
+const USES: Record<string, [target: string, changes: string][]> = {
+  '.mkt-accordion': [['.mkt-accordion__control[aria-expanded="false"]', '[aria-expanded="true"]']],
+  // Those of a month or a year have no days.
+  '.mkt-calendar:has(.mkt-calendar__day)': [[`.mkt-calendar__day:not([data-selected], [data-outside])${ENABLED}`, '[data-selected]']],
+  '.mkt-menu': [['.mkt-menu__target button', '[role="menu"]:not([hidden])']],
+  '.mkt-month-picker': [[`.mkt-month-picker__month:not([data-selected])${ENABLED}`, '[data-selected]']],
+  '.mkt-pagination': [['.mkt-pagination__item[data-page]:not([data-active])', '[data-active]']],
+  '.mkt-password-input': [['.mkt-password-input__toggle', 'input[type="text"]']],
   '.mkt-picker-input': [
-    '.mkt-picker-input__trigger',
-    `.mkt-picker-input__dropdown [role="grid"] button:not([data-outside])${ENABLED}`,
+    ['.mkt-picker-input__trigger', '.mkt-picker-input__dropdown:not([hidden])'],
+    [`.mkt-picker-input__dropdown [role="grid"] button:not([data-outside])${ENABLED}`, '.mkt-picker-input__trigger'],
   ],
-  '.mkt-rating:not([data-readonly])': ['.mkt-rating__symbol-group:nth-child(2) .mkt-rating__label'],
-  '.mkt-segmented-control': ['.mkt-segmented-control__label:not([data-active], [data-disabled])'],
-  '.mkt-table': ['.mkt-table__sort-btn'],
-  '.mkt-tabs': [`.mkt-tabs__tab[aria-selected="false"]${ENABLED}`],
-  '.mkt-tree': ['.mkt-tree__node[aria-expanded] > .mkt-tree__node-label'],
-  '.mkt-year-picker': [`.mkt-year-picker__year:not([data-selected])${ENABLED}`],
-  '.playground': ['.playground-controls :is(select, .mkt-checkbox__label, .playground-swatch[aria-pressed="false"])'],
+  '.mkt-rating:not([data-readonly])': [['.mkt-rating__symbol-group:nth-child(2) .mkt-rating__label', 'input:checked, [data-filled]']],
+  '.mkt-segmented-control': [['.mkt-segmented-control__label:not([data-active], [data-disabled])', '[data-active]']],
+  '.mkt-table': [['.mkt-table__sort-btn', 'th[aria-sort]:not([aria-sort="none"])']],
+  '.mkt-tabs': [[`.mkt-tabs__tab[aria-selected="false"]${ENABLED}`, '[aria-selected="true"]']],
+  '.mkt-tree': [['.mkt-tree__node[aria-expanded] > .mkt-tree__node-label', '[aria-expanded="true"]']],
+  '.mkt-year-picker': [[`.mkt-year-picker__year:not([data-selected])${ENABLED}`, '[data-selected]']],
+  // Some have nothing to set.
+  [`.playground:has(${PLAYGROUND_CONTROL})`]: [[PLAYGROUND_CONTROL, '.playground-code code']],
 };
 const dist = fileURLToPath(new URL('./dist/', import.meta.url));
 const root = resolve(dist, 'static');
@@ -110,8 +114,16 @@ async function compareWithHtml(
       return [name, [...style].map((key) => `${key}: ${style.getPropertyValue(key)}`).sort().join('; ')];
     }
     // Generated ids count up over all pages of a build.
-    return [name, /^(id|for|name|aria-.*)$/.test(name) ? value.replace(/-\d+/g, '-N') : value];
-  }));
+    return [name, isReference(name) || /^(id|name)$/.test(name) ? value.replace(/-\d+/g, '-N') : value];
+  }).concat(el.matches('input, select, textarea') ? [
+    // What the user sees, which the attributes only start.
+    ['the value', (el as HTMLInputElement).value],
+    ['the checked state', String((el as HTMLInputElement).checked ?? false)],
+  ] : []));
+  const isReference = (name: string) => /^(for|aria-(controls|labelledby|describedby|owns|activedescendant|errormessage|details))$/.test(name);
+  /** The ids that `el` refers to and that its page does not have. */
+  const dangling = (el: Element) => [...el.attributes].filter(({ name }) => isReference(name))
+    .flatMap(({ name, value }) => value.split(/\s+/).filter((id) => id && !(el.getRootNode() as Document).querySelector(`[id="${CSS.escape(id)}"]`)).map(() => name));
   /** Attributes that may differ. Only the server writes `data-mkt-*`, for hydration. */
   const mayDiffer = (el: Element, name: string) => name.startsWith('data-mkt-') ||
     clientAttributes.some(([selector, names]) => names.includes(name) && el.matches(selector));
@@ -132,6 +144,11 @@ async function compareWithHtml(
         differences.push(`<${name(a)}> had ${key}=${JSON.stringify(old.get(key))}; after hydration ${JSON.stringify(now.get(key))}`);
       }
     }
+    for (const attribute of dangling(b)) {
+      if (!dangling(a).includes(attribute) && !mayDiffer(b, attribute)) {
+        differences.push(`${attribute} of <${name(b)}> refers to no element after hydration`);
+      }
+    }
     from.forEach((el, i) => compare(el, to[i]!));
   })(server, client);
   return differences;
@@ -140,26 +157,45 @@ async function compareWithHtml(
 /** The targets in `USES` that some page had. */
 const used = new Set<string>();
 
+/** Which elements in `component` match `selector`, and what they say. Runs in the page. */
+function stateOf(component: Element, selector: string): string {
+  const all = [...component.querySelectorAll('*')];
+  const found = [...component.querySelectorAll(selector)];
+  return JSON.stringify(selector === '*'
+    ? component.outerHTML
+    : found.map((el) => [all.indexOf(el), el.textContent]));
+}
+
+async function expectChange(component: ElementHandle<Element>, selector: string, before: string): Promise<void> {
+  for (const end = Date.now() + USE_TIMEOUT; Date.now() < end; await new Promise((done) => setTimeout(done, 50))) {
+    if (await component.evaluate(stateOf, selector) !== before) return;
+  }
+  throw new Error('nothing happened');
+}
+
 /** Use the first of every kind of component in `USES` that the page shows. */
 async function useComponents(page: Page): Promise<string[]> {
   const problems: string[] = [];
   for (const [kind, targets] of Object.entries(USES)) {
     const component = page.locator(`main ${kind}`).filter({ visible: true }).first();
     if (!await component.count()) continue;
-    for (const selector of targets) {
+    for (const [selector, changes] of targets) {
       const target = component.locator(selector).first();
-      if (!await target.count()) break;
+      used.add(selector);
+      if (!await target.count()) {
+        problems.push(`${kind} has no ${selector}`);
+        break;
+      }
       const element = (await component.elementHandle())!;
-      const before = await element.evaluate((el) => el.outerHTML);
+      const before = await element.evaluate(stateOf, changes);
       try {
         const option = target.locator('option:not(:checked)').first();
         if (await option.count()) await target.selectOption((await option.getAttribute('value'))!);
+        else if (await target.evaluate((el) => el.matches('input[type="text"]'))) await target.fill('Filled in');
         else await target.click({ timeout: USE_TIMEOUT });
-        await page.waitForFunction(([el, old]) => (el as Element).outerHTML !== old, [element, before] as const, { timeout: USE_TIMEOUT });
-        used.add(selector);
+        await expectChange(element, changes, before);
       } catch (error) {
-        used.add(selector);
-        problems.push(`${kind} did not react to ${selector}: ${(error as Error).message.split('\n')[0]}`);
+        problems.push(`${kind} did not change ${changes} after using ${selector}: ${(error as Error).message.split('\n')[0]}`);
         break;
       }
     }
@@ -240,7 +276,7 @@ for (const [path, problems] of [...failures].sort()) {
 }
 if (skipped) console.log(`Skipped ${skipped} pages left from an earlier build.`);
 console.log(`${selected.length - failures.size} of ${selected.length} pages passed.`);
-const unused = prefix ? [] : Object.values(USES).flat().filter((selector) => !used.has(selector));
+const unused = prefix ? [] : Object.values(USES).flat().map(([selector]) => selector).filter((selector) => !used.has(selector));
 for (const selector of unused) console.error(`No page has ${selector}, so what it tests was not checked.`);
 // CI builds into an empty folder, so a skipped page there is one nobody checked.
 if (failures.size || unused.length || (skipped && process.env.CI)) process.exitCode = 1;

@@ -819,6 +819,10 @@ mount(manifest, document.getElementById('root')!);
 
 `mount()` takes the client router options, such as `beforeNavigate`, `scrollBehavior`, and `errorFallback`, plus two of its own. `hydrate: false` renders from scratch. `defer` delays hydration: `'css'` waits for stylesheets, `'load'` for the window load event, `'idle'` for an idle period, and an async function for anything else. The returned `ready` promise settles when the page is interactive.
 
+If the client renders something else than the server did, hydration repairs the page. In development it also logs a warning that says where and how the two differ. The usual causes are dates, random values and checks for the browser. Differing attributes are repaired without a warning.
+
+JSX passed in a prop, as in `<Card title={<input />}>`, does not reuse the server's elements. It is built again, so text typed into it before hydration, focus and playing media start over. Pass it as children to keep them. The content of a `Modal` or `Drawer` that starts open is not in the server's HTML.
+
 ### Static generation
 
 The prerenderer discovers route leaves and renders concrete URLs to `dist/static`. Static routes are discovered automatically. Parametric routes need `getStaticPaths()` or explicit paths in plugin config.

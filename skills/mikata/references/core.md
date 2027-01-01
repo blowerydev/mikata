@@ -135,7 +135,7 @@ const isActive = createSelector(activeId);
 
 `reactive()` creates a deep proxy for object and array state. Property reads are tracked, nested objects are wrapped lazily, and array mutators notify the affected keys and iteration consumers.
 
-Only plain objects and arrays are wrapped. A `Date`, `Map`, `Set`, `File`, DOM element or class instance inside is returned as it is, so its own methods work, but changes within it are not tracked. Replace it to trigger updates: `state.tags = new Set([...state.tags, tag])`.
+Only plain objects and arrays are wrapped. A `Date`, `Map`, `Set`, `File`, DOM element or class instance inside is returned as it is, so its own methods work, but changes within it are not tracked. Replace it to trigger updates: `state.tags = new Set([...state.tags, tag])`. The same goes for objects in a frozen object.
 
 ```tsx
 import { reactive, effect, toRaw } from '@mikata/reactivity';
@@ -388,6 +388,17 @@ import { show } from 'mikata';
   () => user(),
   (user) => <Profile user={user} />,
   () => <LoginPrompt />
+)}
+```
+
+To keep the branch when the value changes, and with it focus, scroll position and typed text, pass `{ reactive: true }`. The render callback then receives a signal, and the branch is rebuilt only when the value turns falsy and truthy again.
+
+```tsx
+{show(
+  () => user(),
+  (user) => <input value={user().name} />,
+  () => <LoginPrompt />,
+  { reactive: true }
 )}
 ```
 

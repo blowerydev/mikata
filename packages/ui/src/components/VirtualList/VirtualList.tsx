@@ -7,7 +7,7 @@ import {
   untrack,
   type Scope,
 } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _clientOnly, _withoutHydration, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { useDirection } from '../../theme';
@@ -86,8 +86,10 @@ export function VirtualList<T>(userProps: VirtualListProps<T>): HTMLElement {
             el.className = mergeClasses('mkt-virtual-list__item', props.classNames?.item);
           });
           el.dataset.index = String(index);
-          el.appendChild(renderItem(data[index], index));
+          el.appendChild(_withoutHydration(() => renderItem(data[index], index)));
         });
+        // The server can't know which rows fit.
+        _clientOnly(el);
         inner.appendChild(el);
         return { el, scope };
       };

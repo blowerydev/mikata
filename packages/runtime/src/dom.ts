@@ -510,6 +510,8 @@ const fragmentsOf = new WeakMap<Node[], (Node | undefined)[]>();
  * that there is something in it if it is shown again: `{open() ? body : null}`.
  */
 export function takeOut(nodes: Node[], parent: Node): void {
+  // The first run of every slot comes here.
+  if (nodes.length === 0) return;
   const from = fragmentsOf.get(nodes);
   nodes.slice().forEach((node, i) => {
     if (node.parentNode !== parent) return;

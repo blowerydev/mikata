@@ -202,6 +202,21 @@ export default function SsrSsg() {
         anything else. The returned <code>ready</code> promise settles when the
         page is interactive.
       </p>
+      <p>
+        If the client renders something else than the server did, hydration
+        repairs the page. In development it also logs a warning that says where
+        and how the two differ. The usual causes are dates, random values and
+        checks for the browser. Differing attributes are repaired without a
+        warning.
+      </p>
+      <p>
+        JSX passed in a prop, as in{' '}
+        <code>{'<Card title={<input />}>'}</code>, does not reuse the
+        server&apos;s elements. It is built again, so text typed into it before
+        hydration, focus and playing media start over. Pass it as children to
+        keep them. The content of a <code>Modal</code> or <code>Drawer</code>{' '}
+        that starts open is not in the server&apos;s HTML.
+      </p>
 
       <h2>Static generation</h2>
       <p>

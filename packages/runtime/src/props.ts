@@ -3,6 +3,8 @@
  * getter descriptors (and so reactivity) intact.
  */
 
+import { isReactive } from '@mikata/reactivity';
+
 type UnionToIntersection<U> =
   (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
     ? I
@@ -19,7 +21,9 @@ type UnionToIntersection<U> =
  * a loop), plain property assignment snapshots the value and breaks
  * reactivity. `mergeProps` threads each source through
  * `Object.getOwnPropertyDescriptors` so a `get foo()` getter on any
- * source survives the merge and re-reads on access.
+ * source survives the merge and re-reads on access. The properties of a store or
+ * `reactive()` object get one, so `<Row {...row} />` follows them too. Those that
+ * are added later are not in the result.
  *
  * The result type is the intersection of the source types, so callers
  * get typed output without a trailing `as` cast. Pair with `splitProps`
@@ -37,10 +41,24 @@ export function _mergeProps<Sources extends readonly object[]>(
 ): UnionToIntersection<Sources[number]> {
   const result = {} as Record<string, unknown>;
   for (const source of sources) {
-    const descriptors = Object.getOwnPropertyDescriptors(source);
+    const descriptors = liveDescriptors(source);
     Object.defineProperties(result, descriptors);
   }
   return result as UnionToIntersection<Sources[number]>;
+}
+
+/** The properties of `source`, with getters for those that are tracked when they are read. */
+function liveDescriptors(source: object): PropertyDescriptorMap {
+  const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(source);
+  if (!isReactive(source)) return descriptors;
+  for (const key of Object.keys(descriptors)) {
+    descriptors[key] = {
+      get: () => (source as Record<string, unknown>)[key],
+      enumerable: descriptors[key]!.enumerable,
+      configurable: true,
+    };
+  }
+  return descriptors;
 }
 
 export { _mergeProps as mergeProps };
@@ -77,8 +95,9 @@ export function splitProps<
   const picked = {} as Record<PropertyKey, unknown>;
   const rest = {} as Record<PropertyKey, unknown>;
   const pickSet = new Set<PropertyKey>(keys as readonly PropertyKey[]);
+  const descriptors: PropertyDescriptorMap = liveDescriptors(source);
   for (const name of Object.keys(source)) {
-    const descriptor = Object.getOwnPropertyDescriptor(source, name);
+    const descriptor = descriptors[name];
     if (!descriptor) continue;
     if (pickSet.has(name)) {
       Object.defineProperty(picked, name, descriptor);

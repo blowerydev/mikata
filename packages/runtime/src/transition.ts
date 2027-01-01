@@ -692,14 +692,26 @@ export function transitionGroup<T>(
     if (adopting) {
       finishAdoption(newEntries);
     } else {
-      const leavingNodes = new Set<Node>([...leaving].map((entry) => entry.node));
+      // Those that are leaving stay behind the row that they followed.
+      const order: NodeHolder[] = [...newEntries];
+      if (leaving.size > 0) {
+        let before = -1;
+        for (const entry of placed) {
+          if (!leaving.has(entry)) {
+            const index = order.indexOf(entry);
+            if (index >= 0) before = index;
+          } else if (entry.node.parentNode === parent) {
+            order.splice(++before, 0, entry);
+          }
+        }
+      }
       let nextRef: Node = marker;
-      for (let i = newEntries.length - 1; i >= 0; i--) {
-        let node = newEntries[i].node;
-        // Those that are leaving stay between the others.
-        let next = node.nextSibling;
-        while (next && next !== nextRef && leavingNodes.has(next)) next = next.nextSibling;
-        if (next !== nextRef) {
+      for (let i = order.length - 1; i >= 0; i--) {
+        const entry = order[i]!;
+        let node = entry.node;
+        // Moving one that is leaving would start its animation again. It is in
+        // front of `nextRef` already: only rows that are still to come are between.
+        if (!leaving.has(entry) && node.nextSibling !== nextRef) {
           node = placeNode(parent!, node, nextRef);
         }
         nextRef = firstNodeOf(node);

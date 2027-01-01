@@ -29,6 +29,7 @@ import {
   popFrame,
   pushFrame,
   pushRange,
+  noteRepair,
   removeServerNode,
   replaceServerNode,
   setAdoptedNodes,
@@ -205,8 +206,10 @@ export function settle(host: Node, nodes: Node[], before: Node | null, end: Node
       const copy = next as Text;
       const rest = copy.data.length > data.length && copy.data.startsWith(data);
       next = rest ? copy.splitText(data.length) : copy.nextSibling;
+      if (__DEV__) noteRepair();
       replaceServerNode(node, copy);
     } else {
+      if (__DEV__) noteRepair();
       host.insertBefore(node, next);
       noteSlot(node);
     }
@@ -439,6 +442,7 @@ function placeFresh(parent: Node, render: () => unknown, marker: Node): Node[] {
     const adopted = getAdoptedNodes(fragment);
     return adopted[0] === fragment ? [...fragment.childNodes] : adopted;
   });
+  if (__DEV__ && nodes.length) noteRepair();
   for (const node of [...nodes]) placeNode(parent, node, marker);
   return nodes;
 }

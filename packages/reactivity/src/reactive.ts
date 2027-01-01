@@ -131,6 +131,15 @@ for (const methodName of [
 }
 
 /**
+ * Whether `target[key]` can never change, as in a frozen object. A proxy has to
+ * return the value itself for it, and throws if its `get` returns anything else.
+ */
+export function _isFixed(target: object, key: PropertyKey): boolean {
+  const property = Object.getOwnPropertyDescriptor(target, key);
+  return property?.writable === false && !property.configurable;
+}
+
+/**
  * Whether `value` is an array or a plain object, whose properties can be tracked.
  * The methods of `Date`, `Map`, `File`, elements and classes with private fields
  * throw when they are called on a proxy, so those are used as they are.
@@ -175,8 +184,9 @@ function createProxy<T extends object>(target: T): T {
       // Deep proxy: wrap nested objects lazily
       if (value !== null && typeof value === 'object') {
         const existing = proxyCache.get(value);
-        if (existing) return existing;
-        if (_isPlain(value) && !(value as any)[REACTIVE_BRAND]) return createProxy(value);
+        // What is in a frozen object can't be wrapped, see `_isFixed`.
+        if (existing) return Object.isExtensible(target) || !_isFixed(target, key) ? existing : value;
+        if (_isPlain(value) && !(value as any)[REACTIVE_BRAND] && !_isFixed(target, key)) return createProxy(value);
       }
 
       return value;
@@ -256,7 +266,8 @@ function createProxy<T extends object>(target: T): T {
  *   state.items.push('b');  // triggers effects reading state.items.length or iterating it
  *
  * Only arrays and plain objects in it are wrapped. A `Date`, `Map`, element or
- * instance of a class is returned as it is: replace it to trigger updates.
+ * instance of a class is returned as it is: replace it to trigger updates. So is
+ * what is in a frozen object.
  */
 export function reactive<T extends object>(target: T): T {
   if ((target as any)[REACTIVE_BRAND]) {

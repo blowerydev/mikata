@@ -24,6 +24,11 @@ export function _replaceServerNode(node: Node, copy: Node): void {
   else copy.parentNode!.replaceChild(node, copy);
 }
 
+/** Hydration leaves `node` alone: the component adds it only in the browser, where it can measure. */
+export function _clientOnly(node: Node): void {
+  if (hydrating) hydration!.noteForeign(node);
+}
+
 let hydrating = false;
 
 export function isHydrating(): boolean {

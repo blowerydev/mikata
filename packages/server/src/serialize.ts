@@ -7,6 +7,8 @@ import {
   TEXT_NODE,
   COMMENT_NODE,
   DOCUMENT_FRAGMENT_NODE,
+  HTML_NODE,
+  type SHtml,
   isRawTextElement,
   isValidAttributeName,
   VOID_ELEMENTS,
@@ -112,6 +114,7 @@ export function serializeNode(node: SNode): string {
   if (node.nodeType === ELEMENT_NODE) {
     return serializeElement(node as SElement);
   }
+  if (node.nodeType === HTML_NODE) return (node as SHtml).t;
   return '';
 }
 
@@ -133,8 +136,9 @@ function serializeElement(el: SElement): string {
   const tag = el._lowerTag;
   let out = `<${tag}`;
 
-  if (el.className) {
-    out += ` class="${escapeAttr(el.className)}"`;
+  const { className } = el;
+  if (className) {
+    out += ` class="${escapeAttr(className)}"`;
   }
   const cssText = el._getCssText();
   if (cssText) {

@@ -662,6 +662,7 @@ export {
   _ssrStyle,
   _ssrAttr,
   _ssrSpread,
+  _ssrAttrs,
   _ssrComponent,
   _ssrMergeProps,
   _isSSRHtml,

@@ -7,7 +7,7 @@
  */
 
 import { _svgAttributeName } from '@mikata/runtime';
-import { isSafeStyleValue, isValidAttributeName, type SNode } from './dom-shim';
+import { isSafeStyleValue, isValidAttributeName, SHtml, type SNode } from './dom-shim';
 import { escapeAttr, escapeText, serializeNode } from './serialize';
 
 const SSR_HTML_BRAND = Symbol.for('mikata:ssr-html');
@@ -18,17 +18,8 @@ export interface _SSRHtml {
   toString(): string;
 }
 
-class SSRHtml implements _SSRHtml {
+class SSRHtml extends SHtml implements _SSRHtml {
   readonly [SSR_HTML_BRAND] = true as const;
-  readonly t: string;
-
-  constructor(t: string) {
-    this.t = t;
-  }
-
-  toString(): string {
-    return this.t;
-  }
 }
 
 export function _isSSRHtml(value: unknown): value is _SSRHtml {
@@ -120,11 +111,13 @@ function stylePropertyName(prop: string): string {
 
 /** Emit a ` style="..."` attribute fragment from a string or style object. */
 export function _ssrStyle(value: unknown): string {
-  if (value == null || value === false) return '';
-  if (typeof value === 'string') {
-    return value ? ` style="${escapeAttr(value)}"` : '';
-  }
-  if (typeof value === 'object') {
+  const css = styleText(value);
+  return css && ` style="${escapeAttr(css)}"`;
+}
+
+function styleText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value !== null && typeof value === 'object') {
     let css = '';
     const record = value as Record<string, unknown>;
     for (const k in record) {
@@ -136,7 +129,7 @@ export function _ssrStyle(value: unknown): string {
       const decl = `${name}: ${text};`;
       css = css ? `${css} ${decl}` : decl;
     }
-    return css ? ` style="${escapeAttr(css)}"` : '';
+    return css;
   }
   return '';
 }
@@ -196,6 +189,31 @@ export function _ssrSpread(props: Record<string, unknown> | null | undefined, sv
     out += _ssrAttr(svg ? _svgAttributeName(k) : k, props[k]);
   }
   return out;
+}
+
+/**
+ * All attributes of an element with a spread, from objects of them in the order
+ * that the DOM build sets them. The last one of a name counts, as the HTML
+ * parser would take the first. Only the declarations of a style add up.
+ */
+export function _ssrAttrs(svg: boolean, ...sources: (Record<string, unknown> | null | undefined)[]): string {
+  const attributes = new Map<string, string>();
+  let style = '';
+  for (const source of sources) {
+    for (const key in source) {
+      const value = source[key];
+      const name = svg ? _svgAttributeName(key) : key;
+      if (name === 'style') {
+        const css = styleText(value);
+        style = typeof value === 'object' && value && style && css ? `${style.replace(/;?\s*$/, ';')} ${css}` : css;
+      } else {
+        attributes.set(Object.hasOwn(SSR_ATTR_NAMES, name) ? SSR_ATTR_NAMES[name]! : name, _ssrAttr(name, value));
+      }
+    }
+  }
+  let out = '';
+  for (const attribute of attributes.values()) out += attribute;
+  return out + (style && ` style="${escapeAttr(style)}"`);
 }
 
 /** Invoke a component function directly in SSR string-emitter mode. */

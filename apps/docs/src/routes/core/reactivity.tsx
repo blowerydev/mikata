@@ -217,7 +217,8 @@ export default function Reactivity() {
         <code>Map</code>, <code>Set</code>, <code>File</code>, DOM element or
         class instance inside is returned as it is, so its own methods work,
         but changes within it are not tracked. Replace it to trigger updates:{' '}
-        <code>{'state.tags = new Set([...state.tags, tag])'}</code>.
+        <code>{'state.tags = new Set([...state.tags, tag])'}</code>. The same goes
+        for objects in a frozen object.
       </p>
       <CodeBlock html={reactiveExample} />
 

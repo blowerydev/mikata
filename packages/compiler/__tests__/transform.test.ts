@@ -666,7 +666,7 @@ describe('SSR string-emitter target (generate: "ssr")', () => {
 
   it('drops event handlers and refs, and emits specialized attribute and child helpers', () => {
     const output = transformSSR(
-      `const el = <button ref={btnRef} onClick={handle} class={cls()} style={st()} data-id={id} {...rest}>{name()}</button>;`,
+      `const el = <button ref={btnRef} onClick={handle} class={cls()} style={st()} data-id={id}>{name()}</button>;`,
     );
     expect(output).not.toContain('handle');
     expect(output).not.toContain('btnRef');
@@ -674,8 +674,12 @@ describe('SSR string-emitter target (generate: "ssr")', () => {
     expect(output).toContain('_ssrClass(cls())');
     expect(output).toContain('_ssrStyle(st())');
     expect(output).toContain('_ssrAttr("data-id", id)');
-    expect(output).toContain('_ssrSpread(rest)');
     expect(output).toContain('_ssrInsert(name())');
+  });
+
+  it('writes all attributes of an element with a spread together', () => {
+    const output = transformSSR('const el = <p title="t" class={cls()} {...rest} />;');
+    expect(output.replace(/\s+/g, ' ')).toContain('_ssrAttrs(false, { "title": "t" }, { "class": cls() }, rest)');
   });
 
   it('uses _ssrEscape for text-guaranteed expressions and _ssrComponent for components', () => {

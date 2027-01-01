@@ -101,9 +101,10 @@ export function RingProgress(userProps: RingProgressProps = {}): HTMLElement {
         props.rootColor,
         props.roundCaps,
       );
-      const current = root.querySelector('svg');
-      if (current) _replaceServerNode(svg, current);
-      else root.insertBefore(svg, root.firstChild);
+      // It is always the first. `querySelector` finds nothing on the server.
+      const first = root.firstChild;
+      if (first?.nodeName.toLowerCase() === 'svg') _replaceServerNode(svg, first);
+      else root.insertBefore(svg, first);
     });
 
     if (label != null) {

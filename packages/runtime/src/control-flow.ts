@@ -135,6 +135,9 @@ function swapBranch(current: NodeHolder, next: Node): void {
  * Options:
  *   - `keepAlive`: keep each branch mounted once shown and toggle visibility;
  *     `render` runs only for the first truthy value.
+ *   - `reactive`: pass `render` a signal of the value, and keep the branch when
+ *     the value changes: `show(() => user(), (user) => <p>{user().name}</p>,
+ *     { reactive: true })`. It is rebuilt only when the truthiness flips.
  *   - `static`: give branches no scope of their own. Effects and cleanups
  *     inside them live until the owner is disposed, so use it only for
  *     plain DOM. The compiler sets it for branches it can prove static.
@@ -151,22 +154,35 @@ export interface ShowOptions {
   keepAlive?: boolean;
   /** Give branches no scope of their own (compiler hint for plain static DOM). */
   static?: boolean;
+  /** Pass `render` a `ReadSignal<T>`, and keep the branch when the value changes. */
+  reactive?: boolean;
 }
 
 export function show<T>(
   when: () => T | null | undefined | false | 0 | '',
+  render: (value: ReadSignal<NonNullable<T>>) => Node,
+  options: ShowOptions & { reactive: true },
+): Node;
+export function show<T>(
+  when: () => T | null | undefined | false | 0 | '',
+  render: (value: ReadSignal<NonNullable<T>>) => Node,
+  fallback: (() => Node) | undefined,
+  options: ShowOptions & { reactive: true },
+): Node;
+export function show<T>(
+  when: () => T | null | undefined | false | 0 | '',
   render: (value: NonNullable<T>) => Node,
-  options?: ShowOptions,
+  options?: ShowOptions & { reactive?: false },
 ): Node;
 export function show<T>(
   when: () => T | null | undefined | false | 0 | '',
   render: (value: NonNullable<T>) => Node,
   fallback?: () => Node,
-  options?: ShowOptions,
+  options?: ShowOptions & { reactive?: false },
 ): Node;
 export function show<T>(
   when: () => T | null | undefined | false | 0 | '',
-  render: (value: NonNullable<T>) => Node,
+  render: ((value: NonNullable<T>) => Node) | ((value: ReadSignal<NonNullable<T>>) => Node),
   fallbackOrOptions?: (() => Node) | ShowOptions,
   maybeOptions?: ShowOptions,
 ): Node {
@@ -178,6 +194,29 @@ export function show<T>(
   } else {
     options = fallbackOrOptions ?? maybeOptions;
   }
+  if (options?.reactive) {
+    // The branch only sees whether there is a value. What it was last stays in
+    // the signal while the branch is being removed.
+    const [value, setValue] = signal<NonNullable<T>>(undefined!);
+    return showBranch(
+      () => {
+        const next = when();
+        if (next) setValue(() => next as NonNullable<T>);
+        return !!next;
+      },
+      () => (render as (value: ReadSignal<NonNullable<T>>) => Node)(value),
+      fallback, options,
+    );
+  }
+  return showBranch(when, render as (value: NonNullable<T>) => Node, fallback, options);
+}
+
+function showBranch<T>(
+  when: () => T | null | undefined | false | 0 | '',
+  render: (value: NonNullable<T>) => Node,
+  fallback: (() => Node) | undefined,
+  options: ShowOptions | undefined,
+): Node {
   if (options?.keepAlive) {
     return showKeepAlive(when, render, fallback);
   }

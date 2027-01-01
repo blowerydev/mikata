@@ -130,6 +130,7 @@ export { isHydrating } from './hydration';
 export {
   _replaceServerNode,
   withoutHydration as _withoutHydration,
+  _clientOnly,
 } from './hydration';
 
 // JSX types

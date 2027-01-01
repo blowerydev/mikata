@@ -9,6 +9,7 @@ import { isSSR } from './env';
 import { beginHydration, endHydration, noteForeign } from './adopt';
 import { settle } from './hydrate-dom';
 import { installHydration } from './hydration';
+import { outline, reportMismatch } from './mismatch';
 import { hydrationCode } from './hydration-code';
 import { noteContainer } from './replaced-nodes';
 import { resolveDefer, type HydrateDeferStrategy } from './defer';
@@ -147,6 +148,7 @@ function settleRoot(container: Node, root: Node | null | undefined): void {
 function doHydrate(component: () => Node, container: HTMLElement): () => void {
   noteContainer(container);
   installHydration(hydrationCode());
+  const server = __DEV__ ? outline(container) : null;
   beginHydration(container);
   let scope: Scope | undefined;
   try {
@@ -155,6 +157,7 @@ function doHydrate(component: () => Node, container: HTMLElement): () => void {
       // adopted server-rendered root, unless the client renders another one.
       settleRoot(container, component());
     });
+    if (__DEV__) reportMismatch(server!, container);
   } finally {
     endHydration();
   }

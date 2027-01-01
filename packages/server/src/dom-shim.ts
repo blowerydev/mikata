@@ -15,12 +15,15 @@ export const ELEMENT_NODE = 1;
 export const TEXT_NODE = 3;
 export const COMMENT_NODE = 8;
 export const DOCUMENT_FRAGMENT_NODE = 11;
+/** Of `SHtml`. Browsers use it for a CDATA section, which no page has. */
+export const HTML_NODE = 4;
 
 type NodeType =
   | typeof ELEMENT_NODE
   | typeof TEXT_NODE
   | typeof COMMENT_NODE
-  | typeof DOCUMENT_FRAGMENT_NODE;
+  | typeof DOCUMENT_FRAGMENT_NODE
+  | typeof HTML_NODE;
 
 const EMPTY_CHILD_NODES: SNode[] = [];
 const EMPTY_ATTRS: ReadonlyArray<[string, string]> = [];
@@ -243,6 +246,28 @@ export class SText extends SNode {
   }
 }
 
+/**
+ * HTML of compiled JSX with `generate: 'ssr'`. As a node it can go wherever the
+ * runtime puts elements, such as in a row of `each()` or the children of a component.
+ */
+export class SHtml extends SNode {
+  nodeType = HTML_NODE as typeof HTML_NODE;
+  readonly t: string;
+
+  constructor(t: string) {
+    super();
+    this.t = t;
+  }
+
+  cloneNode(): SHtml {
+    return new SHtml(this.t);
+  }
+
+  toString(): string {
+    return this.t;
+  }
+}
+
 export class SComment extends SNode {
   nodeType = COMMENT_NODE as typeof COMMENT_NODE;
   data: string;
@@ -402,6 +427,17 @@ function invalidCharacterError(message: string): Error {
     : Object.assign(new Error(message), { name: 'InvalidCharacterError' });
 }
 
+/**
+ * The name that `setAttribute` and the like use. Browsers make it lower case for
+ * HTML elements. In an SVG the case counts (`viewBox`), and an element here does
+ * not know whether it is in one, so this is only for those that are stored apart.
+ */
+function storedName(name: string): string {
+  if (name.length !== 5) return name;
+  const lower = name.toLowerCase();
+  return lower === 'style' || lower === 'class' ? lower : name;
+}
+
 export class SElement extends SNode {
   nodeType = ELEMENT_NODE as typeof ELEMENT_NODE;
   tagName: string; // uppercase, matches DOM
@@ -410,7 +446,7 @@ export class SElement extends SNode {
   private _attrs: Map<string, string> | null = null;
   private _style: SStyle | null = null;
   // Kept apart from `_attrs`; the serializer emits it as `class`.
-  private _className = '';
+  private _className: string | null = null;
 
   constructor(tag: string, lowerTag?: string) {
     super();
@@ -427,6 +463,16 @@ export class SElement extends SNode {
     return this.tagName;
   }
 
+  /** Hydration compares it, also when `verifyHydration` runs it here. */
+  get localName(): string {
+    return this._lowerTag;
+  }
+
+  /** A quick way for hydration to see that nothing differs. Without an answer it looks at each part. */
+  isEqualNode(): boolean {
+    return false;
+  }
+
   // ---- attributes ----
 
   setAttribute(name: string, value: string): void {
@@ -436,6 +482,7 @@ export class SElement extends SNode {
     if (!isValidAttributeName(name)) {
       throw invalidCharacterError(`'${name}' is not a valid attribute name.`);
     }
+    name = storedName(name);
     // These are kept apart, and must not be in the HTML twice.
     if (name === 'style') this.style = String(value);
     else if (name === 'class') this._className = String(value);
@@ -448,8 +495,9 @@ export class SElement extends SNode {
   }
 
   getAttribute(name: string): string | null {
+    name = storedName(name);
     if (name === 'style') return this._getCssText() || null;
-    if (name === 'class') return this._className || null;
+    if (name === 'class') return this._className;
     if (!this._attrs) return null;
     const v = this._attrs.get(name);
     return v !== undefined ? v : null;
@@ -460,8 +508,9 @@ export class SElement extends SNode {
   }
 
   removeAttribute(name: string): void {
+    name = storedName(name);
     if (name === 'style') this.style = '';
-    else if (name === 'class') this._className = '';
+    else if (name === 'class') this._className = null;
     else this._attrs?.delete(name);
   }
 
@@ -483,7 +532,7 @@ export class SElement extends SNode {
   // ---- className / style / textContent / innerHTML ----
 
   get className(): string {
-    return this._className;
+    return this._className ?? '';
   }
 
   set className(v: string) {

@@ -817,9 +817,16 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     }
 
     const tag = plan.tag.toLowerCase();
+    // A spread may have any attribute, and must not write one a second time.
+    const hasSpread = plan.deferredOps.some((op) => op.kind === 'spread');
+    const sources: BabelTypes.Expression[] = [];
+    const addSource = (name: string, value: BabelTypes.Expression): void => {
+      sources.push(t.objectExpression([t.objectProperty(t.stringLiteral(name), value)]));
+    };
     let open = `<${tag}`;
     for (const [name, value] of plan.bakedAttrs) {
-      open += value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`;
+      if (hasSpread) addSource(name, t.stringLiteral(value));
+      else open += value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`;
     }
     pushSSRStatic(parts, open);
 
@@ -829,17 +836,15 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     for (const op of plan.deferredOps) {
       if (op.kind === 'event' || op.kind === 'ref') continue;
       if (op.kind === 'spread') {
-        addServerImport(state, '_ssrSpread');
-        parts.push(t.callExpression(t.identifier('_ssrSpread'), [
-          op.expr,
-          ...(plan.svg ? [t.booleanLiteral(true)] : []),
-        ]));
+        sources.push(op.expr);
       } else {
         const name = op.name;
         if (name === 'innerHTML') {
           rawInnerHtmlExpr = op.expr;
         } else if (name === 'textContent' || name === 'innerText') {
           textContentExpr = op.expr;
+        } else if (hasSpread) {
+          addSource(Object.hasOwn(HTML_NAMES, name) ? HTML_NAMES[name]! : name, op.expr);
         } else if (name === 'class' || name === 'className') {
           addServerImport(state, '_ssrClass');
           parts.push(t.callExpression(t.identifier('_ssrClass'), [op.expr]));
@@ -856,6 +861,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       }
     }
 
+    if (hasSpread) {
+      addServerImport(state, '_ssrAttrs');
+      parts.push(t.callExpression(t.identifier('_ssrAttrs'), [t.booleanLiteral(plan.svg), ...sources]));
+    }
     pushSSRStatic(parts, '>');
     if (VOID_ELEMENTS.has(tag)) return;
 

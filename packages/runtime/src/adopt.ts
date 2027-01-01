@@ -112,7 +112,20 @@ function restoreSlots(parent: Element): void {
  * `hydrate`) as the top-level parent. All `adoptNext` calls until
  * `endHydration()` pop from this parent's children first.
  */
+/** In development: whether the server's HTML was not what the client renders. */
+let repaired = false;
+
+/** Note that nodes of the server are removed, or that some are missing. Only used if `__DEV__`. */
+export function noteRepair(): void {
+  repaired = true;
+}
+
+export function isRepaired(): boolean {
+  return repaired;
+}
+
 export function beginHydration(root: Node): void {
+  if (__DEV__) repaired = false;
   for (const parent of (root as Element).querySelectorAll(`[${SLOTS_ATTRIBUTE}]`)) restoreSlots(parent);
   setHydrating(true);
   stack.length = 0;
@@ -286,6 +299,7 @@ export function isForeign(node: Node): boolean {
 
 /** Take a node of the server that the client did not render out of the page. */
 export function removeServerNode(node: Node): void {
+  if (__DEV__) noteRepair();
   for (const frame of stack) {
     if (frame.next === node) frame.next = node.nextSibling;
     if (frame.end === node) frame.end = node.nextSibling;
@@ -297,6 +311,7 @@ export function removeServerNode(node: Node): void {
 export function insertAtCursor(node: Node): void {
   const frame = stack[stack.length - 1];
   if (!frame) return;
+  if (__DEV__ && node.nodeType !== 8) noteRepair();
   const { parent, end } = frame;
   parent.insertBefore(node, nextIn(frame) ?? (end?.parentNode === parent ? end : null));
   noteSlot(node);

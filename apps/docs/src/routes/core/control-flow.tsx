@@ -15,6 +15,16 @@ const showExample = await highlight(
   'tsx',
 );
 
+const reactiveShowExample = await highlight(
+  `{show(
+  () => user(),
+  (user) => <input value={user().name} />,
+  () => <LoginPrompt />,
+  { reactive: true }
+)}`,
+  'tsx',
+);
+
 const staticShowExample = await highlight(
   `import { show } from 'mikata';
 
@@ -105,6 +115,13 @@ export default function ControlFlow() {
         branch is being built are not tracked by <code>show()</code>.
       </p>
       <CodeBlock html={showExample} />
+      <p>
+        To keep the branch when the value changes, and with it focus, scroll
+        position and typed text, pass <code>{'{ reactive: true }'}</code>. The
+        render callback then receives a signal, and the branch is rebuilt only
+        when the value turns falsy and truthy again.
+      </p>
+      <CodeBlock html={reactiveShowExample} />
       <p>
         Branches may return fragments: a multi-root branch is wrapped in a
         layout-invisible <code>&lt;mkt-slot&gt;</code> element (
