@@ -114,8 +114,31 @@ export function moveComponentScope(
   };
 }
 
+/** On the scope of content that is not in the page yet: what to run once it is. */
+export const MOUNT_QUEUE_KEY = Symbol('mikata:mount-queue');
+
+/** `waiting` is null while nothing holds the content back. */
+export interface MountQueue { waiting: (() => void)[] | null }
+
+/** The queue of the closest content around `scope` that still waits. */
+function findMountQueue(scope: Scope | null): MountQueue | null {
+  for (let s = scope; s; s = s.parent) {
+    const queue = s.getContext(MOUNT_QUEUE_KEY) as MountQueue | undefined;
+    if (queue?.waiting) return queue;
+  }
+  return null;
+}
+
+/** Run what waited for the content of `queue`, which is in place now. */
+export function releaseMountQueue(queue: MountQueue): void {
+  const waiting = queue.waiting;
+  queue.waiting = null;
+  waiting?.forEach((run) => queueMicrotask(run));
+}
+
 /**
- * Register a callback to run after the component is mounted to the DOM.
+ * Register a callback to run after the component is mounted to the DOM. In a
+ * `Suspense` that is still waiting, that is when its children are shown.
  *
  * The callback runs inside the component's owning scope, so `onCleanup()`,
  * `inject()`, and scope-bound hooks (`useResizeObserver`, `useEventListener`,
@@ -131,8 +154,13 @@ export function onMount(fn: () => void | (() => void)): void {
   // callback if the owning scope was disposed in the meantime (e.g. a
   // branch that mounted and unmounted within the same tick).
   const scope = getCurrentScope();
-  queueMicrotask(() => {
+  const run = (): void => {
     if (scope?.disposed) return;
+    const queue = findMountQueue(scope);
+    if (queue) {
+      queue.waiting!.push(run);
+      return;
+    }
     const cleanup = runWithOwner(scope, fn);
     if (typeof cleanup === 'function') {
       if (scope && !scope.disposed) {
@@ -141,7 +169,8 @@ export function onMount(fn: () => void | (() => void)): void {
         cleanup();
       }
     }
-  });
+  };
+  queueMicrotask(run);
 }
 
 // onCleanup and onError are re-exported from @mikata/reactivity

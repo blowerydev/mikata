@@ -160,7 +160,8 @@ export default function Boundaries() {
         scope); when calling <code>Suspense()</code> outside JSX, pass a factory
         function <code>() =&gt; ...</code>. Once the children have been shown,
         later refetches do not bring the fallback back; use the query&apos;s{' '}
-        <code>isFetching()</code> for that.
+        <code>isFetching()</code> for that. <code>onMount()</code> callbacks
+        of the children run once they are shown.
       </p>
 
       <h2>Render somewhere else</h2>

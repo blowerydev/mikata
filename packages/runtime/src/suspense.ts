@@ -23,6 +23,7 @@ import { renderBranch } from './control-flow';
 import { resolveChildren } from './error-boundary';
 import { withoutHydration } from './adopt';
 import { _child } from './dom';
+import { MOUNT_QUEUE_KEY, releaseMountQueue, type MountQueue } from './component';
 import { _heldRoot, _holdNode, _swapNode, replaceNode } from './replaced-nodes';
 import { isSSR } from './env';
 
@@ -97,6 +98,8 @@ export function Suspense(props: SuspenseProps): Node {
     },
   };
 
+  const mounts: MountQueue = { waiting: null };
+
   // Build children eagerly inside a scope that exposes the boundary, so
   // queries synchronously report their loading state during setup before
   // we decide whether to show the fallback. The scope is owned by this
@@ -104,6 +107,7 @@ export function Suspense(props: SuspenseProps): Node {
   let childNode!: Node;
   createScope(() => {
     getCurrentScope()!.setContext(SUSPENSE_CONTEXT_KEY, boundary);
+    getCurrentScope()!.setContext(MOUNT_QUEUE_KEY, mounts);
     childNode = renderBranch(() => {
       const raw = _child(() => props.children);
       return resolveChildren(typeof raw === 'function' ? _child(raw as () => unknown) : raw);
@@ -126,6 +130,7 @@ export function Suspense(props: SuspenseProps): Node {
   });
 
   if (untrack(ready)) return childNode;
+  mounts.waiting = [];
 
   let fallbackScope: Scope | null = null;
   let fallbackNode!: Node;
@@ -161,6 +166,7 @@ export function Suspense(props: SuspenseProps): Node {
     _swapNode(current, child.node);
     fallbackScope.dispose();
     fallbackScope = null;
+    releaseMountQueue(mounts);
   });
 
   return _heldRoot(current);
