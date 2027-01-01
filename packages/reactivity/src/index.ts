@@ -1,7 +1,7 @@
 export { signal, subscribe, isSignal } from './signal';
 export { computed } from './computed';
 export { reactive, isReactive, toRaw } from './reactive';
-export { effect, renderEffect, _isStaticEffect } from './effect';
+export { effect, renderEffect, _isStaticEffect, _itemEffect, _itemValue } from './effect';
 export { untrack, batch, on } from './utils';
 export {
   createScope,

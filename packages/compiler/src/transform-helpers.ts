@@ -132,20 +132,26 @@ export function createTransformHelpers(t: typeof BabelTypes) {
 
   /**
    * Whether evaluating the expression may read a signal, so it needs an
-   * effect: any call, or any property read except on a list item.
+   * effect: any call, or any property read except on a list item. Those count
+   * as well with `orItem`.
    */
-  function isPotentiallyReactive(node: BabelTypes.Node, scope?: Scope): boolean {
+  function isPotentiallyReactive(node: BabelTypes.Node, scope?: Scope, orItem = false): boolean {
     if (isCall(node) || t.isTaggedTemplateExpression(node)) return true;
-    if (isMember(node)) return !readsListItem(node, scope);
+    if (isMember(node)) return orItem || !readsListItem(node, scope);
     // Evaluated later, or creates its own effects.
     if (t.isFunction(node) || t.isClass(node) || t.isJSX(node)) return false;
     return (t.VISITOR_KEYS[node.type] ?? []).some((key) => {
       const child = (node as unknown as Record<string, unknown>)[key];
       return (Array.isArray(child) ? child : [child]).some(
         (item: BabelTypes.Node | null | undefined) =>
-          !!item && !t.isTSType(item) && isPotentiallyReactive(item, scope),
+          !!item && !t.isTSType(item) && isPotentiallyReactive(item, scope, orItem),
       );
     });
+  }
+
+  /** Whether the only thing in the expression that may be reactive is a list item, like in `row.id + 1`. */
+  function needsOnlyItem(node: BabelTypes.Node, scope?: Scope): boolean {
+    return !isPotentiallyReactive(node, scope) && isPotentiallyReactive(node, scope, true);
   }
 
   function isComponent(
@@ -231,6 +237,7 @@ export function createTransformHelpers(t: typeof BabelTypes) {
     isEventProp,
     isMember,
     isPotentiallyReactive,
+    needsOnlyItem,
     jsxNameToExpression,
     readsListItem,
     updatesItself,

@@ -35,9 +35,9 @@ const [todos, setTodos] = signal([{ id: 1, text: 'Write docs' }]);
 <ul>
   {each(
     todos,
-    (todo, index) => <li>{index() + 1}. {todo.text}</li>,
+    (todo, index) => <li>{index() + 1}. {todo().text}</li>,
     () => <li>No todos yet</li>,
-    { key: (todo) => todo.id }
+    { key: (todo) => todo.id, reactive: true }
   )}
 </ul>`,
   'tsx',
@@ -108,9 +108,10 @@ export default function ControlFlow() {
       <p>
         Branches may return fragments: a multi-root branch is wrapped in a
         layout-invisible <code>&lt;mkt-slot&gt;</code> element (
-        <code>display: contents</code>) so it can be swapped as one node. In{' '}
-        <code>&lt;select&gt;</code> and SVG, where an extra element would hide
-        the content, there is no wrapper.
+        <code>display: contents</code>) so it can be swapped as one node. Where
+        an extra element would hide the content, such as in{' '}
+        <code>&lt;select&gt;</code>, <code>&lt;picture&gt;</code>,{' '}
+        <code>&lt;details&gt;</code> and SVG, there is no wrapper.
       </p>
       <p>
         Pass <code>{'{ keepAlive: true }'}</code> (as the 3rd argument when no
@@ -145,12 +146,13 @@ export default function ControlFlow() {
       </p>
       <p>
         <strong>Keyed rows and item updates.</strong> By default, when a key
-        matches, the existing row is reused and its render closure keeps the
-        item reference it first rendered with (read changing data from a store
-        or signal inside the row). Pass{' '}
-        <code>{'{ key, reactive: true }'}</code> when you want keyed rows to
-        receive a reactive <code>item()</code> getter that updates in place
-        whenever a fresh object arrives for the same key.
+        matches, the existing row is reused and keeps the item it first
+        rendered with. That is enough for items from{' '}
+        <code>createStore()</code> or <code>reactive()</code>, which are changed
+        in place: <code>{'{todo.text}'}</code> follows them. When a new object
+        arrives for the same key instead, pass{' '}
+        <code>{'{ key, reactive: true }'}</code>. The row then receives a
+        reactive <code>item()</code> getter that updates it in place.
       </p>
       <p>
         The second argument receives an index signal. Call <code>index()</code>{' '}

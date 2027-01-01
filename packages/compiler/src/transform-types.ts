@@ -9,8 +9,8 @@ export const SERVER_MODULE = '@mikata/server';
 export const PUBLIC_RUNTIME_MODULES = new Set([RUNTIME_MODULE, 'mikata']);
 
 /**
- * Helpers whose callback parameters are treated as plain values: a member
- * read on one (`row.id`) compiles to a one-time read, not an effect.
+ * Helpers whose callback parameters are usually plain values: a member read on
+ * one (`row.id`) only becomes an effect if it turns out to read something reactive.
  */
 export const STATIC_CALLBACK_CALLEES = new Set([
   'each',
@@ -73,7 +73,8 @@ export interface PluginState {
 export type Plan =
   | ElementPlan
   | { kind: 'text'; text: string }
-  | { kind: 'dynamic'; expr: BabelTypes.Expression; reactive: boolean; bakeText?: boolean }
+  /** With `item`, only a list item in it may be reactive (see `needsOnlyItem`). */
+  | { kind: 'dynamic'; expr: BabelTypes.Expression; reactive: boolean; item?: boolean; bakeText?: boolean }
   | { kind: 'node'; expr: BabelTypes.Expression };
 
 export interface ElementPlan {
@@ -88,7 +89,7 @@ export interface ElementPlan {
 
 export type DeferredOp =
   | { kind: 'event'; eventName: string; expr: BabelTypes.Expression }
-  | { kind: 'reactive-attr'; name: string; expr: BabelTypes.Expression }
+  | { kind: 'reactive-attr'; name: string; expr: BabelTypes.Expression; item?: boolean }
   | { kind: 'runtime-attr'; name: string; expr: BabelTypes.Expression }
   | { kind: 'ref'; expr: BabelTypes.Expression }
   | { kind: 'spread'; expr: BabelTypes.Expression };

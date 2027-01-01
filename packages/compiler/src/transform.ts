@@ -39,6 +39,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     isEventProp,
     isMember,
     isPotentiallyReactive,
+    needsOnlyItem,
     jsxNameToExpression,
     readsListItem,
     updatesItself,
@@ -145,6 +146,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         plan.deferredOps.push({ kind: 'reactive-attr', name: propName, expr: value });
         continue;
       }
+      if (needsOnlyItem(value, scope)) {
+        plan.deferredOps.push({ kind: 'reactive-attr', name: propName, expr: value, item: true });
+        continue;
+      }
       if (isPropertyOnly(tag, propName)) {
         plan.deferredOps.push({ kind: 'runtime-attr', name: propName, expr: value });
         continue;
@@ -190,6 +195,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
             kind: 'dynamic',
             expr: reactive && !isSSRTarget(state) ? placeItems(expr, state) : expr,
             reactive,
+            item: !reactive && needsOnlyItem(expr, scope),
           });
         }
       } else if (t.isJSXElement(child)) {
@@ -454,9 +460,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         ));
       }
     } else if (op.kind === 'reactive-attr') {
-      addReactivityImport(state, 'renderEffect');
+      const helper = op.item ? '_itemEffect' : 'renderEffect';
+      addReactivityImport(state, helper);
       stmts.push(t.expressionStatement(
-        t.callExpression(t.identifier('renderEffect'), [
+        t.callExpression(t.identifier(helper), [
           t.arrowFunctionExpression([], buildPropWriteCall(targetId, op.name, op.expr, state)),
         ])
       ));
@@ -477,6 +484,12 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         ])
       ));
     }
+  }
+
+  /** The value of an expression that reads a list item, or a getter for it if that is reactive. */
+  function itemValue(expr: BabelTypes.Expression, state: PluginState): BabelTypes.Expression {
+    addReactivityImport(state, '_itemValue');
+    return t.callExpression(t.identifier('_itemValue'), [t.arrowFunctionExpression([], expr)]);
   }
 
   function emitChildInsert(
@@ -503,7 +516,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     addRuntimeImport(state, '_insert');
     const valueArg: BabelTypes.Expression = child.reactive
       ? t.arrowFunctionExpression([], child.expr)
-      : child.expr;
+      : child.item
+        ? itemValue(child.expr, state)
+        : child.expr;
     const args: BabelTypes.Expression[] = [parentId, valueArg];
     if (markerId) args.push(markerId);
     // The server's HTML can have several nodes for the last slot, which only
@@ -556,13 +571,14 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         t.memberExpression(textId, t.identifier('data')),
         t.logicalExpression('??', child.expr, t.stringLiteral('')),
       );
-      if (child.reactive) {
-        addReactivityImport(state, 'renderEffect');
+      if (child.reactive || child.item) {
+        const helper = child.reactive ? 'renderEffect' : '_itemEffect';
+        addReactivityImport(state, helper);
         // Arrow MUST have a block body: expression-bodied arrows return the
         // assignment's value, which `renderEffect` then stores as `_cleanup`
         // and invokes on re-run / dispose — crashing on "string is not a
         // function". Block body makes the return `void`.
-        stmts.push(t.expressionStatement(t.callExpression(t.identifier('renderEffect'), [
+        stmts.push(t.expressionStatement(t.callExpression(t.identifier(helper), [
           t.arrowFunctionExpression(
             [],
             t.blockStatement([t.expressionStatement(assign)]),
@@ -579,6 +595,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       const parts = plan.children.map((child) => {
         if (child.kind === 'text') return t.stringLiteral(child.text);
         const { expr } = child as Exclude<Plan, ElementPlan | { kind: 'text' }>;
+        if (child.kind === 'dynamic' && child.item) return itemValue(expr, state);
         return child.kind === 'dynamic' && !child.reactive ? expr : t.arrowFunctionExpression([], expr);
       });
       stmts.push(t.expressionStatement(
@@ -1026,7 +1043,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       addRuntimeImport(state, '_child');
       return t.callExpression(t.identifier('_child'), [expr]);
     }
-    if (!isPotentiallyReactive(expr, scope) || updatesItself(expr, scope)) return placeExpression(expr, state);
+    if (!isPotentiallyReactive(expr, scope, true) || updatesItself(expr, scope)) return placeExpression(expr, state);
     addRuntimeImport(state, '_child');
     return t.callExpression(t.identifier('_child'), [
       t.arrowFunctionExpression([], placeItems(expr, state)),
@@ -1112,7 +1129,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       if (!t.isJSXIdentifier(name)) continue;
       const propName = name.name;
       const rawValue = getAttrValue((attr as BabelTypes.JSXAttribute).value);
-      const reactive = isPotentiallyReactive(rawValue, scope);
+      // A getter runs again on every read, so do not build JSX in it for an item's sake.
+      const reactive = isPotentiallyReactive(rawValue, scope, !buildsNodes(rawValue));
       const value = detachJSX(rawValue, state);
 
       const isValidIdentifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(propName);

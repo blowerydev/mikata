@@ -276,6 +276,49 @@ function createEffectNode(
 
 const NO_OP_DISPOSE = (): void => {};
 
+let probed = false;
+
+/** Stands in for a subscriber, to find out whether anything reactive is read. */
+const PROBE: ReactiveNode = {
+  _subscribers: NO_NODES,
+  _version: 0,
+  _dirty: false,
+  _observeOnly: true,
+  _recordObserved() {
+    probed = true;
+  },
+  _dispose() {},
+};
+
+/** Run `fn` untracked. Returns whether it read anything reactive. */
+function probe(fn: () => void): boolean {
+  const outer = probed;
+  probed = false;
+  pushSubscriber(PROBE);
+  try {
+    fn();
+    return probed;
+  } finally {
+    popSubscriber();
+    probed = outer;
+  }
+}
+
+/**
+ * Compiler helper for `<td>{row.label}</td>`, where `row` is the parameter of an
+ * `each()` callback. Most rows are plain objects, which need no effect, but one
+ * from a store does. So run `fn` once to see, and again in an effect if needed.
+ */
+export function _itemEffect(fn: () => void): void {
+  if (probe(fn)) renderEffect(fn);
+}
+
+/** Like `_itemEffect`, for a value: returns what `read` returns, or `read` itself if that can change. */
+export function _itemValue<T>(read: () => T): T | (() => T) {
+  let value!: T;
+  return probe(() => { value = read(); }) ? read : value;
+}
+
 /** Whether a render effect read nothing reactive on its first run, and so is gone already. */
 export function _isStaticEffect(dispose: () => void): boolean {
   return dispose === NO_OP_DISPOSE;
