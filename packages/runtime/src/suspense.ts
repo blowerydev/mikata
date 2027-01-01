@@ -22,7 +22,8 @@ import {
 import { renderBranch } from './control-flow';
 import { resolveChildren } from './error-boundary';
 import { withoutHydration } from './adopt';
-import { _holdNode, _swapNode, replaceNode } from './replaced-nodes';
+import { _child } from './dom';
+import { _heldRoot, _holdNode, _swapNode, replaceNode } from './replaced-nodes';
 import { isSSR } from './env';
 
 /**
@@ -104,8 +105,8 @@ export function Suspense(props: SuspenseProps): Node {
   createScope(() => {
     getCurrentScope()!.setContext(SUSPENSE_CONTEXT_KEY, boundary);
     childNode = renderBranch(() => {
-      const raw = props.children;
-      return resolveChildren(typeof raw === 'function' ? raw() : raw);
+      const raw = _child(() => props.children);
+      return resolveChildren(typeof raw === 'function' ? _child(raw as () => unknown) : raw);
     });
   });
 
@@ -162,5 +163,5 @@ export function Suspense(props: SuspenseProps): Node {
     fallbackScope = null;
   });
 
-  return current.node;
+  return _heldRoot(current);
 }

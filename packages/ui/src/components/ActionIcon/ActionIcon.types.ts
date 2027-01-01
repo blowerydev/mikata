@@ -1,4 +1,4 @@
-import type { MikataSize, MikataColor, MikataBaseProps } from '../../types';
+import type { MikataSize, MikataColor, MikataBaseProps, MikataContent } from '../../types';
 
 export type ActionIconVariant = 'filled' | 'outline' | 'light' | 'subtle' | 'transparent';
 
@@ -10,5 +10,5 @@ export interface ActionIconProps extends MikataBaseProps {
   loading?: boolean;
   onClick?: (e: MouseEvent) => void;
   'aria-label'?: string;
-  children?: Node;
+  children?: MikataContent;
 }

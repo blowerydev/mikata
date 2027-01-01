@@ -31,7 +31,9 @@ import {
 import { growOnServer, renderBranch } from './control-flow';
 import { isSSR } from './env';
 import {
+  _heldRoot,
   _holdNode,
+  currentNode,
   _swapNode,
   firstNodeOf,
   followNode,
@@ -345,6 +347,7 @@ export function transition<T>(
       newNode = document.createComment('transition:empty');
     }
 
+    newNode = currentNode(newNode!, current);
     const parent = current.node.parentNode;
 
     // --- Not in DOM yet (initial setup before appendChild) ---
@@ -388,7 +391,7 @@ export function transition<T>(
     }
   }));
 
-  return current.node;
+  return _heldRoot(current);
 }
 
 // Either node may swap its root while an animation runs, so both stay held.

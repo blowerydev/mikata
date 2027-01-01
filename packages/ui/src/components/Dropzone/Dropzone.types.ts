@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type DropzoneParts = 'root' | 'inner' | 'icon' | 'title' | 'description';
 export type DropzoneErrorCode = 'file-invalid-type' | 'file-too-large' | 'too-many-files';
@@ -32,6 +32,6 @@ export interface DropzoneProps extends MikataBaseProps {
   /** Accessible label for the dropzone button surface */
   'aria-label'?: string;
   /** Optional custom content replacing default icon/title/description */
-  children?: Node;
+  children?: MikataContent;
   classNames?: ClassNamesInput<DropzoneParts>;
 }

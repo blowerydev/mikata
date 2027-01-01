@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps } from '../../types';
+import type { MikataSize, MikataBaseProps, MikataContent } from '../../types';
 
 export interface ChipGroupProps extends MikataBaseProps {
   /** Allow multiple selections (renders children as checkboxes) */
@@ -12,5 +12,5 @@ export interface ChipGroupProps extends MikataBaseProps {
   /** Gap between chips */
   gap?: MikataSize;
   /** Chip children */
-  children?: Node | Node[];
+  children?: MikataContent;
 }

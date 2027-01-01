@@ -1,4 +1,4 @@
-import type { MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataColor, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type IndicatorParts = 'root' | 'indicator';
 
@@ -25,5 +25,5 @@ export interface IndicatorProps extends MikataBaseProps {
   /** Radius, 'full' for round */
   radius?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full' | number;
   classNames?: ClassNamesInput<IndicatorParts>;
-  children?: Node;
+  children?: MikataContent;
 }

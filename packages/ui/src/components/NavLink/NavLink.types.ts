@@ -1,4 +1,4 @@
-import type { MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataColor, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type NavLinkParts = 'root' | 'icon' | 'label' | 'description' | 'chevron' | 'children';
 export type NavLinkVariant = 'light' | 'filled' | 'subtle';
@@ -15,6 +15,6 @@ export interface NavLinkProps extends MikataBaseProps {
   onClick?: (e: MouseEvent) => void;
   opened?: boolean;
   defaultOpened?: boolean;
-  children?: Node[];
+  children?: MikataContent;
   classNames?: ClassNamesInput<NavLinkParts>;
 }

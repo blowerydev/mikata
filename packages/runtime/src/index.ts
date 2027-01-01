@@ -13,6 +13,8 @@ export {
   _spread,
   _detached,
   _placed,
+  _child,
+  _nodesOf,
   _hydrateChildren,
   _ref,
   adoptElement,
@@ -113,7 +115,7 @@ export {
 // HMR (Hot Module Replacement)
 export { _registerComponent, _hotReplace } from './hmr';
 // Used by @mikata/router for the root it swaps.
-export { _holdNode, _swapNode } from './replaced-nodes';
+export { _heldRoot, _holdNode, _swapNode } from './replaced-nodes';
 
 // DevTools
 export { installDevTools } from './devtools';

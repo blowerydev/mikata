@@ -1,4 +1,4 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export interface OverlayProps extends MikataBaseProps {
   /** Backdrop color (any CSS color). Default `#000`. */
@@ -14,7 +14,7 @@ export interface OverlayProps extends MikataBaseProps {
   /** Border radius (px or CSS) applied to the overlay */
   radius?: number | string;
   /** Optional content rendered on top of the dim layer (centered) */
-  children?: Node;
+  children?: MikataContent;
   /** Click handler on the overlay itself (often used to close) */
   onClick?: (e: MouseEvent) => void;
 }

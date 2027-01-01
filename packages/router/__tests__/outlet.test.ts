@@ -4,7 +4,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createScope, flushSync, signal } from '@mikata/reactivity';
-import { _createComponent, _createFragment, _hotReplace, _registerComponent, _template, hydrate, onCleanup, render } from '@mikata/runtime';
+import { _createComponent, _createFragment, _hotReplace, _insert, _registerComponent, _template, hydrate, onCleanup, render } from '@mikata/runtime';
 import { createRouter } from '../src/router';
 import { provideRouter, routeOutlet } from '../src/outlet';
 import { Link } from '../src/link';
@@ -118,9 +118,9 @@ describe('routeOutlet()', () => {
   });
 
   it('hydrates fragment children in place and replaces them together', async () => {
-    container.innerHTML = '<mkt-fragment><b>A</b><i>B</i></mkt-fragment><aside>tail</aside>';
+    container.innerHTML = '<main><mkt-fragment><b>A</b><i>B</i></mkt-fragment><aside>tail</aside></main>';
     const first = container.querySelector('b');
-    const footer = container.lastChild;
+    const footer = container.querySelector('aside');
     router = createRouter({ history: 'memory', routes: [
       { path: '/', component: () => _createFragment([
         _template('<b>A</b>').cloneNode(true), _template('<i>B</i>').cloneNode(true),
@@ -129,12 +129,14 @@ describe('routeOutlet()', () => {
     ] });
     dispose = hydrate(() => {
       provideRouter(router);
-      return routeOutlet();
+      const main = _template('<main><!><aside>tail</aside></main>').cloneNode(true);
+      _insert(main, () => routeOutlet(), main.firstChild!);
+      return main;
     }, container);
     expect(container.querySelector('b')).toBe(first);
     await router.navigate('/next');
     expect(container.textContent).toBe('nexttail');
-    expect(container.lastChild).toBe(footer);
+    expect(container.querySelector('aside')).toBe(footer);
   });
 
   it('renders the matched route component', () => {

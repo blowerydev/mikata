@@ -1,11 +1,12 @@
-import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { onCleanup, renderEffect } from '@mikata/reactivity';
+import { adoptElement, inject } from '@mikata/runtime';
 import { createIcon, Check } from '../../internal/icons';
-import { renderChildren } from '../../utils/append-children';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { uniqueId } from '../../utils/unique-id';
 import { assignRef } from '../../utils/merge-refs';
+import { ChipGroupContext } from './chip-group-context';
 import type { ChipProps } from './Chip.types';
 import './Chip.css';
 
@@ -49,6 +50,9 @@ export function Chip(userProps: ChipProps = {}): HTMLElement {
       if (props.checked != null) input.checked = props.checked;
       else if (props.defaultChecked) input.checked = true;
 
+      const leaveGroup = inject(ChipGroupContext)?.(input);
+      if (leaveGroup) onCleanup(leaveGroup);
+
       input.addEventListener('change', () => {
         props.onChange?.(input.checked, props.value);
       });
@@ -67,7 +71,7 @@ export function Chip(userProps: ChipProps = {}): HTMLElement {
       renderEffect(() => {
         label.className = mergeClasses('mkt-chip__label', props.classNames?.label);
       });
-      renderChildren(label, props);
+      appendChildren(label, () => props.children);
     });
 
     assignRef(props.ref, root);

@@ -276,6 +276,11 @@ function createEffectNode(
 
 const NO_OP_DISPOSE = (): void => {};
 
+/** Whether a render effect read nothing reactive on its first run, and so is gone already. */
+export function _isStaticEffect(dispose: () => void): boolean {
+  return dispose === NO_OP_DISPOSE;
+}
+
 /**
  * Create a reactive effect. Re-runs whenever any signal/reactive
  * value read inside `fn` changes.

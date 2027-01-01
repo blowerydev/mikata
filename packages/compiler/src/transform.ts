@@ -41,6 +41,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     isPotentiallyReactive,
     jsxNameToExpression,
     readsListItem,
+    updatesItself,
   } = createTransformHelpers(t);
 
   /** JSX names whose HTML attribute is spelled differently. */
@@ -1014,6 +1015,25 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
   }
 
   /**
+   * Like `placeExpression`, for the children of a component or fragment, which
+   * nobody builds again. If it may read signals, `_child()` keeps it up to date.
+   * A component can use a function as it likes, but a fragment only shows it.
+   */
+  function liveExpression(
+    expr: BabelTypes.Expression, state: PluginState, scope?: Scope, inFragment = false,
+  ): BabelTypes.Expression {
+    if (inFragment && t.isArrowFunctionExpression(expr) && expr.params.length === 0) {
+      addRuntimeImport(state, '_child');
+      return t.callExpression(t.identifier('_child'), [expr]);
+    }
+    if (!isPotentiallyReactive(expr, scope) || updatesItself(expr, scope)) return placeExpression(expr, state);
+    addRuntimeImport(state, '_child');
+    return t.callExpression(t.identifier('_child'), [
+      t.arrowFunctionExpression([], placeItems(expr, state)),
+    ]);
+  }
+
+  /**
    * The items of an array are siblings as well: in `["Total: ", show(...)]` the
    * text has to be placed before `show()` looks for its node. Only arrays that
    * `expr` evaluates to are changed, not those it uses as data.
@@ -1129,7 +1149,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           const expr = typeof child === 'string'
             ? t.stringLiteral(child)
             : child.expression as BabelTypes.Expression;
-          childExprs.push(hasSiblings ? placeExpression(expr, state) : placeItems(expr, state));
+          childExprs.push(hasSiblings ? liveExpression(expr, state, scope) : placeItems(expr, state));
         } else if (t.isJSXElement(child)) {
           if (isComponent(child.openingElement.name)) {
             childExprs.push(transformComponent(child, state, scope));
@@ -1192,7 +1212,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       if (typeof child === 'string') {
         childExprs.push(placeExpression(t.stringLiteral(child), state));
       } else if (t.isJSXExpressionContainer(child)) {
-        childExprs.push(placeExpression(child.expression as BabelTypes.Expression, state));
+        childExprs.push(liveExpression(child.expression as BabelTypes.Expression, state, scope, true));
       } else if (t.isJSXElement(child)) {
         if (isComponent(child.openingElement.name)) {
           childExprs.push(transformComponent(child, state, scope));

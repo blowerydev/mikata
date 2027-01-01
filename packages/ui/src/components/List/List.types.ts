@@ -1,11 +1,11 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type ListParts = 'root' | 'item' | 'itemIcon';
 
 export interface ListItemProps extends MikataBaseProps {
   /** Optional icon (Node) shown before the item content, overrides list's icon */
   icon?: Node;
-  children?: Node | Node[] | string;
+  children?: MikataContent;
 }
 
 export interface ListProps extends MikataBaseProps {
@@ -22,5 +22,5 @@ export interface ListProps extends MikataBaseProps {
   /** Indent to align with icon-less lists */
   withPadding?: boolean;
   classNames?: ClassNamesInput<ListParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

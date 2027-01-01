@@ -1,5 +1,5 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export interface VisuallyHiddenProps extends MikataBaseProps {
-  children?: Node | Node[] | string;
+  children?: MikataContent;
 }

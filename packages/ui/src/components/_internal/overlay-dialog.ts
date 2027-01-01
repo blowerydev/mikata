@@ -1,7 +1,8 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
-import { createBodyPortal, insertChildren } from './body-portal';
+import { createBodyPortal } from './body-portal';
+import { appendChildren } from '../../utils/append-children';
 import { pushDialog } from './dialog-stack';
 import { useUILabels } from '../../utils/use-i18n-optional';
 import { uniqueId } from '../../utils/unique-id';
@@ -128,7 +129,7 @@ function mountOverlayDialog(options: OverlayDialogOptions): void {
   renderEffect(() => {
     body.className = mergeClasses(`${block}__body`, props.classNames?.body);
   });
-  insertChildren(body, props);
+  appendChildren(body, () => props.children);
   content.appendChild(body);
 
   if (props.footer) {

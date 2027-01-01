@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type GroupParts = 'root';
 
@@ -9,5 +9,5 @@ export interface GroupProps extends MikataBaseProps {
   wrap?: boolean;
   grow?: boolean;
   classNames?: ClassNamesInput<GroupParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

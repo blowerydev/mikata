@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps } from '../../types';
+import type { MikataSize, MikataBaseProps, MikataContent } from '../../types';
 
 export interface GridProps extends MikataBaseProps {
   /** Number of equal columns (default: 12) */
@@ -7,7 +7,7 @@ export interface GridProps extends MikataBaseProps {
   gap?: MikataSize;
   /** Vertical alignment of items */
   align?: 'stretch' | 'start' | 'center' | 'end';
-  children?: Node | Node[];
+  children?: MikataContent;
 }
 
 export interface GridColProps extends MikataBaseProps {
@@ -17,5 +17,5 @@ export interface GridColProps extends MikataBaseProps {
   offset?: number;
   /** Explicit CSS flex/grid order */
   order?: number;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

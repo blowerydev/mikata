@@ -1,4 +1,4 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export interface ColorSwatchProps extends MikataBaseProps {
   /** The color to display (any valid CSS color) */
@@ -10,5 +10,5 @@ export interface ColorSwatchProps extends MikataBaseProps {
   /** Add a subtle inset outline around the swatch */
   withShadow?: boolean;
   onClick?: (e: MouseEvent) => void;
-  children?: Node;
+  children?: MikataContent;
 }

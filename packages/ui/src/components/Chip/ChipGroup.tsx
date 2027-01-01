@@ -1,8 +1,9 @@
-import { renderEffect } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { getCurrentScope, renderEffect } from '@mikata/reactivity';
+import { _nodesOf, adoptElement, provide } from '@mikata/runtime';
 import { uniqueId } from '../../utils/unique-id';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
+import { ChipGroupContext } from './chip-group-context';
 import type { ChipGroupProps } from './ChipGroup.types';
 import { useProps } from '../../theme/component-defaults';
 import { appendChildren } from '../../utils/append-children';
@@ -42,9 +43,10 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
   };
 
   const applyToChipInput = (input: HTMLInputElement) => {
+    if (inputs.includes(input)) return;
     input.type = multiple ? 'checkbox' : 'radio';
     if (!multiple) input.name = name;
-    if (!inputs.includes(input)) inputs.push(input);
+    inputs.push(input);
     input.checked = input.value ? selected.has(input.value) : false;
     input.addEventListener('change', () => {
       if (multiple) {
@@ -59,6 +61,13 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
       }
     });
   };
+
+  if (getCurrentScope()) {
+    provide(ChipGroupContext, (input) => {
+      applyToChipInput(input);
+      return () => inputs.splice(inputs.indexOf(input), 1);
+    });
+  }
 
   return adoptElement<HTMLElement>('div', (el) => {
     renderEffect(() => {
@@ -75,6 +84,7 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
       el.style.gap = sizeMap[gap] ?? gap;
     });
 
+    // Chips that were created before the group, without JSX.
     const prepareChip = (child: Node) => {
       if (child instanceof HTMLElement) {
         const input = child.querySelector('input.mkt-chip__input') as HTMLInputElement | null;
@@ -84,8 +94,7 @@ export function ChipGroup(userProps: ChipGroupProps = {}): HTMLElement {
 
     appendChildren(el, () => {
       const children = props.children;
-      if (Array.isArray(children)) for (const c of children) prepareChip(c);
-      else if (children) prepareChip(children);
+      for (const child of _nodesOf(children)) prepareChip(child);
       return children;
     });
 

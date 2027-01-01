@@ -1,6 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
-import { renderChildren } from '../../utils/append-children';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
@@ -32,7 +32,7 @@ export function Badge(userProps: BadgeProps = {}): HTMLElement {
     // children doesn't disturb the dot's position.
     adoptElement<HTMLSpanElement>('span', (slot) => {
       slot.className = 'mkt-badge__content';
-      renderChildren(slot, props);
+      appendChildren(slot, () => props.children);
     });
 
     assignRef(props.ref, el);

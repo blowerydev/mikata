@@ -1,6 +1,7 @@
 import { createScope, signal } from '@mikata/reactivity';
 import { isSSR } from '@mikata/runtime';
-import { createBodyPortal, insertChildren } from '../_internal/body-portal';
+import { createBodyPortal } from '../_internal/body-portal';
+import { appendChildren } from '../../utils/append-children';
 import { createOverlayDialog } from '../_internal/overlay-dialog';
 import { Button } from '../Button';
 import { useProps } from '../../theme/component-defaults';
@@ -74,7 +75,7 @@ function mountConfirmModal(props: ConfirmModalProps): void {
     copy.appendChild(descEl);
   }
 
-  insertChildren(copy, props);
+  appendChildren(copy, () => props.children);
   layout.appendChild(copy);
 
   const actions = document.createElement('div');

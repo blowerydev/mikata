@@ -22,6 +22,7 @@ import {
   inject,
   _createComponent,
   _fragmentRoot,
+  _heldRoot,
   _holdNode,
   _swapNode,
 } from '@mikata/runtime';
@@ -149,7 +150,7 @@ export function routeOutlet(): Node {
     _swapNode(current, newNode!);
   }
 
-  return current.node;
+  return _heldRoot(current);
 }
 
 function retryView(retry: () => void): Node {

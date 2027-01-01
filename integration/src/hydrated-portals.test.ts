@@ -161,7 +161,7 @@ it.each([
       `<main><i>x</i><${name} ${props}>${children}</${name}><i>y</i></main>`,
       { ...ui, noop, count, list, who },
     );
-    const content = () => html(document.querySelector(selector)!);
+    const content = () => html(document.querySelector(selector)!).replaceAll('<!--child-->', '');
     const client = mountClient(App);
     expect(content()).toBe(expected);
     client.dispose();

@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type PaperParts = 'root';
 
@@ -12,5 +12,5 @@ export interface PaperProps extends MikataBaseProps {
   /** Render a border */
   withBorder?: boolean;
   classNames?: ClassNamesInput<PaperParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

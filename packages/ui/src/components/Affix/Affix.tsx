@@ -2,7 +2,8 @@ import { onCleanup } from '@mikata/runtime';
 import { renderEffect } from '@mikata/reactivity';
 import { mergeClasses } from '../../utils/class-merge';
 import { applyThemeToPortal } from '../../utils/get-color-scheme';
-import { createBodyPortal, insertChildren } from '../_internal/body-portal';
+import { createBodyPortal } from '../_internal/body-portal';
+import { appendChildren } from '../../utils/append-children';
 import { assignRef } from '../../utils/merge-refs';
 import type { AffixProps } from './Affix.types';
 import { useProps } from '../../theme/component-defaults';
@@ -39,7 +40,7 @@ function mountAffix(props: AffixProps): void {
   });
 
   // `children` content is structural — set once at setup.
-  insertChildren(el, props);
+  appendChildren(el, () => props.children);
 
   document.body.appendChild(el);
 

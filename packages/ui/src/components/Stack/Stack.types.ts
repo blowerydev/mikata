@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type StackParts = 'root';
 
@@ -9,5 +9,5 @@ export interface StackProps extends MikataBaseProps {
   justify?: string;
   wrap?: boolean;
   classNames?: ClassNamesInput<StackParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

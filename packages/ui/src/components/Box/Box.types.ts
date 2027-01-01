@@ -1,6 +1,6 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export interface BoxProps extends MikataBaseProps {
   component?: string;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

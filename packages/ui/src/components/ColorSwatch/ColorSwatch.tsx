@@ -1,6 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
-import { _detached, adoptElement } from '@mikata/runtime';
-import { appendChildren } from '../../utils/append-children';
+import { adoptElement } from '@mikata/runtime';
+import { appendChildren, readContent } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { ColorSwatchProps } from './ColorSwatch.types';
@@ -53,8 +53,8 @@ export function ColorSwatch(userProps: ColorSwatchProps): HTMLElement {
     if (onClick) el.addEventListener('click', onClick as EventListener);
 
     // Read before the element it goes into exists, so it can't be adopted.
-    const children = _detached(() => props.children);
-    if (children) {
+    const children = readContent(() => props.children);
+    if (children != null && children !== '') {
       adoptElement<HTMLSpanElement>('span', (inner2) => {
         inner2.className = 'mkt-color-swatch__children';
         appendChildren(inner2, children);

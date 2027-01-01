@@ -1,7 +1,7 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _detached, adoptElement } from '@mikata/runtime';
-import { appendChildren } from '../../utils/append-children';
+import { adoptElement } from '@mikata/runtime';
+import { appendChildren, readContent } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
@@ -17,8 +17,7 @@ export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
   const icon = props.icon;
   const hasTitle = props.title != null;
   // Read before the element it goes into exists, so it can't be adopted.
-  const initialChildren = _detached(() => props.children);
-  const hasChildren = initialChildren != null;
+  const children = readContent(() => props.children);
   const closable = props.closable;
 
   return adoptElement<HTMLElement>('div', (el) => {
@@ -55,19 +54,12 @@ export function Alert(userProps: AlertProps = {} as AlertProps): HTMLElement {
         });
       }
 
-      if (hasChildren) {
+      if (children != null) {
         adoptElement<HTMLDivElement>('div', (messageEl) => {
           renderEffect(() => {
             messageEl.className = mergeClasses('mkt-alert__message', props.classNames?.message);
           });
-          if (typeof initialChildren === 'string') {
-            renderEffect(() => {
-              const c = props.children;
-              messageEl.textContent = typeof c === 'string' ? c : '';
-            });
-          } else {
-            appendChildren(messageEl, initialChildren as Node);
-          }
+          appendChildren(messageEl, children);
         });
       }
     });

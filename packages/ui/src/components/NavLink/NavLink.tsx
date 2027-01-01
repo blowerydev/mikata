@@ -1,11 +1,11 @@
 import { createIcon, ChevronRight } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _detached, adoptElement } from '@mikata/runtime';
+import { adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
 import type { NavLinkProps } from './NavLink.types';
-import { appendChildren } from '../../utils/append-children';
+import { appendChildren, readContent } from '../../utils/append-children';
 import './NavLink.css';
 
 export function NavLink(userProps: NavLinkProps): HTMLElement {
@@ -17,8 +17,8 @@ export function NavLink(userProps: NavLinkProps): HTMLElement {
   const icon = props.icon;
   const description = props.description;
   // Read before the element they go into exists, so they can't be adopted.
-  const children = _detached(() => props.children);
-  const hasChildren = !!(children && children.length > 0);
+  const children = readContent(() => props.children);
+  const hasChildren = children != null && !(Array.isArray(children) && children.length === 0);
   let isOpen = props.opened ?? props.defaultOpened ?? false;
 
   let chevronRef: HTMLSpanElement | null = null;

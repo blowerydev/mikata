@@ -157,7 +157,7 @@ it.each([
 it.each([
   ['several children', '<b onClick={hit}>{query.data() ?? "none"}</b><i>{count()}</i>', '<b>data</b><i>0</i>'],
   ['text and an element', 'text <b onClick={hit}>{query.data() ?? "none"}</b>', 'text <b>data</b>'],
-  ['only text', '{query.data() ?? "text"}', 'text'],
+  ['only text', '{query.data() ?? "text"}', 'data'],
 ])('shows the Suspense fallback while a query is pending: %s', async (_, inner, resolved) => {
   let resolve!: (value: string) => void;
   let onServer = true;

@@ -1,6 +1,6 @@
-import type { MikataBaseProps } from '../../types';
+import type { MikataBaseProps, MikataContent } from '../../types';
 
 export interface ButtonGroupProps extends MikataBaseProps {
   orientation?: 'horizontal' | 'vertical';
-  children?: Node | Node[];
+  children?: MikataContent;
 }

@@ -1,6 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
-import { renderChildren } from '../../utils/append-children';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { assignRef } from '../../utils/merge-refs';
@@ -43,7 +43,7 @@ export function Text(userProps: TextProps = {}): HTMLElement {
       }
     });
 
-    renderChildren(el, props);
+    appendChildren(el, () => props.children);
 
     assignRef(props.ref, el);
   });

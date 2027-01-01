@@ -26,6 +26,10 @@ export interface NodeHolder {
   ended?: boolean;
   /** The next holder around this one. Only valid while both have the same node. */
   outer: NodeHolder | null;
+  /** The node that `show()` or the like returned, which the app may keep in a variable. */
+  returned?: Node;
+  /** Counts up with every return: what is around something returns after it. */
+  returnOrder?: number;
 }
 
 /** On a node: its innermost holder, from which `outer` leads to the others. */
@@ -86,6 +90,7 @@ export function setHeldNode(holder: NodeHolder, next: Node): void {
   const inner = outermostHolder(next);
   let last = holder;
   for (let h: NodeHolder | null = holder; h && h.node === old; h = h.outer) {
+    if (h.returned === old) noteStandIn(old, h);
     h.node = next;
     last = h;
   }
@@ -93,6 +98,67 @@ export function setHeldNode(holder: NodeHolder, next: Node): void {
   last.outer = null;
   if (inner) inner.outer = holder;
   else (next as HeldNode)[HOLDER_KEY] = holder;
+}
+
+/** What apps were rendered into. Also counts as the page when it is not in the document. */
+const containers = new WeakSet<Node>();
+
+export function noteContainer(container: Node): void {
+  containers.add(container);
+}
+
+function isMounted(node: Node): boolean {
+  if (node.isConnected) return true;
+  for (let n: Node | null = node; n; n = n.parentNode) if (containers.has(n)) return true;
+  return false;
+}
+
+interface StandIn { holder: NodeHolder; next: StandIn | null }
+
+/** On a node that was returned for a holder and replaced since: those holders, outermost first. */
+const STAND_IN_KEY = '__mikata_stand_in';
+
+type ReturnedNode = Node & { [STAND_IN_KEY]?: StandIn | null };
+
+function noteStandIn(node: ReturnedNode, holder: NodeHolder): void {
+  let before: StandIn | null = null;
+  let next = node[STAND_IN_KEY] ?? null;
+  while (next && next.holder.returnOrder! > holder.returnOrder!) {
+    before = next;
+    next = next.next;
+  }
+  if (next?.holder === holder) return;
+  const standIn = { holder, next };
+  if (before) before.next = standIn;
+  else node[STAND_IN_KEY] = standIn;
+}
+
+let returns = 0;
+
+/** What `show()` and the like return. If the app keeps it, `currentNode` finds what took its place. */
+export function _heldRoot(holder: NodeHolder): Node {
+  holder.returnOrder = ++returns;
+  return (holder.returned = holder.node);
+}
+
+/**
+ * The node to show for one that the app gave us. After `const s = show(...)`, `s`
+ * is the first branch, also once another one has replaced it out of the page.
+ * `self` is what shows it: a branch that returns `s` again means the `show()` in
+ * it, not itself.
+ */
+export function currentNode(node: Node, self: NodeHolder | null = null): Node {
+  const all = (node as ReturnedNode)[STAND_IN_KEY];
+  if (!all) return node;
+  let first: StandIn | null = all;
+  for (let s: StandIn | null = all; s; s = s.next) if (s.holder === self) first = s.next;
+  for (let s = first; s; s = s.next) {
+    const { node: now, scope, ended } = s.holder;
+    if (now === node || ended || scope?.disposed) continue;
+    // In the page already, so what the app shows here is the branch itself.
+    if (!isMounted(now)) return now;
+  }
+  return node;
 }
 
 /** Give everything that holds `node`, a fragment, the root that was made from it. */
@@ -263,6 +329,7 @@ export function _holdNode(node: Node, scope: Scope | null): NodeHolder {
 /** Put `next` in place of the held node, in the page if it is there. */
 export function _swapNode(holder: NodeHolder, next: Node): void {
   const old = holder.node;
-  if (old === next) return;
-  setHeldNode(holder, replaceNode(old, next));
+  const now = currentNode(next, holder);
+  if (old === now) return;
+  setHeldNode(holder, replaceNode(old, now));
 }

@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type CardParts = 'root' | 'header' | 'body' | 'footer';
 
@@ -11,7 +11,7 @@ export interface CardProps extends MikataBaseProps {
   interactive?: boolean;
   onClick?: (e: MouseEvent) => void;
   classNames?: ClassNamesInput<CardParts>;
-  children?: Node | Node[] | string;
+  children?: MikataContent;
   header?: Node | string;
   footer?: Node | string;
 }
@@ -21,5 +21,5 @@ export interface CardSectionProps extends MikataBaseProps {
   withBorder?: boolean;
   /** Inherit the parent Card's horizontal padding inside the full-bleed band */
   inheritPadding?: boolean;
-  children?: Node | Node[] | string;
+  children?: MikataContent;
 }

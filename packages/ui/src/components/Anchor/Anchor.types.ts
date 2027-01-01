@@ -1,4 +1,4 @@
-import type { MikataSize, MikataColor, MikataBaseProps } from '../../types';
+import type { MikataSize, MikataColor, MikataBaseProps, MikataContent } from '../../types';
 
 export interface AnchorProps extends MikataBaseProps {
   href?: string;
@@ -6,5 +6,5 @@ export interface AnchorProps extends MikataBaseProps {
   underline?: 'always' | 'hover' | 'never';
   color?: MikataColor;
   size?: MikataSize;
-  children?: Node | string;
+  children?: MikataContent;
 }

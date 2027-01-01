@@ -1,6 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
-import { renderChildren } from '../../utils/append-children';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { BlockquoteProps } from './Blockquote.types';
@@ -32,7 +32,7 @@ export function Blockquote(userProps: BlockquoteProps = {}): HTMLElement {
 
     adoptElement<HTMLDivElement>('div', (body) => {
       body.className = 'mkt-blockquote__body';
-      renderChildren(body, props);
+      appendChildren(body, () => props.children);
     });
 
     adoptElement<HTMLElement>('cite', (citeEl) => {

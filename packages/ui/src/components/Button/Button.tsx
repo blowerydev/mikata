@@ -1,6 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
-import { renderChildren } from '../../utils/append-children';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { Loader } from '../Loader';
@@ -63,7 +63,7 @@ export function Button(userProps: ButtonProps = {}): HTMLButtonElement {
       renderEffect(() => {
         labelEl.className = mergeClasses('mkt-button__label', props.classNames?.label);
       });
-      renderChildren(labelEl, props);
+      appendChildren(labelEl, () => props.children);
     });
 
     // Right icon slot

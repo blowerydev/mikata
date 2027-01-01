@@ -28,10 +28,10 @@ import {
   replaceBoundary,
   replaceFallback,
 } from './adopt';
-import { _createFragment, _detached, detachOnThrow, placeAll } from './dom';
+import { _child, _createFragment, _detached, detachOnThrow, placeAll } from './dom';
 import { renderBranch } from './control-flow';
 import { isSSR } from './env';
-import { _holdNode, _swapNode } from './replaced-nodes';
+import { _heldRoot, _holdNode, _swapNode } from './replaced-nodes';
 
 interface ErrorBoundaryProps {
   fallback: (error: Error, reset: () => void) => Node;
@@ -91,7 +91,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
     try {
       branchScope = createScope(() => {
         getCurrentScope()!.errorHandler = (err) => setState({ error: toError(err) });
-        const render = (): Node => renderBranch(() => resolveChildren(props.children));
+        const render = (): Node => renderBranch(() => resolveChildren(_child(() => props.children)));
         node = serverFallback ? _detached(render) : detachOnThrow(render);
         if (isSSR()) markRoot(node, 'boundary');
       });
@@ -121,5 +121,5 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
     _swapNode(current, error ? renderFallback(error) : renderChildren());
   });
 
-  return current.node;
+  return _heldRoot(current);
 }

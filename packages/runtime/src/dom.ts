@@ -3,7 +3,7 @@
  * These are the runtime functions that the compiler emits calls to.
  */
 
-import { renderEffect, suppressLeakTracking } from '@mikata/reactivity';
+import { _isStaticEffect, renderEffect, suppressLeakTracking } from '@mikata/reactivity';
 import {
   adoptNext,
   buildDetached,
@@ -22,6 +22,7 @@ import {
   noteSlot,
   peekNext,
   placeDetached,
+  placeListMarker,
   placeUnclaimed,
   popFrame,
   pushFrame,
@@ -29,10 +30,11 @@ import {
   removeServerNode,
   replaceServerNode,
   setAdoptedNodes,
+  withinList,
   withoutHydration,
 } from './adopt';
 import { isSSR } from './env';
-import { followNodes, placeNode, removeNode } from './replaced-nodes';
+import { currentNode, followNodes, parentOfMarker, placeNode, removeNode, setContent } from './replaced-nodes';
 import { _svgAttributeName } from './svg-names';
 
 // Matches `<script`, `javascript:`, or inline `onXxx=` handlers - the three
@@ -367,13 +369,77 @@ export function detachOnThrow<T>(build: () => T): T {
  * built. Returns `value`, with the server's nodes for its text.
  */
 export function _placed(value: unknown): unknown {
-  if (!isHydrating()) return value;
+  // Whoever gets a function decides whether to run it.
+  if (!isHydrating() || typeof value === 'function') return value;
   if (Array.isArray(value)) return value.map(_placed);
   if (typeof value === 'string' || typeof value === 'number') {
     return claimText(String(value)) ?? value;
   }
   for (const node of placeAll(value)) placeUnclaimed(node);
   return value;
+}
+
+const CHILD_MARKER = 'child';
+
+/**
+ * Compiler helper for an expression in the children of a component or fragment
+ * that may read signals: `<Card>{count()}<Input /></Card>`. Nobody runs such a
+ * list again, as that would rebuild the siblings too, so the expression updates
+ * its own nodes. They end at a marker, like the rows of `each()`. Returns the
+ * plain value of an expression that reads no signals.
+ */
+export function _child(read: () => unknown): unknown {
+  let value: unknown;
+  let nodes: Node[] = [];
+  let marker: Comment | null = null;
+  const hydrating = isHydrating();
+
+  const dispose = renderEffect(() => {
+    if (!marker) {
+      value = hydrating ? withinList(CHILD_MARKER, () => _placed(read())) : read();
+      return;
+    }
+    const next = read();
+    const text = nodes.length === 1 && nodes[0]!.nodeType === 3 ? (nodes[0] as Text) : null;
+    if (text && (typeof next === 'string' || typeof next === 'number')) {
+      if (text.data !== String(next)) text.data = String(next);
+      return;
+    }
+    const all = resolveNodes(next);
+    if (all.length === nodes.length && all.every((node, i) => node === nodes[i])) return;
+    for (const node of nodes) removeNode(node);
+    // Emptied, it no longer counts as a holder of those nodes.
+    nodes.length = 0;
+    nodes = followNodes(unpackFragments(all));
+    const parent = parentOfMarker(marker);
+    for (const node of [...nodes]) placeNode(parent, node, marker);
+  });
+  // A function may be a render prop.
+  if (_isStaticEffect(dispose) || typeof value === 'function') return value;
+
+  marker = document.createComment(CHILD_MARKER);
+  setContent(marker, () => nodes);
+  if (hydrating) {
+    const placed = placeAll(value);
+    nodes = followNodes(unpackFragments(placed, true));
+    for (const node of nodes) if (!node.parentNode) insertAtCursor(node);
+    placeListMarker(marker);
+    setAdoptedNodes(marker, [...placed, marker]);
+    return marker;
+  }
+  const fragment = document.createDocumentFragment();
+  const placed = resolveNodes(value);
+  nodes = followNodes(unpackFragments(placed));
+  for (const node of [...nodes]) placeNode(fragment, node, null);
+  fragment.appendChild(marker);
+  return fragment;
+}
+
+/** For components that look at their children: the nodes that `value` stands for. */
+export function _nodesOf(value: unknown): Node[] {
+  const nodes = resolveNodes(Array.isArray(value) ? value.filter((item) => typeof item !== 'function') : value);
+  if (isHydrating()) return unpackFragments(nodes, true).flatMap(getAdoptedNodes);
+  return nodes.flatMap((node) => (node.nodeType === 11 ? [...node.childNodes] : node));
 }
 
 /** Place detached nodes at the cursor. Returns the nodes `value` stands for. */
@@ -1042,8 +1108,9 @@ export function isMktSlot(node: unknown): boolean {
  */
 function resolveNodes(value: unknown): Node[] {
   if (value == null || typeof value === 'boolean') return [];
-  if (isNodeLike(value)) return [value as Node];
+  if (isNodeLike(value)) return [currentNode(value as Node)];
   if (Array.isArray(value)) return value.flatMap(resolveNodes);
+  if (typeof value === 'function') return resolveNodes(_child(value as () => unknown));
   // String/number → text node
   return [document.createTextNode(String(value))];
 }

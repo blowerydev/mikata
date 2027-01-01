@@ -1,5 +1,5 @@
 import { signal, effect, renderEffect, getCurrentScope, onCleanup } from '@mikata/reactivity';
-import { createRef, adoptElement } from '@mikata/runtime';
+import { _withoutHydration, createRef, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { onClickOutside } from '../../utils/on-click-outside';
 import { useProps } from '../../theme/component-defaults';
@@ -155,7 +155,8 @@ function createPickerInputShell<TValue>({
         });
         dropdown.hidden = true;
 
-        if (!dropdown.firstChild) dropdown.appendChild(renderPicker(close));
+        // Pickers draw their days again on every change, so hydration does too.
+        dropdown.replaceChildren(_withoutHydration(() => renderPicker(close)));
         effect(() => { dropdown.hidden = !open(); });
       });
 

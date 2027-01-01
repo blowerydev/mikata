@@ -6,6 +6,8 @@ import {
   type Scope,
 } from './transform-types';
 
+const CONTROL_FLOW = new Set(['each', 'show', 'switchMatch', 'portal', 'transition', 'transitionGroup']);
+
 export function createTransformHelpers(t: typeof BabelTypes) {
   function isStaticCallbackParam(binding: Binding | undefined): boolean {
     if (!binding || binding.kind !== 'param') return false;
@@ -99,6 +101,16 @@ export function createTransformHelpers(t: typeof BabelTypes) {
     node: BabelTypes.Node,
   ): node is BabelTypes.CallExpression | BabelTypes.OptionalCallExpression {
     return t.isCallExpression(node) || t.isOptionalCallExpression(node);
+  }
+
+  /** Whether `node` is a call like `each(...)`, whose result follows the signals it reads. */
+  function updatesItself(node: BabelTypes.Expression, scope?: Scope): boolean {
+    return (
+      isCall(node) &&
+      t.isIdentifier(node.callee) &&
+      CONTROL_FLOW.has(node.callee.name) &&
+      isImportedRuntimeHelper(scope, node.callee.name)
+    );
   }
 
   /** `row.id` or `row.label()`, where `row` is the parameter of an `each()` style callback. */
@@ -221,5 +233,6 @@ export function createTransformHelpers(t: typeof BabelTypes) {
     isPotentiallyReactive,
     jsxNameToExpression,
     readsListItem,
+    updatesItself,
   };
 }

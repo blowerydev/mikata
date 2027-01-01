@@ -1,7 +1,7 @@
 import { createIcon, Close } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
-import { _detached, adoptElement } from '@mikata/runtime';
-import { appendChildren } from '../../utils/append-children';
+import { adoptElement } from '@mikata/runtime';
+import { appendChildren, readContent } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useProps } from '../../theme/component-defaults';
 import { useUILabels } from '../../utils/use-i18n-optional';
@@ -17,7 +17,7 @@ export function Notification(userProps: NotificationProps = {}): HTMLElement {
   const icon = props.icon;
   const title = props.title;
   // Read before the element it goes into exists, so it can't be adopted.
-  const children = _detached(() => props.children);
+  const children = readContent(() => props.children);
   const withCloseButton = props.withCloseButton ?? true;
   const onClose = props.onClose;
 
@@ -74,14 +74,7 @@ export function Notification(userProps: NotificationProps = {}): HTMLElement {
           renderEffect(() => {
             desc.className = mergeClasses('mkt-notification__description', props.classNames?.description);
           });
-          if (typeof children === 'string') {
-            renderEffect(() => {
-              const c = props.children;
-              desc.textContent = typeof c === 'string' ? c : '';
-            });
-          } else {
-            appendChildren(desc, children as Node);
-          }
+          appendChildren(desc, children);
         });
       }
     });

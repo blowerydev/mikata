@@ -8,6 +8,7 @@ import { installErrorOverlay } from './error-overlay';
 import { isSSR } from './env';
 import { beginHydration, endHydration, noteForeign } from './adopt';
 import { settle } from './dom';
+import { noteContainer } from './replaced-nodes';
 import { resolveDefer, type HydrateDeferStrategy } from './defer';
 
 let devToolsInstalled = false;
@@ -65,6 +66,7 @@ export function render(
 
   // Clear container
   container.textContent = '';
+  noteContainer(container);
 
   const scope = createLazyScope(() => {
     const el = component();
@@ -130,9 +132,9 @@ function installHydrateDevHelpers(options: HydrateOptions): void {
   }
 }
 
-/** Put what `root` stands for in place of what the server rendered instead. */
+/** Make what `root` stands for all there is in `container`. */
 function settleRoot(container: Node, root: Node | null | undefined): void {
-  if (!root || (root.nodeType !== 11 && root.parentNode)) return;
+  if (!root || (root.nodeType !== 11 && root.parentNode && root.parentNode !== container)) return;
   // A streamed page has these next to the app.
   for (const child of container.childNodes) {
     if (/^(script|template)$/.test((child as Element).localName ?? '')) noteForeign(child);
@@ -141,6 +143,7 @@ function settleRoot(container: Node, root: Node | null | undefined): void {
 }
 
 function doHydrate(component: () => Node, container: HTMLElement): () => void {
+  noteContainer(container);
   beginHydration(container);
   let scope: Scope | undefined;
   try {

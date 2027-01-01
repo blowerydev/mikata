@@ -467,65 +467,6 @@ export class SElement extends SNode {
     return this._style ? this._style.cssText : '';
   }
 
-  // ---- Reflected HTML boolean properties ----
-  //
-  // Boolean properties stored as attributes, so a component's
-  // `el.disabled = true` reaches the SSR HTML instead of flashing in on
-  // hydration. `checked` and `selected` don't reflect in a real DOM; they
-  // do here so the markup carries the initial state.
-  get hidden(): boolean { return this.hasAttribute('hidden'); }
-  set hidden(v: boolean) {
-    if (v) this.setAttribute('hidden', '');
-    else this.removeAttribute('hidden');
-  }
-  get disabled(): boolean { return this.hasAttribute('disabled'); }
-  set disabled(v: boolean) {
-    if (v) this.setAttribute('disabled', '');
-    else this.removeAttribute('disabled');
-  }
-  get readOnly(): boolean { return this.hasAttribute('readonly'); }
-  set readOnly(v: boolean) {
-    if (v) this.setAttribute('readonly', '');
-    else this.removeAttribute('readonly');
-  }
-  get required(): boolean { return this.hasAttribute('required'); }
-  set required(v: boolean) {
-    if (v) this.setAttribute('required', '');
-    else this.removeAttribute('required');
-  }
-  get checked(): boolean { return this.hasAttribute('checked'); }
-  set checked(v: boolean) {
-    if (v) this.setAttribute('checked', '');
-    else this.removeAttribute('checked');
-  }
-  get selected(): boolean { return this.hasAttribute('selected'); }
-  set selected(v: boolean) {
-    if (v) this.setAttribute('selected', '');
-    else this.removeAttribute('selected');
-  }
-  get multiple(): boolean { return this.hasAttribute('multiple'); }
-  set multiple(v: boolean) {
-    if (v) this.setAttribute('multiple', '');
-    else this.removeAttribute('multiple');
-  }
-  get open(): boolean { return this.hasAttribute('open'); }
-  set open(v: boolean) {
-    if (v) this.setAttribute('open', '');
-    else this.removeAttribute('open');
-  }
-  // Writable `value` for form controls - property writes should also
-  // reflect to the attribute so SSR carries the initial value.
-  get value(): string { return this.getAttribute('value') ?? ''; }
-  set value(v: string) { this.setAttribute('value', String(v)); }
-  // `id` and `htmlFor` reflect to attributes in the real DOM. Components
-  // that imperatively set them (`input.id = ...`, `label.htmlFor = ...`)
-  // need the writes to land in the SSR markup so label/input pairing
-  // survives hydration.
-  get id(): string { return this.getAttribute('id') ?? ''; }
-  set id(v: string) { this.setAttribute('id', String(v)); }
-  get htmlFor(): string { return this.getAttribute('for') ?? ''; }
-  set htmlFor(v: string) { this.setAttribute('for', String(v)); }
-
   // ---- className / style / textContent / innerHTML ----
 
   get className(): string {
@@ -673,6 +614,73 @@ export class SElement extends SNode {
     return NOOP_CLASSLIST;
   }
 }
+
+/**
+ * Properties that browsers keep in an attribute, by the attribute's name, so
+ * that what a component sets in code (`input.type = 'checkbox'`) is in the HTML.
+ * `value`, `checked`, `selected` and `muted` only start from theirs in a real
+ * DOM. Here they write it, as the HTML carries the initial state.
+ */
+const REFLECTED_BOOLEANS: Record<string, string> = {
+  hidden: 'hidden', disabled: 'disabled', readOnly: 'readonly', required: 'required',
+  checked: 'checked', defaultChecked: 'checked', selected: 'selected', defaultSelected: 'selected',
+  multiple: 'multiple', open: 'open', autofocus: 'autofocus', noValidate: 'novalidate',
+  inert: 'inert', controls: 'controls', autoplay: 'autoplay', loop: 'loop',
+  muted: 'muted', defaultMuted: 'muted', playsInline: 'playsinline', reversed: 'reversed',
+  async: 'async', defer: 'defer', allowFullscreen: 'allowfullscreen',
+};
+const REFLECTED_STRINGS: Record<string, string> = {
+  value: 'value', defaultValue: 'value', id: 'id', htmlFor: 'for', type: 'type', name: 'name',
+  placeholder: 'placeholder', title: 'title', lang: 'lang', dir: 'dir', slot: 'slot', role: 'role',
+  accessKey: 'accesskey', autocomplete: 'autocomplete', autocapitalize: 'autocapitalize',
+  inputMode: 'inputmode', enterKeyHint: 'enterkeyhint', pattern: 'pattern', accept: 'accept',
+  capture: 'capture', min: 'min', max: 'max', step: 'step', wrap: 'wrap', label: 'label',
+  href: 'href', target: 'target', rel: 'rel', download: 'download', hreflang: 'hreflang',
+  action: 'action', method: 'method', enctype: 'enctype', formAction: 'formaction',
+  src: 'src', srcset: 'srcset', sizes: 'sizes', alt: 'alt', loading: 'loading',
+  decoding: 'decoding', fetchPriority: 'fetchpriority', media: 'media', poster: 'poster',
+  preload: 'preload', crossOrigin: 'crossorigin', referrerPolicy: 'referrerpolicy',
+  integrity: 'integrity', allow: 'allow', srcdoc: 'srcdoc', useMap: 'usemap', kind: 'kind', srclang: 'srclang',
+  scope: 'scope', headers: 'headers', abbr: 'abbr', cite: 'cite', dateTime: 'datetime',
+  contentEditable: 'contenteditable', popover: 'popover',
+};
+const REFLECTED_NUMBERS: Record<string, string> = {
+  tabIndex: 'tabindex', maxLength: 'maxlength', minLength: 'minlength', size: 'size',
+  rows: 'rows', cols: 'cols', colSpan: 'colspan', rowSpan: 'rowspan', span: 'span',
+  width: 'width', height: 'height', start: 'start', high: 'high', low: 'low', optimum: 'optimum',
+};
+/** Enumerated attributes that say "true" or "false". */
+const REFLECTED_FLAGS: Record<string, string> = { draggable: 'draggable', spellcheck: 'spellcheck' };
+
+function reflect(
+  names: Record<string, string>,
+  get: (el: SElement, attribute: string) => unknown,
+  set: (el: SElement, attribute: string, value: unknown) => void,
+): void {
+  for (const [property, attribute] of Object.entries(names)) {
+    Object.defineProperty(SElement.prototype, property, {
+      configurable: true,
+      get(this: SElement) { return get(this, attribute); },
+      set(this: SElement, value: unknown) { set(this, attribute, value); },
+    });
+  }
+}
+
+reflect(REFLECTED_BOOLEANS, (el, name) => el.hasAttribute(name), (el, name, value) => {
+  if (value) el.setAttribute(name, '');
+  else el.removeAttribute(name);
+});
+const setString = (el: SElement, name: string, value: unknown): void => {
+  if (value == null) el.removeAttribute(name);
+  else el.setAttribute(name, String(value));
+};
+reflect(REFLECTED_STRINGS, (el, name) => el.getAttribute(name) ?? '', setString);
+reflect(REFLECTED_FLAGS, (el, name) => el.getAttribute(name) === 'true', setString);
+reflect(
+  REFLECTED_NUMBERS,
+  (el, name) => Number(el.getAttribute(name) ?? (name === 'tabindex' ? -1 : 0)),
+  setString,
+);
 
 const NOOP_CLASSLIST = {
   add() {},

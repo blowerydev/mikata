@@ -1,5 +1,5 @@
 import { getCurrentScope, onCleanup, renderEffect, signal } from '@mikata/reactivity';
-import { adoptElement } from '@mikata/runtime';
+import { _withoutHydration, adoptElement } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { SortDirection, TableColumn, TableProps } from './Table.types';
@@ -56,32 +56,13 @@ export function Table<T extends Record<string, any>>(userProps: TableProps<T>): 
       );
     });
 
-    const existingTable = wrapper.querySelector('table');
-    if (existingTable) {
-      // Hydration fast-path: wire click/keyboard handlers onto adopted rows
-      const onRowClick = props.onRowClick;
-      if (onRowClick) {
-        const data = props.data;
-        const rows = existingTable.querySelectorAll<HTMLTableRowElement>('tbody > .mkt-table__tr');
-        rows.forEach((tr, rowIndex) => {
-          tr.dataset.clickable = '';
-          tr.tabIndex = 0;
-          tr.addEventListener('click', () => onRowClick(data[rowIndex], rowIndex));
-          tr.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onRowClick(data[rowIndex], rowIndex);
-            }
-          });
-        });
-      }
-      const empty = existingTable.querySelector('.mkt-table__empty');
-      const emptyState = empty && props.emptyState;
-      if (emptyState instanceof Node) empty!.replaceChildren(emptyState);
-      assignRef(props.ref, wrapper);
-      return;
-    }
+    // Rows are built again on every change, so hydration builds them as well
+    // and replaces the server's table.
+    _withoutHydration(() => buildTable(wrapper));
+    assignRef(props.ref, wrapper);
+  });
 
+  function buildTable(wrapper: HTMLElement): void {
     const table = document.createElement('table');
     const captionEl = document.createElement('caption');
     captionEl.className = 'mkt-table__caption';
@@ -90,7 +71,6 @@ export function Table<T extends Record<string, any>>(userProps: TableProps<T>): 
     table.appendChild(captionEl);
     table.appendChild(thead);
     table.appendChild(tbody);
-    wrapper.appendChild(table);
 
     renderEffect(() => {
       table.className = mergeClasses(
@@ -338,6 +318,6 @@ export function Table<T extends Record<string, any>>(userProps: TableProps<T>): 
       });
     });
 
-    assignRef(props.ref, wrapper);
-  });
+    wrapper.replaceChildren(table);
+  }
 }

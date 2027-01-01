@@ -1,4 +1,4 @@
-import type { MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataColor, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type AlertVariant = 'filled' | 'light' | 'outline';
 export type AlertParts = 'root' | 'title' | 'message' | 'icon' | 'closeButton';
@@ -11,5 +11,5 @@ export interface AlertProps extends MikataBaseProps {
   closable?: boolean;
   onClose?: () => void;
   classNames?: ClassNamesInput<AlertParts>;
-  children?: Node | string;
+  children?: MikataContent;
 }

@@ -1,4 +1,4 @@
-import type { MikataColor, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataColor, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type NotificationParts = 'root' | 'title' | 'description' | 'icon' | 'loader' | 'close';
 
@@ -18,5 +18,5 @@ export interface NotificationProps extends MikataBaseProps {
   /** Called when close button is clicked */
   onClose?: () => void;
   classNames?: ClassNamesInput<NotificationParts>;
-  children?: Node | string;
+  children?: MikataContent;
 }

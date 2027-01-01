@@ -3,6 +3,11 @@ import { installShim, SElement } from '../src/dom-shim';
 import { escapeAttr, serializeNode } from '../src/serialize';
 import { _ssrStyle } from '../src/ssr-helpers';
 
+function withShim(run: (doc: any) => void) {
+  const shim = installShim();
+  try { run(shim.document); } finally { shim.restore(); }
+}
+
 describe('dom-shim: element basics', () => {
   it('creates an element with attributes, class and style', () => {
     const shim = installShim();
@@ -157,11 +162,6 @@ describe('dom-shim: attribute names', () => {
 });
 
 describe('style and innerHTML after earlier writes', () => {
-  function withShim(run: (doc: any) => void) {
-    const shim = installShim();
-    try { run(shim.document); } finally { shim.restore(); }
-  }
-
   it('keeps cssText when a property is set or removed afterwards', () => withShim((doc) => {
     const el = doc.createElement('div');
     el.style.cssText = 'color: red; background: url("a;b:c.png"); --x: 1px';
@@ -285,4 +285,27 @@ describe('style values', () => {
     expect(serializeNode(el)).toBe('<p></p>');
     expect(_ssrStyle({ 'color: red; margin': '0' })).toBe('');
   });
+});
+
+describe('reflected properties', () => {
+  it('puts what code sets in the HTML', () => withShim((doc) => {
+    const input = doc.createElement('input') as any;
+    Object.assign(input, {
+      type: 'checkbox', name: 'n', placeholder: 'p "q"', tabIndex: 0, maxLength: 5, autocomplete: 'off',
+      checked: true, indeterminate: true, required: false, inputMode: 'numeric', title: undefined,
+    });
+    expect(input.outerHTML ?? serializeNode(input)).toBe(
+      '<input type="checkbox" name="n" placeholder="p &quot;q&quot;" tabindex="0" maxlength="5" autocomplete="off" checked inputmode="numeric">',
+    );
+    expect(input.type).toBe('checkbox');
+    expect(input.tabIndex).toBe(0);
+    expect(input.title).toBe('');
+    input.checked = false;
+    expect(input.hasAttribute('checked')).toBe(false);
+    const td = doc.createElement('td') as any;
+    expect(td.tabIndex).toBe(-1);
+    td.colSpan = 3;
+    td.draggable = false;
+    expect(serializeNode(td)).toBe('<td colspan="3" draggable="false"></td>');
+  }));
 });

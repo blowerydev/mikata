@@ -47,6 +47,7 @@ import {
 import { createSlot, isMktSlot, settle } from './dom';
 import { isSSR } from './env';
 import {
+  _heldRoot,
   _holdNode,
   _swapNode,
   firstNodeOf,
@@ -369,7 +370,7 @@ export function show<T>(
     currentValue = value;
   }));
 
-  return current.node;
+  return _heldRoot(current);
 }
 
 /**
@@ -1092,7 +1093,7 @@ export function switchMatch<T extends string | number>(
     currentCase = val;
   }));
 
-  return current.node;
+  return _heldRoot(current);
 }
 
 type AnyComponent = (props: Record<string, unknown>) => Node | null;
@@ -1163,5 +1164,5 @@ export function Dynamic(props: DynamicProps): Node {
     currentComp = Comp;
   }));
 
-  return current.node;
+  return _heldRoot(current);
 }

@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type FlexParts = 'root';
 
@@ -12,5 +12,5 @@ export interface FlexProps extends MikataBaseProps {
   columnGap?: MikataSize | string;
   inline?: boolean;
   classNames?: ClassNamesInput<FlexParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

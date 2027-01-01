@@ -1,5 +1,5 @@
 import { getCurrentScope, renderEffect } from '@mikata/reactivity';
-import { adoptElement, createContext, inject, provide } from '@mikata/runtime';
+import { _nodesOf, adoptElement, createContext, inject, provide } from '@mikata/runtime';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { ListProps, ListItemProps } from './List.types';
@@ -71,9 +71,7 @@ export function List(userProps: ListProps = {}): HTMLElement {
 
     appendChildren(el, () => {
       const children = props.children;
-      if (!children) return null;
-      const arr = Array.isArray(children) ? children : [children];
-      for (const child of arr as Element[]) {
+      for (const child of _nodesOf(children) as Element[]) {
         // `ListItem` adds the icon itself; this is for plain `<li>` children.
         // Hydration may have taken the server's icon out, but not the attribute.
         const first = child?.firstChild as Element | null | undefined;
@@ -86,7 +84,7 @@ export function List(userProps: ListProps = {}): HTMLElement {
           child.insertBefore(iconWrap, child.firstChild);
         }
       }
-      return arr;
+      return children;
     });
 
     assignRef(props.ref, el);

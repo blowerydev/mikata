@@ -1,4 +1,4 @@
-import type { MikataSize, MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataSize, MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type SimpleGridParts = 'root';
 
@@ -10,5 +10,5 @@ export interface SimpleGridProps extends MikataBaseProps {
   /** Vertical gap (defaults to spacing) */
   verticalSpacing?: MikataSize | string;
   classNames?: ClassNamesInput<SimpleGridParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }

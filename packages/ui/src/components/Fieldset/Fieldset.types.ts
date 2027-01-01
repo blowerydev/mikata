@@ -1,4 +1,4 @@
-import type { MikataBaseProps, ClassNamesInput } from '../../types';
+import type { MikataBaseProps, ClassNamesInput, MikataContent } from '../../types';
 
 export type FieldsetParts = 'root' | 'legend';
 
@@ -10,5 +10,5 @@ export interface FieldsetProps extends MikataBaseProps {
   /** Disable all nested inputs */
   disabled?: boolean;
   classNames?: ClassNamesInput<FieldsetParts>;
-  children?: Node | Node[];
+  children?: MikataContent;
 }
