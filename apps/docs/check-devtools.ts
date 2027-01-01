@@ -106,8 +106,13 @@ try {
 
   await page.click('[data-tab="signals"]');
   const details = page.locator('.__mdt-node-detail');
-  const box = (await page.locator(ROW).first().boundingBox())!;
-  await page.mouse.move(box.x + 60, box.y + 8);
+  // In one step: `boundingBox()` finds the row and then measures it, and is null
+  // when the panel redraws in between.
+  const row = await page.locator(PANEL).evaluate((panel) => {
+    const { x, y } = panel.querySelector('.__mdt-node[data-id]')!.getBoundingClientRect();
+    return { x, y };
+  });
+  await page.mouse.move(row.x + 60, row.y + 8);
   for (const expanded of [1, 0]) {
     await page.mouse.down();
     await page.waitForTimeout(REDRAWN);
