@@ -8,7 +8,7 @@
  *   - `__DEV__` is a `process.env.NODE_ENV` check that bundlers fold, so a
  *     production bundle drops every dev-only branch.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -17,6 +17,9 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const packagesDir = path.join(root, 'packages');
+
+// These tests start processes and load tools like esbuild, which is slow in CI.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Run outside Vitest's source aliases. The package's own name resolves
 // through its exports map from the Kit directory, just as in an installed app.
@@ -173,7 +176,7 @@ function exportTargets(value: unknown): string[] {
 
 // The other tests run with `__DEV__` on, where hot updates track nodes too.
 describe('production build of the runtime', () => {
-  it('follows a root that nested control flow has swapped', { timeout: 30_000 }, () => {
+  it('follows a root that nested control flow has swapped', () => {
     const program = `
       import { createRequire } from 'node:module';
       const { JSDOM } = createRequire(${JSON.stringify(path.join(root, 'package.json'))})('jsdom');
