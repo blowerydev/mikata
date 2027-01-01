@@ -14,6 +14,9 @@ import { createScope, signal, flushSync, _resetDebugRegistry } from '@mikata/rea
 // @ts-expect-error - define __DEV__ for tests
 globalThis.__DEV__ = true;
 
+/** The panel is in a shadow root. */
+const panel = () => document.getElementById('__mikata-devtools__')?.shadowRoot ?? null;
+
 describe('DevTools', () => {
   let container: HTMLElement;
 
@@ -105,7 +108,7 @@ describe('DevTools', () => {
     const devtools = (window as any).__MIKATA_DEVTOOLS__;
     devtools.show();
 
-    const overlay = document.getElementById('__mikata-devtools__');
+    const overlay = panel();
     expect(overlay).toBeTruthy();
     expect(overlay!.textContent).toContain('Mikata DevTools');
     expect(overlay!.textContent).toContain('Signals');
@@ -141,7 +144,7 @@ describe('DevTools', () => {
     const devtools = (window as any).__MIKATA_DEVTOOLS__;
     devtools.show();
 
-    const overlay = document.getElementById('__mikata-devtools__');
+    const overlay = panel();
     // The overview tab should show signal counts
     expect(overlay!.textContent).toContain('Signals');
 
@@ -202,7 +205,7 @@ describe('DevTools', () => {
     const devtools = (window as any).__MIKATA_DEVTOOLS__;
     devtools.show();
 
-    const overlay = document.getElementById('__mikata-devtools__')!;
+    const overlay = panel()!;
     // Switch to signals tab
     const signalsTab = overlay.querySelector<HTMLElement>('.__mdt-tab[data-tab="signals"]');
     signalsTab!.click();
@@ -232,7 +235,7 @@ describe('DevTools', () => {
     signal(1, 'paused-signal');
     const devtools = (window as any).__MIKATA_DEVTOOLS__;
     devtools.show();
-    const overlay = document.getElementById('__mikata-devtools__')!;
+    const overlay = panel()!;
     const body = overlay.querySelector<HTMLElement>('#__mdt-body')!;
     const pause = overlay.querySelector<HTMLElement>('#__mdt-pause')!;
     const search = overlay.querySelector<HTMLInputElement>('#__mdt-search')!;
@@ -271,7 +274,7 @@ describe('DevTools', () => {
     signal(1, 'pressed-signal');
     const devtools = (window as any).__MIKATA_DEVTOOLS__;
     devtools.show();
-    const overlay = document.getElementById('__mikata-devtools__')!;
+    const overlay = panel()!;
     overlay.querySelector<HTMLElement>('[data-tab="signals"]')!.click();
     const row = () => overlay.querySelector<HTMLElement>('#__mdt-body .__mdt-node')!;
 
@@ -289,6 +292,59 @@ describe('DevTools', () => {
       vi.useRealTimers();
       consoleSpy.mockRestore();
     }
+  });
+
+  it('keeps typing in the filter from the shortcuts of the app', () => {
+    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    installDevTools();
+    const devtools = (window as any).__MIKATA_DEVTOOLS__;
+    devtools.show();
+    const search = panel()!.querySelector<HTMLInputElement>('#__mdt-search')!;
+    const seen: string[] = [];
+    const onKey = (e: KeyboardEvent) => seen.push(e.key);
+    document.addEventListener('keydown', onKey);
+    const press = (init: KeyboardEventInit) =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, composed: true, ...init }));
+
+    press({ key: '/' });
+    press({ key: 'k', ctrlKey: true });
+    expect(seen).toEqual(['k']);
+
+    document.removeEventListener('keydown', onKey);
+    devtools.hide();
+    consoleSpy.mockRestore();
+  });
+
+  it('highlights and picks a component, and stops picking when it closes', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    installDevTools();
+    const devtools = (window as any).__MIKATA_DEVTOOLS__;
+    const el = document.createElement('button');
+    el.getBoundingClientRect = () => new DOMRect(1, 2, 30, 40);
+    const scope = createScope(() => {
+      container.appendChild(_createComponent(function Picked() { return el; }, {}));
+    });
+    devtools.show();
+    const pick = panel()!.querySelector<HTMLElement>('#__mdt-pick')!;
+    const clicked = vi.fn();
+    el.addEventListener('click', clicked);
+    const highlight = () => panel()!.querySelector('#__mikata-highlight');
+
+    pick.click();
+    el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    expect(highlight()!.textContent).toBe('<Picked />');
+    el.click();
+    expect(clicked).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('[mikata:devtools] picked <Picked />', el);
+    expect(highlight()).toBeNull();
+
+    pick.click();
+    devtools.hide();
+    el.click();
+    expect(clicked).toHaveBeenCalledTimes(1);
+
+    scope.dispose();
+    log.mockRestore();
   });
 
   it('asks the dev server for the source of a frame', async () => {
@@ -370,7 +426,7 @@ describe('component tree', () => {
       _createComponent(function Detached() { return document.createElement('div'); }, {});
     });
     devtools.show();
-    const overlay = document.getElementById('__mikata-devtools__')!;
+    const overlay = panel()!;
     const tab = overlay.querySelector<HTMLElement>('[data-tab="components"]')!;
     const rows = () => [...overlay.querySelectorAll<HTMLElement>('.__mdt-tree-node')];
     tab.click();
@@ -381,7 +437,6 @@ describe('component tree', () => {
     expect(detached.style.opacity).toBe('0.4');
     scope.dispose();
     devtools.hide();
-    overlay.remove();
     vi.restoreAllMocks();
   });
 });

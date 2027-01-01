@@ -1,6 +1,7 @@
 /**
  * Opens the DevTools panel on the docs' dev server in Chromium and checks what
- * jsdom can't: its size and place, clicks that take a while, and source links.
+ * jsdom can't: its size and place, styles of the app, clicks that take a while,
+ * and source links.
  *
  * Run after the packages are built:
  *   pnpm --filter @mikata/docs test:devtools
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright';
 import { createServer } from 'vite';
 
-const PANEL = '#__mikata-devtools__';
+const PANEL = '#__mikata-devtools__ .__mdt-panel';
 const ROW = '#__mdt-body .__mdt-node[data-id]';
 /** Longer than the 500ms after which the panel redraws. */
 const REDRAWN = 700;
@@ -57,6 +58,26 @@ function layout(page: Page): Promise<number[]> {
   });
 }
 
+/** Styles an app may have for every element, which must not reach the panel. */
+const APP_STYLES = `
+  *, *::before { box-sizing: content-box !important; letter-spacing: 3px; }
+  body > * { opacity: 0.5 !important; transform: scale(0.5) !important; font: 30px serif !important; }
+  div, span, button, input, a, code {
+    margin: 9px !important; padding: 20px !important; color: lime !important;
+    background: red !important; text-transform: uppercase !important;
+  }
+  mikata-devtools { display: none !important; direction: rtl !important; line-height: 4 !important; }
+`;
+
+/** Place, size and look of everything in the panel. */
+function look(page: Page): Promise<string[]> {
+  return page.locator(PANEL).evaluate((panel) => [panel, ...panel.querySelectorAll('*')].map((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const { color, backgroundColor, font, letterSpacing, textTransform, direction, opacity } = getComputedStyle(el);
+    return [el.className, x, y, width, height, color, backgroundColor, font, letterSpacing, textTransform, direction, opacity].join(' ');
+  }));
+}
+
 // Scrollbars take space, as on Windows. They are hidden when headless.
 const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
 try {
@@ -68,7 +89,17 @@ try {
   await openPanel(page);
   assert.deepEqual(await layout(page), [16, 16, 520, 520], 'place and size when first opened');
 
-  // Without the styles of an app that sets this for every element.
+  for (const tab of ['overview', 'signals', 'components']) {
+    await page.click(`[data-tab="${tab}"]`);
+    // The same content for both, and no row under the pointer.
+    if (tab === 'overview') await page.click('#__mdt-pause');
+    await page.mouse.move(5, 5);
+    const before = await look(page);
+    const styles = await page.addStyleTag({ content: APP_STYLES });
+    assert.deepEqual(await look(page), before, `the look of ${tab} with styles of an app`);
+    await styles.evaluate((el) => (el as Element).remove());
+  }
+  await page.click('#__mdt-pause');
   await page.addStyleTag({ content: '*, *::before { box-sizing: content-box; }' });
   for (let i = 0; i < 3; i++) await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   assert.deepEqual(await layout(page), [16, 16, 520, 520], 'place and size after resize events');

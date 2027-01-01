@@ -33,6 +33,8 @@ export { parseStackFrames } from './devtools/stack';
 // Panel state
 // ---------------------------------------------------------------------------
 
+/** What is in the page. The panel is in its shadow root, out of reach of the app's styles. */
+let hostEl: HTMLElement | null = null;
 let overlayEl: HTMLElement | null = null;
 let overlayVisible = false;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -52,10 +54,15 @@ let highlightEl: HTMLElement | null = null;
 // ---------------------------------------------------------------------------
 
 function createOverlay(): HTMLElement {
+  hostEl = document.createElement('mikata-devtools');
+  hostEl.id = '__mikata-devtools__';
+  const shadow = hostEl.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = DEVTOOLS_STYLES;
   const overlay = document.createElement('div');
-  overlay.id = '__mikata-devtools__';
+  overlay.className = '__mdt-panel';
+  shadow.append(style, overlay);
   overlay.innerHTML = `
-    <style>${DEVTOOLS_STYLES}</style>
     <div class="__mdt-resize"></div>
     <div class="__mdt-header">
       <span class="__mdt-title">Mikata DevTools</span>
@@ -104,6 +111,13 @@ function createOverlay(): HTMLElement {
     filter.query = searchInput.value.toLowerCase();
     refreshContent();
   });
+  // The app sees the host as the target and not an input, so a shortcut on a
+  // single key would run while typing.
+  for (const type of ['keydown', 'keypress', 'keyup'] as const) {
+    searchInput.addEventListener(type, (e) => {
+      if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+    });
+  }
 
   overlay.querySelector('#__mdt-body')!.addEventListener('pointerdown', () => { pressing = true; });
   const release = () => { pressing = false; };
@@ -430,7 +444,7 @@ function highlightNode(node: Node, label?: string): void {
     lbl.textContent = label;
     hl.appendChild(lbl);
   }
-  document.body.appendChild(hl);
+  hostEl?.shadowRoot!.appendChild(hl);
   highlightEl = hl;
 }
 
@@ -459,7 +473,7 @@ function togglePicker(btn: HTMLElement): void {
 
 function onPickerMove(e: MouseEvent): void {
   const target = e.target as Element | null;
-  if (!target || overlayEl?.contains(target)) { clearHighlight(); return; }
+  if (!target || target === hostEl) { clearHighlight(); return; }
   const entry = findComponentForElement(target);
   if (!entry) { clearHighlight(); return; }
   highlightNode(entry.node, '<' + entry.name + ' />');
@@ -467,7 +481,7 @@ function onPickerMove(e: MouseEvent): void {
 
 function onPickerClick(e: MouseEvent): void {
   const target = e.target as Element | null;
-  if (overlayEl?.contains(target)) return;
+  if (target === hostEl) return;
   e.preventDefault();
   e.stopPropagation();
   const entry = findComponentForElement(target);
@@ -499,7 +513,7 @@ function onWindowResize(): void {
 
 function showOverlay(): void {
   if (!overlayEl) overlayEl = createOverlay();
-  document.body.appendChild(overlayEl);
+  document.body.appendChild(hostEl!);
   overlayVisible = true;
   // Measures the panel, so it has to be in the page.
   applyLayout(overlayEl);
@@ -512,7 +526,9 @@ function showOverlay(): void {
 }
 
 function hideOverlay(): void {
-  if (overlayEl && overlayEl.parentNode) overlayEl.parentNode.removeChild(overlayEl);
+  // Otherwise the next click on the page would still go to the picker.
+  if (pickerActive) togglePicker(overlayEl!.querySelector('#__mdt-pick') as HTMLElement);
+  hostEl?.remove();
   overlayVisible = false;
   window.removeEventListener('resize', onWindowResize);
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }

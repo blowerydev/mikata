@@ -1,7 +1,16 @@
-/** Stylesheet for the devtools panel, injected into its `<style>`. */
+/** Stylesheet for the devtools panel, in its shadow root. */
 export const DEVTOOLS_STYLES = `
-  #__mikata-devtools__ {
-    box-sizing: border-box;
+  /* Without !important, the styles of the app win on the host, and the panel
+     inherits them. Fixed, so that it takes no place in the body. */
+  :host {
+    all: initial !important;
+    direction: ltr !important;
+    position: fixed !important;
+    z-index: 2147483646 !important;
+  }
+  * { box-sizing: border-box; }
+  button { font-family: inherit; }
+  .__mdt-panel {
     position: fixed;
     bottom: 16px;
     right: 16px;
@@ -14,14 +23,10 @@ export const DEVTOOLS_STYLES = `
     font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
     font-size: 12px;
     box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-    z-index: 2147483646;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  #__mikata-devtools__ * { box-sizing: border-box; }
-  #__mikata-devtools__ button {
-    font-family: inherit;
   }
   .__mdt-header {
     display: flex;
@@ -186,7 +191,6 @@ export const DEVTOOLS_STYLES = `
     font-size: 10px;
     color: #aaa;
     line-height: 1.5;
-    white-space: pre-wrap;
     border-left: 2px solid #7ec8e3;
   }
   .__mdt-detail-row {
@@ -194,6 +198,7 @@ export const DEVTOOLS_STYLES = `
     gap: 6px;
     flex-wrap: wrap;
     margin-bottom: 4px;
+    white-space: pre-wrap;
   }
   .__mdt-detail-label {
     color: #7ec8e3;
@@ -276,7 +281,7 @@ export const DEVTOOLS_STYLES = `
   #__mikata-highlight {
     position: fixed;
     pointer-events: none;
-    z-index: 2147483645;
+    z-index: 1;
     background: rgba(126, 200, 227, 0.18);
     border: 2px solid #7ec8e3;
     border-radius: 2px;
