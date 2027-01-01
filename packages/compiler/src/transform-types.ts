@@ -30,6 +30,12 @@ export const VOID_ELEMENTS = new Set([
  */
 export const TEXT_ONLY_ELEMENTS = new Set(['title', 'textarea', 'style', 'script']);
 
+/** As in the server's `serialize.ts`. */
+export const NO_SLOT_PARENTS = new Set([
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'select', 'optgroup', 'option',
+  'picture', 'audio', 'video', 'object', 'details', 'fieldset', 'head',
+]);
+
 export const DELEGATED_EVENTS = new Set([
   'beforeinput', 'click', 'dblclick', 'contextmenu', 'focusin', 'focusout',
   'input', 'keydown', 'keyup', 'mousedown', 'mousemove', 'mouseout',

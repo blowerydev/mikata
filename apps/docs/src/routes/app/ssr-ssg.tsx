@@ -178,11 +178,12 @@ export default function SsrSsg() {
         strings directly. It bypasses the DOM shim, query collection, and
         hydration verification while keeping the SSR runtime flag active during
         the render. Use <code>renderToString()</code> when you need DOM-shim
-        component SSR, query collection, or hydration verification. HTML from{' '}
-        <code>generate: 'ssr'</code> does not mark where each dynamic part
-        starts and ends, so it suits pages without client code:{' '}
-        <code>hydrate()</code> builds some of its elements again, and reports
-        that in development. Use{' '}
+        component SSR, query collection, or hydration verification. Its HTML
+        does not mark where each dynamic part starts and ends, so it suits
+        pages without client code: <code>hydrate()</code> builds some of its
+        elements again, and reports that in development.{' '}
+        <code>renderToString()</code> writes those marks, also with{' '}
+        <code>generate: 'ssr'</code>. Use{' '}
         <code>escapeText()</code> and <code>escapeAttr()</code> whenever
         hand-written string output includes user data.
       </p>

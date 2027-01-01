@@ -789,7 +789,7 @@ Export an optional `handle` function (typed `KitMiddleware`) from `entry-server.
 
 ### String emitters
 
-`renderToStaticString()` is the fast path for `@mikata/compiler` builds using `generate: 'ssr'` or custom renderers that emit escaped HTML strings directly. It bypasses the DOM shim, query collection, and hydration verification while keeping the SSR runtime flag active during the render. Use `renderToString()` when you need DOM-shim component SSR, query collection, or hydration verification. Use `escapeText()` and `escapeAttr()` whenever hand-written string output includes user data.
+`renderToStaticString()` is the fast path for `@mikata/compiler` builds using `generate: 'ssr'` or custom renderers that emit escaped HTML strings directly. It bypasses the DOM shim, query collection, and hydration verification while keeping the SSR runtime flag active during the render. Use `renderToString()` when you need DOM-shim component SSR, query collection, or hydration verification. HTML from `generate: 'ssr'` does not mark where each dynamic part starts and ends, so it suits pages without client code: `hydrate()` builds some of its elements again, and reports that in development. Use `escapeText()` and `escapeAttr()` whenever hand-written string output includes user data.
 
 ```ts
 import { escapeText, renderToStaticString } from '@mikata/server';

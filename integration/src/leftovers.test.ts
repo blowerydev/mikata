@@ -30,7 +30,7 @@ describe("generate: 'ssr' renders what the DOM build does", () => {
     const scope = { ...runtime, Stack };
     const dom = await renderToString(compileApp(jsx, scope, helpers));
     const ssr = await renderToString(compileApp(jsx, scope, helpers, 'ssr'));
-    // A fragment is one piece of HTML there, so a row with two has no marks.
+    // They may mark other slots.
     const visible = (html: string) => html.replace(/<!--\/?mkt-slot.*?-->|<\/?mkt-slot.*?>| data-mkt-\w+(="\d+")?/g, '');
     expect(visible(ssr.html)).toBe(visible(dom.html));
     const container = document.createElement('div');

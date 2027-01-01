@@ -29,7 +29,7 @@ import {
   type SElement,
 } from './dom-shim';
 import { isInSvg, serializeNode, renderStateScript, escapeText } from './serialize';
-import { _isSSRHtml, type _SSRHtml } from './ssr-helpers';
+import { _isSSRHtml, withoutSlotMarks, type _SSRHtml } from './ssr-helpers';
 
 // ---------------------------------------------------------------------------
 // Per-request SSR context (AsyncLocalStorage when available)
@@ -140,7 +140,7 @@ export function renderToStaticString(
   const previousSSR = getSSR();
   _setSSR(true);
   try {
-    const result = component();
+    const result = withoutSlotMarks(component);
     return {
       html: typeof result === 'string' ? result : _isSSRHtml(result) ? result.t : String(result ?? ''),
       stateScript: '',
@@ -658,6 +658,9 @@ export {
   _ssr,
   _ssrEscape,
   _ssrInsert,
+  _ssrSlot,
+  _ssrSlots,
+  _ssrFragment,
   _ssrClass,
   _ssrStyle,
   _ssrAttr,

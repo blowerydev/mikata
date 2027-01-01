@@ -1,6 +1,6 @@
 /**
- * HTML of `generate: 'ssr'` does not mark which nodes belong to which slot. Hydrating
- * it builds some again, but must end like a client render, with nothing left over.
+ * The HTML of `renderToStaticString()` does not mark which nodes belong to which slot.
+ * Hydrating it builds some again, but must end like a client render, with nothing left over.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as runtime from '@mikata/runtime';
@@ -49,7 +49,9 @@ async function use(jsx: string, html?: string): Promise<unknown[]> {
 async function expectSame(jsx: string): Promise<void> {
   const scope = { ...runtime, n: () => 1, list: () => ['a', 'b'], hit() {} };
   const { html } = await renderToString(compileApp(jsx, scope, helpers, 'ssr'));
-  expect(await use(jsx, html)).toEqual(await use(jsx));
+  const unmarked = html.replace(/<!--(\/?mkt-slot.*?|slot)-->|<\/?mkt-slot.*?>| data-mkt-\w+(="\d+")?/g, '');
+  expect(unmarked).not.toContain('mkt-');
+  expect(await use(jsx, unmarked)).toEqual(await use(jsx));
 }
 
 it.each(parts)('with %s first', { timeout: 30_000 }, async (first) => {

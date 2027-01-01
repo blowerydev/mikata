@@ -17,6 +17,7 @@ import {
   REACTIVITY_MODULE,
   RUNTIME_MODULE,
   SERVER_MODULE,
+  NO_SLOT_PARENTS,
   TEXT_ONLY_ELEMENTS,
   VOID_ELEMENTS,
   type DeferredOp,
@@ -880,33 +881,37 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     return t.templateLiteral(quasis, expressions);
   }
 
+  /** Whether the slots in `plan` have a marker in the template of the client. */
+  const hasMarker = (plan: ElementPlan): boolean =>
+    plan.children.length > 1 && !TEXT_ONLY_ELEMENTS.has(plan.tag.toLowerCase());
+
+  /** Whether `plan` cannot contain a `<mkt-slot>` (see `needsComments` in the server's `serialize.ts`). */
+  const hidesSlots = (plan: ElementPlan): boolean =>
+    NO_SLOT_PARENTS.has(plan.tag.toLowerCase()) || (plan.svg && plan.tag.toLowerCase() !== 'foreignobject');
+
   function emitPlanSSR(
     plan: Plan,
     parts: SSRPart[],
     state: PluginState,
     scope?: Scope,
-    parentTag?: string,
+    parent?: ElementPlan,
   ): void {
     if (plan.kind === 'text') {
       pushSSRStatic(
         parts,
-        parentTag === 'style' || parentTag === 'script' ? plan.text : escapeHtml(plan.text),
+        parent?.tag === 'style' || parent?.tag === 'script' ? plan.text : escapeHtml(plan.text),
       );
       return;
     }
-    if (plan.kind === 'dynamic') {
-      if (isText(plan.expr, scope)) {
-        addServerImport(state, '_ssrEscape');
-        parts.push(t.callExpression(t.identifier('_ssrEscape'), [plan.expr]));
-      } else {
-        addServerImport(state, '_ssrInsert');
-        parts.push(t.callExpression(t.identifier('_ssrInsert'), [plan.expr]));
+    if (plan.kind !== 'element') {
+      const isMarked = !!parent && hasMarker(parent);
+      const helper = isMarked ? '_ssrSlot' : plan.kind === 'dynamic' && isText(plan.expr, scope) ? '_ssrEscape' : '_ssrInsert';
+      addServerImport(state, helper);
+      const args = [plan.expr];
+      if (parent && helper !== '_ssrEscape' && hidesSlots(parent)) {
+        args.push(t.stringLiteral(parent.svg ? 'svg' : parent.tag.toLowerCase()));
       }
-      return;
-    }
-    if (plan.kind === 'node') {
-      addServerImport(state, '_ssrInsert');
-      parts.push(t.callExpression(t.identifier('_ssrInsert'), [plan.expr]));
+      parts.push(t.callExpression(t.identifier(helper), args));
       return;
     }
 
@@ -923,6 +928,11 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       open += value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`;
     }
     pushSSRStatic(parts, open);
+    if (plan.children.some((child) => child.kind !== 'text' && child.kind !== 'element') &&
+      (hasMarker(plan) || (hidesSlots(plan) && tag !== 'option'))) {
+      addServerImport(state, '_ssrSlots');
+      parts.push(t.callExpression(t.identifier('_ssrSlots'), []));
+    }
 
     let rawInnerHtmlExpr: BabelTypes.Expression | null = null;
     let textContentExpr: BabelTypes.Expression | null = null;
@@ -963,7 +973,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       content.push(t.callExpression(t.identifier('_ssrEscape'), [textContentExpr]));
     } else {
       for (let i = 0; i < plan.children.length; i++) {
-        emitPlanSSR(plan.children[i]!, content, state, scope, tag);
+        emitPlanSSR(plan.children[i]!, content, state, scope, plan);
       }
     }
 
@@ -1151,8 +1161,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         );
       }
     }
-    addServerImport(state, '_ssr');
-    return t.callExpression(t.identifier('_ssr'), [buildSSRExpr(parts)]);
+    const helper = componentChildren(node.children).length > 1 ? '_ssrFragment' : '_ssr';
+    addServerImport(state, helper);
+    return t.callExpression(t.identifier(helper), [buildSSRExpr(parts)]);
   }
 
   /**

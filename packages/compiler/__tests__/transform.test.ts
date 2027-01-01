@@ -762,4 +762,15 @@ describe('SSR string-emitter target (generate: "ssr")', () => {
     expect(output).toContain('_ssrComponent(Badge,');
     expect(output).toContain('_ssrEscape(String(count))');
   });
+
+  it('marks children with siblings for hydration, and says where a slot cannot be an element', () => {
+    const code = (jsx: string) => transformSSR(`const el = ${jsx};`).replace(/^import.*$/gm, '').trim();
+    expect(code('<p>{n()}!</p>')).toContain('`<p${_ssrSlots()}>${_ssrSlot(n())}!</p>`');
+    expect(code('<p>{n()}</p>')).toContain('`<p>${_ssrInsert(n())}</p>`');
+    expect(code('<tbody>{rows()}</tbody>')).toContain('`<tbody${_ssrSlots()}>${_ssrInsert(rows(), "tbody")}</tbody>`');
+    expect(code('<svg><g>{a()}{b()}</g></svg>')).toContain('<g${_ssrSlots()}>${_ssrSlot(a(), "svg")}${_ssrSlot(b(), "svg")}</g>');
+    expect(code('<title>{a()} - b</title>')).not.toContain('_ssrSlot');
+    expect(code('<><i /><b /></>')).toContain('_ssrFragment("<i></i><b></b>")');
+    expect(code('<><i /></>')).toContain('_ssr("<i></i>")');
+  });
 });

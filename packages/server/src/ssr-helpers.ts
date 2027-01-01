@@ -7,7 +7,7 @@
  */
 
 import { _attributeValue, _svgAttributeName } from '@mikata/runtime';
-import { isSafeStyleValue, isValidAttributeName, SHtml, type SNode } from './dom-shim';
+import { isSafeStyleValue, isValidAttributeName, SDocumentFragment, SElement, SHtml, type SNode } from './dom-shim';
 import { escapeAttr, escapeText, markSelected, serializeNode, textareaText } from './serialize';
 
 const SSR_HTML_BRAND = Symbol.for('mikata:ssr-html');
@@ -35,6 +35,18 @@ export function _ssr(html: string): _SSRHtml {
   return new SSRHtml(html);
 }
 
+/**
+ * Like `_ssr`, for a fragment with several children. The runtime puts a slot around
+ * one that is the root of a branch or row, and it counts the nodes for that.
+ */
+export function _ssrFragment(html: string): _SSRHtml | SNode {
+  if (!marksSlots) return _ssr(html);
+  const fragment = new SDocumentFragment();
+  fragment.appendChild(new SSRHtml(html));
+  fragment.appendChild(new SSRHtml(''));
+  return fragment;
+}
+
 /** Escape a dynamic text expression for SSR string output. */
 export function _ssrEscape(value: unknown): string {
   if (value == null || typeof value === 'boolean') return '';
@@ -44,8 +56,54 @@ export function _ssrEscape(value: unknown): string {
   return escapeText(String(value));
 }
 
-/** Render a general dynamic child (text, array, signal/getter, `_SSRHtml`, or `SNode`). */
-export function _ssrInsert(value: unknown): string {
+/** Whether to write which nodes belong to which slot, which only hydration needs. */
+let marksSlots = true;
+
+/** Run `render` without marks for hydration. It must not be async. */
+export function withoutSlotMarks<T>(render: () => T): T {
+  const previous = marksSlots;
+  marksSlots = false;
+  try {
+    return render();
+  } finally {
+    marksSlots = previous;
+  }
+}
+
+/** The attribute of an element with slots, that tells hydration to look for their marks. */
+export function _ssrSlots(): string {
+  return marksSlots ? ' data-mkt-slots' : '';
+}
+
+/**
+ * Like `_ssrInsert`, for a child with siblings. The template of the client has one
+ * node for it, so what it renders is written as one, as `createPositionSlot` and
+ * `markEmptySlot` in the runtime do.
+ */
+export function _ssrSlot(value: unknown, parentTag?: string): string {
+  while (typeof value === 'function') value = (value as () => unknown)();
+  const html = _ssrInsert(value, parentTag);
+  if (!marksSlots) return html;
+  if (!html) return '<!--slot-->';
+  // One element is one node. So is a branch that has a slot already.
+  if (value instanceof SElement) return html;
+  return `<!--mkt-slot-->${html}<!--/mkt-slot-->`;
+}
+
+/** The HTML of `node` in a parent that decides how the slots of the runtime are written. */
+function serializeIn(tag: string, node: SNode): string {
+  const parent = new SElement(tag);
+  parent.appendChild(node);
+  let out = '';
+  for (const child of parent.childNodes) out += serializeNode(child);
+  return out;
+}
+
+/**
+ * Render a general dynamic child (text, array, signal/getter, `_SSRHtml`, or `SNode`).
+ * `parentTag` is there if its parent cannot contain a `<mkt-slot>`.
+ */
+export function _ssrInsert(value: unknown, parentTag?: string): string {
   while (typeof value === 'function') {
     value = (value as () => unknown)();
   }
@@ -56,12 +114,12 @@ export function _ssrInsert(value: unknown): string {
   if (Array.isArray(value)) {
     let out = '';
     for (let i = 0; i < value.length; i++) {
-      out += _ssrInsert(value[i]);
+      out += _ssrInsert(value[i], parentTag);
     }
     return out;
   }
   if (typeof value === 'object' && 'nodeType' in value) {
-    return serializeNode(value as SNode);
+    return parentTag ? serializeIn(parentTag, value as SNode) : serializeNode(value as SNode);
   }
   return escapeText(String(value));
 }
