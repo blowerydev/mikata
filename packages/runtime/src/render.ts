@@ -7,6 +7,7 @@ import { installDevTools } from './devtools';
 import { installErrorOverlay } from './error-overlay';
 import { isSSR } from './env';
 import { beginHydration, endHydration, noteForeign } from './adopt';
+import { keepEntered } from './entered';
 import { settle } from './hydrate-dom';
 import { installHydration } from './hydration';
 import { outline, reportMismatch } from './mismatch';
@@ -149,6 +150,8 @@ function doHydrate(component: () => Node, container: HTMLElement): () => void {
   noteContainer(container);
   installHydration(hydrationCode());
   const server = __DEV__ ? outline(container) : null;
+  // The server hydrates to check its HTML.
+  const enterAgain = isSSR() ? null : keepEntered(container);
   beginHydration(container);
   let scope: Scope | undefined;
   try {
@@ -161,6 +164,7 @@ function doHydrate(component: () => Node, container: HTMLElement): () => void {
   } finally {
     endHydration();
   }
+  enterAgain?.();
 
   return () => {
     scope?.dispose();

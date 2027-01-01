@@ -59,6 +59,18 @@ export default function Rendering() {
       </p>
       <CodeBlock html={hydrateExample} />
 
+      <h2>Input before hydration</h2>
+      <p>
+        People may type or choose something before the page is hydrated, and the
+        browser may fill in a form again after a reload. Once the components are
+        mounted, <code>hydrate()</code> enters that again in fields that are not
+        disabled or read-only: text fields and selects get an <code>input</code>{' '}
+        and a <code>change</code> event, and checkboxes and radio buttons a
+        click. So your handlers run, and the state of the app follows. A{' '}
+        <code>&lt;details&gt;</code> with an <code>open</code> that you set gets
+        your value instead.
+      </p>
+
       <h2>Deferred hydration</h2>
       <p>
         Pass <code>defer</code> when the client should wait before walking the
