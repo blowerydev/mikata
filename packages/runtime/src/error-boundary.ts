@@ -19,15 +19,8 @@ import {
   signal,
   type Scope,
 } from '@mikata/reactivity';
-import {
-  enterBoundary,
-  enterFallback,
-  findFallback,
-  markFallback,
-  markRoot,
-  replaceBoundary,
-  replaceFallback,
-} from './adopt';
+import { hydration, isHydrating } from './hydration';
+import { markFallback, markRoot } from './server-marks';
 import { _child, _createFragment, _detached, detachOnThrow, placeAll } from './dom';
 import { renderBranch } from './control-flow';
 import { isSSR } from './env';
@@ -84,10 +77,11 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
     let node!: Node;
     // If the server sent the fallback, there is nothing for the children to
     // adopt. They usually throw here too, and then the fallback adopts it.
-    const serverFallback = findFallback();
+    const h = isHydrating() ? hydration! : null;
+    const serverFallback = h?.findFallback();
     // Otherwise the server rendered the children. If they throw here, they may
     // have claimed some of its nodes, so a new fallback replaces all of them.
-    const serverChildren = serverFallback ? null : enterBoundary();
+    const serverChildren = serverFallback ? null : h?.enterBoundary();
     try {
       branchScope = createScope(() => {
         getCurrentScope()!.errorHandler = (err) => setState({ error: toError(err) });
@@ -100,13 +94,13 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Node {
       branchScope = null;
       if (serverChildren) {
         node = _detached(() => renderFallback(toError(err)));
-        replaceBoundary(node, serverChildren);
+        h!.replaceBoundary(node, serverChildren);
         return node;
       }
-      if (serverFallback) enterFallback(serverFallback);
+      if (serverFallback) h!.enterFallback(serverFallback);
       return renderFallback(toError(err));
     }
-    if (serverFallback) replaceFallback(node, serverFallback);
+    if (serverFallback) h!.replaceFallback(node, serverFallback);
     return node;
   };
 

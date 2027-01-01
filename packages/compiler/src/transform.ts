@@ -436,6 +436,68 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     ]);
   }
 
+  /** The statements that `emitWrite` made for a list item, with what each of them writes. */
+  const itemWrites = new WeakMap<BabelTypes.Statement, BabelTypes.Expression>();
+
+  /** Emit `write` in an effect. With `item`, in one that is only there if a list item is reactive. */
+  function emitWrite(
+    write: BabelTypes.Expression,
+    item: boolean | undefined,
+    state: PluginState,
+    stmts: BabelTypes.Statement[],
+  ): void {
+    const helper = item ? '_itemEffect' : 'renderEffect';
+    addReactivityImport(state, helper);
+    const stmt = t.expressionStatement(t.callExpression(t.identifier(helper), [writeFunction([write])]));
+    if (item) itemWrites.set(stmt, write);
+    stmts.push(stmt);
+  }
+
+  /**
+   * A block body, so that nothing is returned: an effect would take the value of
+   * an assignment for its cleanup function.
+   */
+  function writeFunction(writes: BabelTypes.Expression[]): BabelTypes.ArrowFunctionExpression {
+    return t.arrowFunctionExpression([], t.blockStatement(writes.map((write) => t.expressionStatement(write))));
+  }
+
+  /**
+   * Do the writes for a list item that follow each other at once, since most
+   * items are plain and need no effects. Lists have many rows, so a function and
+   * a check for each write would add up.
+   */
+  function mergeItemWrites(stmts: BabelTypes.Statement[], state: PluginState): BabelTypes.Statement[] {
+    const merged: BabelTypes.Statement[] = [];
+    let run: BabelTypes.Statement[] = [];
+    const flush = (): void => {
+      if (run.length < 2) {
+        merged.push(...run);
+      } else {
+        addReactivityImport(state, '_readsSignals');
+        addReactivityImport(state, 'renderEffect');
+        const writes = run.map((stmt) => itemWrites.get(stmt)!);
+        merged.push(t.ifStatement(
+          t.callExpression(t.identifier('_readsSignals'), [writeFunction(writes)]),
+          t.blockStatement(writes.map((write) => t.expressionStatement(
+            t.callExpression(t.identifier('renderEffect'), [writeFunction([t.cloneNode(write, true)])]),
+          ))),
+        ));
+      }
+      run = [];
+    };
+    for (const stmt of stmts) {
+      if (itemWrites.has(stmt)) {
+        run.push(stmt);
+        continue;
+      }
+      // Finding the next element does not depend on the writes.
+      if (!t.isVariableDeclaration(stmt)) flush();
+      merged.push(stmt);
+    }
+    flush();
+    return merged;
+  }
+
   function emitOp(
     op: DeferredOp,
     targetId: BabelTypes.Identifier,
@@ -460,13 +522,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         ));
       }
     } else if (op.kind === 'reactive-attr') {
-      const helper = op.item ? '_itemEffect' : 'renderEffect';
-      addReactivityImport(state, helper);
-      stmts.push(t.expressionStatement(
-        t.callExpression(t.identifier(helper), [
-          t.arrowFunctionExpression([], buildPropWriteCall(targetId, op.name, op.expr, state)),
-        ])
-      ));
+      emitWrite(buildPropWriteCall(targetId, op.name, op.expr, state), op.item, state, stmts);
     } else if (op.kind === 'runtime-attr') {
       stmts.push(t.expressionStatement(
         buildPropWriteCall(targetId, op.name, op.expr, state)
@@ -572,18 +628,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         t.logicalExpression('??', child.expr, t.stringLiteral('')),
       );
       if (child.reactive || child.item) {
-        const helper = child.reactive ? 'renderEffect' : '_itemEffect';
-        addReactivityImport(state, helper);
-        // Arrow MUST have a block body: expression-bodied arrows return the
-        // assignment's value, which `renderEffect` then stores as `_cleanup`
-        // and invokes on re-run / dispose — crashing on "string is not a
-        // function". Block body makes the return `void`.
-        stmts.push(t.expressionStatement(t.callExpression(t.identifier(helper), [
-          t.arrowFunctionExpression(
-            [],
-            t.blockStatement([t.expressionStatement(assign)]),
-          ),
-        ])));
+        emitWrite(assign, !child.reactive, state, stmts);
       } else {
         stmts.push(t.expressionStatement(assign));
       }
@@ -692,8 +737,8 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
 
     walkAndEmit(plan, rootId, state, stmts, mkUid);
 
-    stmts.push(t.returnStatement(rootId));
-    return t.callExpression(t.arrowFunctionExpression([], t.blockStatement(stmts)), []);
+    const body = [...mergeItemWrites(stmts, state), t.returnStatement(rootId)];
+    return t.callExpression(t.arrowFunctionExpression([], t.blockStatement(body)), []);
   }
 
   // ---------------------------------------------------------------------------

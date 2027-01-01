@@ -18,33 +18,9 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { _createComponent } from './component';
-import {
-  isHydrating,
-  adoptNext,
-  atEmptyBranch,
-  claimText,
-  pushFrame,
-  popFrame,
-  peekNext,
-  currentFrameParent,
-  insertAtCursor,
-  enteredSlot,
-  getAdoptedNodes,
-  isDetachedRoot,
-  markRoot,
-  markRow,
-  noteSlot,
-  placeBranch,
-  placeDetached,
-  placeEmptyBranch,
-  placeListMarker,
-  setAdoptedNodes,
-  takeBranchMark,
-  withinBranch,
-  withinList,
-  withoutHydration,
-} from './adopt';
-import { createSlot, isMktSlot, settle } from './dom';
+import { markRoot, markRow } from './server-marks';
+import { createSlot } from './dom';
+import { hydration, isHydrating, withoutHydration } from './hydration';
 import { isSSR } from './env';
 import {
   _heldRoot,
@@ -88,24 +64,6 @@ function toSingleRoot(node: Node): Node {
 }
 
 /**
- * If the next adoptable node at the current hydration cursor is a
- * server-emitted `<mkt-slot>` (a multi-root branch wrapped by
- * `toSingleRoot` during SSR), claim it. Otherwise return null without
- * advancing the cursor.
- *
- * A caller that navigated to a slot has entered it already. If that is this
- * branch's own, a slot at the cursor belongs to something inside the branch.
- */
-function claimSlotIfNext(): HTMLElement | null {
-  const entered = enteredSlot();
-  if (entered && takeBranchMark(entered)) return null;
-  if (!isMktSlot(peekNext())) return null;
-  const slot = adoptNext() as HTMLElement;
-  takeBranchMark(slot);
-  return slot;
-}
-
-/**
  * Run a branch render and return its single root.
  *
  * Outside hydration the result is normalized via `toSingleRoot`. During
@@ -126,105 +84,14 @@ export function renderBranch(fn: () => Node, isRow = false): Node {
   return untrack(() => renderBranchTracked(fn, isRow));
 }
 
-/** A branch may return a node from a prop, which has not taken its place yet. */
-function placeResult(result: Node): Node {
-  if (isDetachedRoot(result)) placeDetached(result);
-  return result;
-}
-
-/**
- * The hydration counterpart of `toSingleRoot`: the node in the page that a
- * branch's `result` was rendered as on the server. If the server rendered
- * something else, `result` takes its place.
- */
-function adoptedRoot(result: Node, isRow: boolean): Node {
-  const nodes = getAdoptedNodes(result);
-  if (nodes.length > 1) {
-    // The caller's `_insert` navigated to the `<mkt-slot>` around the branch
-    // and framed it before running us.
-    const parent = currentFrameParent();
-    if (!isRow && isMktSlot(parent)) {
-      settle(parent!, nodes, null, null);
-      return parent!;
-    }
-    const slot = createSlot([]);
-    const first = nodes.find((node) => node.parentNode === parent);
-    if (first) parent!.insertBefore(slot, first);
-    else placeBranch(slot);
-    for (const node of nodes) placeNode(slot, node, null);
-    moveHolders(result, slot);
-    holdSlot(slot);
-    noteSlot(slot);
-    return slot;
-  }
-  if (nodes.length === 0) {
-    const marker = document.createComment('empty');
-    placeEmptyBranch(marker);
-    return marker;
-  }
-  const root = nodes[0]!;
-  // Elements claim their server node when they are built. Text and comments do
-  // not, and may still be in the fragment that was built for them.
-  if (root.parentNode && root.parentNode.nodeType !== DOCUMENT_FRAGMENT) return root;
-  if (root.nodeType === 8) {
-    anchorHydratedMarker(root as Comment);
-    return root;
-  }
-  const text = root.nodeType === 3 ? claimText((root as Text).data) : null;
-  if (!text) placeBranch(root);
-  return text ?? root;
-}
-
 function renderBranchTracked(fn: () => Node, isRow: boolean): Node {
-  if (isHydrating()) {
-    const slot = claimSlotIfNext();
-    if (slot) {
-      pushFrame(slot, 0, true);
-      try {
-        settle(slot, [placeResult(fn())], null, null);
-      } finally {
-        popFrame();
-      }
-      return slot;
-    }
-    const render = (): Node => adoptedRoot(placeResult(fn()), isRow);
-    // All of a slot that the caller has entered may be this branch's.
-    return isRow || atEmptyBranch() || !enteredSlot() ? withinBranch(render) : render();
-  }
+  if (isHydrating()) return hydration!.hydrateBranch(fn, isRow);
   const root = toSingleRoot(fn());
   if (isSSR()) {
     if (isRow) markRow(root);
     else markRoot(root, 'branch');
   }
   return root;
-}
-
-/**
- * Hydration-time placement for a control-flow anchor comment. The server
- * serialized its own `<!--name-->` marker right after the helper's content;
- * when that comment is next at the adoption cursor, claim it and swap our
- * marker in so the DOM matches the server's structure. Otherwise insert the
- * marker at the cursor (or append to the frame's parent).
- *
- * Every hydration path must end with the marker attached: helpers anchor all
- * later updates on `marker.parentNode`, so a detached marker (e.g. from an
- * empty list, which adopts no nodes) silently ignores every future update.
- */
-export function anchorHydratedMarker(marker: Comment): void {
-  const next = peekNext();
-  if (next && next.nodeType === 8 && (next as Comment).data === marker.data) {
-    adoptNext();
-    next.parentNode!.replaceChild(marker, next);
-    return;
-  }
-  insertAtCursor(marker);
-}
-
-/** Hydrate a list: `adopt` claims the server's rows and returns them; `marker` goes after them. */
-function adoptList(marker: Comment, adopt: () => NodeHolder[]): void {
-  const rows = withinList(marker.data, adopt);
-  placeListMarker(marker);
-  setAdoptedNodes(marker, [...rows.map((row) => row.node), marker]);
 }
 
 /**
@@ -248,7 +115,7 @@ function swapBranch(current: NodeHolder, next: Node): void {
   if (
     isHydrating() && !current.node.parentNode && !next.parentNode && next.nodeType === 8
   ) {
-    placeEmptyBranch(next as Comment);
+    hydration!.placeEmptyBranch(next as Comment);
   }
   _swapNode(current, next);
 }
@@ -338,7 +205,7 @@ export function show<T>(
       (newBranch !== 'render' || Object.is(value, currentValue))
     ) {
       if (isHydrating() && !current.node.parentNode) {
-        placeEmptyBranch(current.node as Comment);
+        hydration!.placeEmptyBranch(current.node as Comment);
       }
       return;
     }
@@ -419,36 +286,36 @@ function showKeepAlive<T>(
     // picks up its children.
     if (hydrating && !hydrated) {
       hydrated = true;
-      const next = peekNext();
+      const next = hydration!.peekNext();
       const wrapper =
         next && next.nodeType === 1 && (next as Element).tagName.toUpperCase() === 'DIV'
           ? (next as HTMLDivElement)
           : null;
       if (wrapper && (value || fallback)) {
-        adoptNext();
-        pushFrame(wrapper, 0, true);
+        hydration!.adoptNext();
+        hydration!.pushFrame(wrapper, 0, true);
         try {
           if (value) {
             renderedWrapper = wrapper;
             // The adopted node is already wrapper's child. The call exists
             // only to let render's JSX wire events.
-            settle(wrapper, [placeResult(untrack(() => render(value as NonNullable<T>)))], null, null);
+            hydration!.settle(wrapper, [hydration!.placeResult(untrack(() => render(value as NonNullable<T>)))], null, null);
           } else if (fallback) {
             fallbackWrapper = wrapper;
-            settle(wrapper, [placeResult(untrack(fallback))], null, null);
+            hydration!.settle(wrapper, [hydration!.placeResult(untrack(fallback))], null, null);
           }
         } finally {
-          popFrame();
+          hydration!.popFrame();
         }
-        placeListMarker(marker);
-        setAdoptedNodes(marker, [wrapper, marker]);
+        hydration!.placeListMarker(marker);
+        hydration!.setAdoptedNodes(marker, [wrapper, marker]);
         return;
       }
       // The client or the server renders nothing. Anchor the marker, which
       // removes a wrapper of the server, and build what the client has.
-      placeListMarker(marker);
+      hydration!.placeListMarker(marker);
       if (value || fallback) withoutHydration(() => toggle(value));
-      setAdoptedNodes(marker, getContent());
+      hydration!.setAdoptedNodes(marker, getContent());
       return;
     }
     toggle(value);
@@ -664,19 +531,19 @@ export function each<T>(
     // fragments built here stay empty.
     const frag = document.createDocumentFragment();
     const adopted: Node[] = [];
-    if (hydrating) setAdoptedNodes(frag, adopted);
+    if (hydrating) hydration!.setAdoptedNodes(frag, adopted);
     if (items.length === 0 && fallback) {
       let fallbackNode: Node;
       createLazyScope(() => {
         fallbackNode = untrack(fallback!);
       });
-      if (hydrating) adopted.push(...getAdoptedNodes(fallbackNode!));
+      if (hydrating) adopted.push(...hydration!.getAdoptedNodes(fallbackNode!));
       else frag.appendChild(fallbackNode!);
       return frag;
     }
     for (let i = 0; i < items.length; i++) {
       const node = createStaticNode(items[i], i);
-      if (hydrating) adopted.push(...getAdoptedNodes(node));
+      if (hydrating) adopted.push(...hydration!.getAdoptedNodes(node));
       else frag.appendChild(node);
     }
     return frag;
@@ -735,7 +602,7 @@ export function each<T>(
     // runs fire from signal changes long after `_insert` has popped.
     if (hydrating && !hydrated) {
       hydrated = true;
-      adoptList(marker, () => {
+      hydration!.adoptList(marker, () => {
         if (items.length === 0) {
           // Adopt the server-rendered fallback (if any) in place.
           if (!fallback) return [];
@@ -1137,7 +1004,7 @@ export function Dynamic(props: DynamicProps): Node {
     const Comp = props.component;
     if (Comp === currentComp) {
       if (isHydrating() && !current.node.parentNode) {
-        placeEmptyBranch(current.node as Comment);
+        hydration!.placeEmptyBranch(current.node as Comment);
       }
       return;
     }

@@ -125,12 +125,12 @@ export { isSSR, _setSSR, _setSSRStore } from './env';
 
 // Hydration cursor introspection (used by @mikata/server tests, advanced
 // integrations, and custom compiler output).
-export { isHydrating } from './adopt';
+export { isHydrating } from './hydration';
 // Used by @mikata/ui for nodes its components build outside the cursor.
 export {
-  replaceServerNode as _replaceServerNode,
+  _replaceServerNode,
   withoutHydration as _withoutHydration,
-} from './adopt';
+} from './hydration';
 
 // JSX types
 export type {

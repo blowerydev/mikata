@@ -7,7 +7,9 @@ import { installDevTools } from './devtools';
 import { installErrorOverlay } from './error-overlay';
 import { isSSR } from './env';
 import { beginHydration, endHydration, noteForeign } from './adopt';
-import { settle } from './dom';
+import { settle } from './hydrate-dom';
+import { installHydration } from './hydration';
+import { hydrationCode } from './hydration-code';
 import { noteContainer } from './replaced-nodes';
 import { resolveDefer, type HydrateDeferStrategy } from './defer';
 
@@ -144,6 +146,7 @@ function settleRoot(container: Node, root: Node | null | undefined): void {
 
 function doHydrate(component: () => Node, container: HTMLElement): () => void {
   noteContainer(container);
+  installHydration(hydrationCode());
   beginHydration(container);
   let scope: Scope | undefined;
   try {

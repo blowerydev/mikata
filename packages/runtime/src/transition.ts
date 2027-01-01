@@ -25,9 +25,7 @@ import {
   suppressLeakTracking,
   type Scope,
 } from '@mikata/reactivity';
-import {
-  isHydrating, placeEmptyBranch, placeListMarker, setAdoptedNodes, withinList,
-} from './adopt';
+import { hydration, isHydrating } from './hydration';
 import { growOnServer, renderBranch } from './control-flow';
 import { isSSR } from './env';
 import {
@@ -320,7 +318,7 @@ export function transition<T>(
     if (newBranch === currentBranch) {
       // Off from the start: hydration has to put the comment in its place.
       if (isHydrating() && !current.node.parentNode) {
-        placeEmptyBranch(current.node as Comment);
+        hydration!.placeEmptyBranch(current.node as Comment);
       }
       return;
     }
@@ -578,8 +576,8 @@ export function transitionGroup<T>(
 
   /** The rows or the fallback have claimed their nodes; the server's marker comes next. */
   const finishAdoption = (adopted: NodeHolder[]): void => {
-    placeListMarker(marker);
-    setAdoptedNodes(marker, [...adopted.map((entry) => entry.node), marker]);
+    hydration!.placeListMarker(marker);
+    hydration!.setAdoptedNodes(marker, [...adopted.map((entry) => entry.node), marker]);
   };
 
   renderEffect(() => runWithOwner(owner, () => {
@@ -593,7 +591,7 @@ export function transitionGroup<T>(
     const parent = adopting ? null : parentOfMarker(marker);
     const renderRow = (build: () => Node): Node => {
       const render = () => renderBranch(build, true);
-      return adopting ? withinList(marker.data, render) : render();
+      return adopting ? hydration!.withinList(marker.data, render) : render();
     };
     // The server's HTML has the list as it is once animations have ended.
     const shouldAnimate = animated && !isSSR() && (!isFirstRender || !!opts.appear);

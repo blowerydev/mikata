@@ -290,8 +290,8 @@ const PROBE: ReactiveNode = {
   _dispose() {},
 };
 
-/** Run `fn` untracked. Returns whether it read anything reactive. */
-function probe(fn: () => void): boolean {
+/** Run `fn` untracked. Returns whether it read anything reactive. Also used by compiled code. */
+export function _readsSignals(fn: () => void): boolean {
   const outer = probed;
   probed = false;
   pushSubscriber(PROBE);
@@ -310,13 +310,13 @@ function probe(fn: () => void): boolean {
  * from a store does. So run `fn` once to see, and again in an effect if needed.
  */
 export function _itemEffect(fn: () => void): void {
-  if (probe(fn)) renderEffect(fn);
+  if (_readsSignals(fn)) renderEffect(fn);
 }
 
 /** Like `_itemEffect`, for a value: returns what `read` returns, or `read` itself if that can change. */
 export function _itemValue<T>(read: () => T): T | (() => T) {
   let value!: T;
-  return probe(() => { value = read(); }) ? read : value;
+  return _readsSignals(() => { value = read(); }) ? read : value;
 }
 
 /** Whether a render effect read nothing reactive on its first run, and so is gone already. */

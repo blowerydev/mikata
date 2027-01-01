@@ -214,10 +214,18 @@ export function firstNodeOf(node: Node): Node {
   return first ? firstNodeOf(first) : node;
 }
 
-const isSlot = (node: Node): boolean => (node as Element).localName === 'mkt-slot';
+/** On a `<mkt-slot>`: whether it is one, or the marker that took its place when it was unwrapped. */
+const SLOT_KEY = '__mikata_slot';
 
-/** On a `<mkt-slot>` that was unwrapped: the marker that took its place. */
-const UNWRAPPED_KEY = '__mikata_unwrapped';
+type Slot = Node & { [SLOT_KEY]?: true | Node };
+
+/**
+ * Note that `node` is a `<mkt-slot>`. Every node that is placed is checked for
+ * it, and a property is faster to read than its tag.
+ */
+export function noteIsSlot(node: Node): void {
+  (node as Slot)[SLOT_KEY] = true;
+}
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
@@ -259,29 +267,29 @@ export function unwrapSlot(slot: Node): Node {
   for (const child of children) {
     if (parent) parent.insertBefore(child, slot);
     else slot.removeChild(child);
-    if (isSlot(child)) unwrapSlot(child);
+    if ((child as Slot)[SLOT_KEY] === true) unwrapSlot(child);
   }
   parent?.replaceChild(marker, slot);
   setContent(marker, () => nodes);
   moveHolders(slot, marker);
-  (slot as Node & { [UNWRAPPED_KEY]?: Node })[UNWRAPPED_KEY] = marker;
+  (slot as Slot)[SLOT_KEY] = marker;
   return marker;
 }
 
 /** Unwrap the slots in `node` if it is about to go where they hide their content. */
 function fitInto(parent: Node, node: Node): Node {
-  if (isSlot(node)) {
+  const slot = (node as Slot)[SLOT_KEY];
+  if (slot && slot !== true) {
     // The app kept the node in a variable, and shows it again.
-    const marker = (node as Node & { [UNWRAPPED_KEY]?: Node })[UNWRAPPED_KEY];
-    if (marker) {
-      moveHolders(node, marker);
-      return fitInto(parent, marker);
-    }
+    moveHolders(node, slot);
+    return fitInto(parent, slot);
   }
+  const content = (node as Marker)[CONTENT_KEY];
+  // Most nodes are not, and those are all that lists move.
+  if (!slot && !content && node.nodeType !== 11) return node;
   if (!hidesSlots(parent)) return node;
-  if (isSlot(node)) return unwrapSlot(node);
-  const children = node.nodeType === 11 ? [...node.childNodes] : (node as Marker)[CONTENT_KEY]?.();
-  if (children) for (const child of children) fitInto(parent, child);
+  if (slot) return unwrapSlot(node);
+  for (const child of content ? content() : [...node.childNodes]) fitInto(parent, child);
   return node;
 }
 

@@ -21,7 +21,7 @@ import {
 } from '@mikata/reactivity';
 import { renderBranch } from './control-flow';
 import { resolveChildren } from './error-boundary';
-import { withoutHydration } from './adopt';
+import { withoutHydration } from './hydration';
 import { _child } from './dom';
 import { MOUNT_QUEUE_KEY, releaseMountQueue, type MountQueue } from './component';
 import { _heldRoot, _holdNode, _swapNode, replaceNode } from './replaced-nodes';

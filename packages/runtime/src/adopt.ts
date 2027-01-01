@@ -17,8 +17,9 @@
  * without colliding with sibling adoption.
  */
 
-import { onCleanup } from '@mikata/reactivity';
-import { hidesSlots, holdSlot, unwrapSlot } from './replaced-nodes';
+import { isHydrating, setHydrating, withoutHydration } from './hydration';
+import { FALLBACK_ATTRIBUTE } from './server-marks';
+import { hidesSlots, holdSlot, noteIsSlot, unwrapSlot } from './replaced-nodes';
 
 interface Frame {
   parent: Node;
@@ -31,12 +32,7 @@ interface Frame {
   mayDiffer: boolean;
 }
 
-let hydrating = false;
 const stack: Frame[] = [];
-
-export function isHydrating(): boolean {
-  return hydrating;
-}
 
 /**
  * Attribute of elements with a `<mkt-slot>` as a child that the server wrote as
@@ -89,6 +85,7 @@ function restoreSlots(parent: Element): void {
       for (const [, name, value = ''] of tag.slice(9).matchAll(/([\w-]+)(?:="([^"]*)")?/g)) {
         slot.setAttribute(name!, value);
       }
+      noteIsSlot(slot);
       holdSlot(slot);
       noteSlot(slot);
       target.insertBefore(slot, target === parent ? node : null);
@@ -111,13 +108,13 @@ function restoreSlots(parent: Element): void {
  */
 export function beginHydration(root: Node): void {
   for (const parent of (root as Element).querySelectorAll(`[${SLOTS_ATTRIBUTE}]`)) restoreSlots(parent);
-  hydrating = true;
+  setHydrating(true);
   stack.length = 0;
   stack.push({ parent: root, next: root.firstChild, end: null, listEnd: null, mayDiffer: false });
 }
 
 export function endHydration(): void {
-  hydrating = false;
+  setHydrating(false);
   stack.length = 0;
   adoptedNodes.clear();
   staticChildren.clear();
@@ -155,7 +152,7 @@ function isIcon(node: Node): boolean {
  * client renders something else than the server did.
  */
 export function adoptNext(tag?: string, accepts?: (node: Node) => boolean): Node | null {
-  if (!hydrating || stack.length === 0) return null;
+  if (!isHydrating() || stack.length === 0) return null;
   const frame = stack[stack.length - 1]!;
   for (let node = nextIn(frame); node && node !== frame.end; node = node.nextSibling) {
     if (tag !== undefined && isListEnd(frame, node)) return null;
@@ -427,25 +424,6 @@ export function getAdoptedNodes(value: Node): Node[] {
 }
 
 /**
- * Attribute the server puts on the root of an `ErrorBoundary` fallback. Without
- * it the boundary would hydrate its children first, and they would claim the
- * fallback's nodes and the siblings after it before they throw.
- */
-const FALLBACK_ATTRIBUTE = 'data-mkt-fallback';
-
-/** Server only: mark `root` as a fallback, in a `<mkt-slot>` if it is not an element. */
-export function markFallback(root: Node): Node {
-  let element = root as HTMLElement;
-  if (root.nodeType !== 1) {
-    element = document.createElement('mkt-slot');
-    element.setAttribute('style', 'display:contents');
-    element.appendChild(root);
-  }
-  element.setAttribute(FALLBACK_ATTRIBUTE, '');
-  return element;
-}
-
-/**
  * Marks a node as the children of an `ErrorBoundary` that did not throw on the
  * server, so that a fallback can take its place if they throw while hydrating.
  * The server only writes it where the client could not tell the node from what
@@ -467,36 +445,6 @@ const BOUNDARY_COMMENT = /^mkt-boundary:(\d+) /;
  * slot, or the inner one next to its siblings. Counts down like the mark above.
  */
 const BRANCH_ATTRIBUTE = 'data-mkt-branch';
-
-/** Something that rendered a node as its root, until its scope ends. */
-export interface RootOwner {
-  kind: 'boundary' | 'branch';
-  ended: boolean;
-}
-
-/** Shared by all rows of `each()`, so that a long list allocates nothing for them. */
-const ROW: readonly RootOwner[] = [{ kind: 'branch', ended: false }];
-
-function addOwners(root: Node, owners: readonly RootOwner[]): void {
-  const node = root as { _owners?: readonly RootOwner[] | null };
-  node._owners = node._owners ? [...node._owners, ...owners] : owners;
-}
-
-/**
- * Server only: note that the current scope's boundary or branch rendered `root`.
- * `@mikata/server` keeps the notes when another node takes the place of `root`,
- * and writes the marks from them.
- */
-export function markRoot(root: Node, kind: RootOwner['kind']): void {
-  const owner: RootOwner = { kind, ended: false };
-  onCleanup(() => { owner.ended = true; });
-  addOwners(root, [owner]);
-}
-
-/** Server only: like `markRoot`, for a row. It ends by being removed, so its scope needs no cleanup. */
-export function markRow(root: Node): void {
-  addOwners(root, ROW);
-}
 
 /** Whether the server marked `node` for a boundary that has not run yet. */
 function hasBoundaryMark(node: Node): boolean {
@@ -556,7 +504,7 @@ function nextBoundaryNode(): Node | null {
  * `<mkt-slot>`.
  */
 export function findFallback(): Element | null {
-  if (!hydrating || stack.length === 0) return null;
+  if (!isHydrating() || stack.length === 0) return null;
   const slot = enteredSlot();
   if (slot?.hasAttribute(FALLBACK_ATTRIBUTE)) return slot;
   // The slot is this boundary's, so a fallback in it belongs to an inner one.
@@ -580,7 +528,7 @@ export interface BoundaryContent {
  * may claim, replace or add nodes, but the siblings stay.
  */
 export function enterBoundary(): BoundaryContent | null {
-  if (!hydrating || stack.length === 0) return null;
+  if (!isHydrating() || stack.length === 0) return null;
   const slot = enteredSlot();
   if (slot && hasBoundaryMark(slot)) {
     takeBoundaryMark(slot);
@@ -657,7 +605,7 @@ const detachedRoots = new WeakSet<Node>();
  * are inserted.
  */
 export function buildDetached<T>(build: () => T): T {
-  if (!hydrating) return build();
+  if (!isHydrating()) return build();
   const value = withoutHydration(build);
   for (const node of Array.isArray(value) ? value : [value]) {
     if (node !== null && typeof node === 'object') detachedRoots.add(node);
@@ -668,7 +616,7 @@ export function buildDetached<T>(build: () => T): T {
 /** Whether `value` came from `buildDetached` and is still without a place. */
 export function isDetachedRoot(value: unknown): value is Node {
   return (
-    hydrating && typeof value === 'object' && value !== null &&
+    isHydrating() && typeof value === 'object' && value !== null &&
     detachedRoots.has(value as Node) && !(value as Node).parentNode
   );
 }
@@ -721,7 +669,7 @@ export function claimText(text: string): Text | null {
  * the cursor would still be at the copy when the next sibling hydrates.
  */
 export function placeUnclaimed(node: Node): void {
-  if (!hydrating || node.parentNode) return;
+  if (!isHydrating() || node.parentNode) return;
   let copy: Node | null = null;
   if (node.nodeType === 3) {
     copy = claimText((node as Text).data);
@@ -739,7 +687,7 @@ export function placeUnclaimed(node: Node): void {
  * to a server-emitted `<mkt-slot>`).
  */
 export function currentFrameParent(): Node | null {
-  if (!hydrating || stack.length === 0) return null;
+  if (!isHydrating() || stack.length === 0) return null;
   return stack[stack.length - 1]!.parent;
 }
 
@@ -748,7 +696,7 @@ export function currentFrameParent(): Node | null {
  * Used to check whether the server wrapped a branch in `<mkt-slot>`.
  */
 export function peekNext(): Node | null {
-  if (!hydrating || stack.length === 0) return null;
+  if (!isHydrating() || stack.length === 0) return null;
   const frame = stack[stack.length - 1]!;
   let node = nextIn(frame);
   while (node && node !== frame.end) {
@@ -757,20 +705,4 @@ export function peekNext(): Node | null {
     node = node.nextSibling;
   }
   return null;
-}
-
-/**
- * Run `fn` with adoption switched off, so any nodes it builds are fresh
- * instead of claimed from the server DOM. Used for content the server
- * did not render (e.g. a Suspense fallback shown on the client while the
- * server already emitted the resolved children).
- */
-export function withoutHydration<T>(fn: () => T): T {
-  const prev = hydrating;
-  hydrating = false;
-  try {
-    return fn();
-  } finally {
-    hydrating = prev;
-  }
 }

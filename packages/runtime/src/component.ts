@@ -16,8 +16,7 @@ import {
   type Scope,
 } from '@mikata/reactivity';
 import { trackComponent } from './devtools';
-import { isDetachedRoot, isHydrating, placeDetached, placeUnclaimed } from './adopt';
-import { rebuildOnMismatch } from './dom';
+import { hydration, isHydrating } from './hydration';
 import { isSSR } from './env';
 
 const SCOPE_KEY = '__mikata_scope';
@@ -50,7 +49,7 @@ export function _createComponent<P extends Record<string, unknown>>(
     result = untrack(() => Comp(props));
   };
   const create = (): Scope | null => (__DEV__ ? createScope(setup) : createLazyScope(setup));
-  const scope = isHydrating() ? rebuildOnMismatch(create, Comp.name || 'Anonymous') : create();
+  const scope = isHydrating() ? hydration!.rebuildOnMismatch(create, Comp.name || 'Anonymous') : create();
   if (__DEV__ && scope) {
     scope.label = Comp.name || 'Anonymous';
   }
@@ -65,12 +64,12 @@ export function _createComponent<P extends Record<string, unknown>>(
     result = document.createComment('empty component');
   }
 
-  // A component may return a node it was passed (`return props.title`).
-  if (isDetachedRoot(result)) {
-    const nodes = placeDetached(result);
+  if (isHydrating()) {
+    // A component may return a node it was passed (`return props.title`).
+    const nodes = hydration!.placeNodes([result]);
     if (nodes.length === 1) result = nodes[0]!;
+    hydration!.placeUnclaimed(result);
   }
-  placeUnclaimed(result);
 
   // Attach scope to the root node for cleanup (skipped for static prod components).
   if (scope) {

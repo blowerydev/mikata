@@ -17,7 +17,7 @@
  */
 
 import { createScope, onCleanup } from '@mikata/reactivity';
-import { adoptNext, peekNext, withoutHydration } from './adopt';
+import { hydration, isHydrating, withoutHydration } from './hydration';
 import { unpackFragments } from './dom';
 import { isSSR } from './env';
 import { followNodes, placeNode, removeNode } from './replaced-nodes';
@@ -34,10 +34,10 @@ export function portal(
   render: () => Node,
   target: HTMLElement | string
 ): Node {
-  const next = peekNext();
+  const next = isHydrating() ? hydration!.peekNext() : null;
   const placeholder =
     next?.nodeType === 8 && (next as Comment).data === 'portal'
-      ? adoptNext()!
+      ? hydration!.adoptNext()!
       : document.createComment('portal');
   if (isSSR()) return placeholder;
 
