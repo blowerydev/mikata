@@ -1,4 +1,4 @@
-import { renderEffect } from '@mikata/reactivity';
+import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
@@ -35,10 +35,12 @@ export function Breadcrumb(userProps: BreadcrumbProps): HTMLElement {
             host.className = mergeClasses('mkt-breadcrumb__item', props.classNames?.item);
             if (item.href) host.setAttribute('href', item.href);
             if (item.onClick) {
-              host.addEventListener('click', (e) => {
+              const onClick = (e: Event) => {
                 e.preventDefault();
                 item.onClick!();
-              });
+              };
+              host.addEventListener('click', onClick);
+              if (getCurrentScope()) onCleanup(() => host.removeEventListener('click', onClick));
             }
             if (isLast) host.setAttribute('aria-current', 'page');
             appendChildren(host, () => item.label);

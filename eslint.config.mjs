@@ -82,6 +82,13 @@ export default tseslint.config(
     },
   },
   {
+    // Scripts that build and check the docs. They run in Node, not in an app.
+    files: ['apps/docs/*.ts'],
+    extends: [...tseslint.configs.recommended],
+    // This version of the rule does not load with ESLint 9.
+    rules: { '@typescript-eslint/no-unused-expressions': 'off' },
+  },
+  {
     files: UI_CLEANUP_BACKLOG,
     rules: {
       '@mikata/require-effect-cleanup': 'warn',

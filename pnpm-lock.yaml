@@ -66,6 +66,9 @@ importers:
       '@mikata/testing':
         specifier: workspace:*
         version: link:../../packages/testing
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.17
       playwright:
         specifier: 1.62.0
         version: 1.62.0

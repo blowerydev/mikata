@@ -1,4 +1,4 @@
-import { renderEffect } from '@mikata/reactivity';
+import { getCurrentScope, onCleanup, renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
 import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
@@ -103,10 +103,11 @@ export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement 
         // radio that is checked already does not fire `change`.
         input.checked = item.value === activeValue;
         if (item.disabled) input.disabled = true;
-        input.addEventListener('change', () => {
-          if (item.disabled) return;
-          commitActive(item.value);
-        });
+        const onChange = () => {
+          if (!item.disabled) commitActive(item.value);
+        };
+        input.addEventListener('change', onChange);
+        if (getCurrentScope()) onCleanup(() => input.removeEventListener('change', onChange));
         inputs.push(input);
       });
 

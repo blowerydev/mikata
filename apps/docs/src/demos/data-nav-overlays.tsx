@@ -63,8 +63,8 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
           size="xs"
           withBorder
           columns={[
-            { key: 'team', title: 'Team' },
-            { key: 'seats', title: 'Seats', align: 'right' },
+            { key: 'team', title: 'Team', sortable: true },
+            { key: 'seats', title: 'Seats', align: 'right', sortable: true },
           ]}
           data={[
             { team: 'Design', seats: 12 },
@@ -97,9 +97,9 @@ export const DATA_NAV_OVERLAYS_DEMOS: Record<string, ComponentDemoSpec> = {
               withBorder={p.withBorder}
               withColumnBorders={p.withColumnBorders}
               columns={[
-                { key: 'team', title: 'Team' },
+                { key: 'team', title: 'Team', sortable: true },
                 { key: 'status', title: 'Status' },
-                { key: 'seats', title: 'Seats', align: 'right' },
+                { key: 'seats', title: 'Seats', align: 'right', sortable: true },
               ]}
               data={[
                 { team: 'Design', status: 'Active', seats: 12 },
