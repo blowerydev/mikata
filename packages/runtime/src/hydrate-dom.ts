@@ -51,7 +51,6 @@ import {
 } from './dom';
 import { withoutHydration } from './hydration';
 import { followNodes, holdSlot, moveHolders, placeNode, type NodeHolder } from './replaced-nodes';
-import { _svgAttributeName } from './svg-names';
 
 const DOCUMENT_FRAGMENT = 11;
 
@@ -588,16 +587,13 @@ export function takeLeftovers(el: Element): Map<string, Attr | null> | undefined
   return leftovers;
 }
 
-/** Make the changes in `leftovers` that are not up to `props`. */
+/** Make the changes in `leftovers` but those to the attributes in `names`, which the spread sets. */
 export function applyLeftovers(
   el: Element,
   leftovers: Map<string, Attr | null>,
-  props: Readonly<Record<string, unknown>>,
-  svg: boolean,
+  names: Iterable<string>,
 ): void {
-  for (const key in props) {
-    leftovers.delete(key === 'className' ? 'class' : svg ? _svgAttributeName(key) : key.toLowerCase());
-  }
+  for (const name of names) leftovers.delete(name);
   applyAttributes(el, leftovers);
 }
 

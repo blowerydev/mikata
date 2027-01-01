@@ -77,7 +77,7 @@ In `tsconfig.json`, set `"jsx": "preserve"` and `"jsxImportSource": "mikata"` (o
 Load only the topic bundle you need instead of the full reference. Append `.md` to any docs page URL for a single page, or use `llms-full.txt` for a single-file dump.
 
 - [Start & FAQ](https://blowerydev.github.io/mikata/llms/start.md) (~19 KB): Installation, project structure, package selection, first app, and common questions.
-- [Core Concepts & Client Router](https://blowerydev.github.io/mikata/llms/core.md) (~43 KB): Signals, reactivity, components, JSX compiler, control flow, context, model binding, boundaries, lifecycle, and @mikata/router.
+- [Core Concepts & Client Router](https://blowerydev.github.io/mikata/llms/core.md) (~44 KB): Signals, reactivity, components, JSX compiler, control flow, context, model binding, boundaries, lifecycle, and @mikata/router.
 - [App Framework (@mikata/kit)](https://blowerydev.github.io/mikata/llms/kit.md) (~40 KB): File-based routing, layouts, universal & server loaders, form actions, API routes, head metadata, sessions/CSRF, SSR/SSG, and deployment.
 - [State, Queries, Persistence, i18n & Forms](https://blowerydev.github.io/mikata/llms/state.md) (~21 KB): @mikata/store, createQuery/createMutation, @mikata/persist, @mikata/i18n, and @mikata/form with schema resolvers.
 - [UI Guides, Theming & Utilities](https://blowerydev.github.io/mikata/llms/ui.md) (~42 KB): @mikata/ui setup, tokens/theming, component categories, and reactive/DOM utilities (create*, on*, use*).

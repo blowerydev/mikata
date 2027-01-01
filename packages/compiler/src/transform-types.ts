@@ -91,5 +91,7 @@ export type DeferredOp =
   | { kind: 'event'; eventName: string; expr: BabelTypes.Expression }
   | { kind: 'reactive-attr'; name: string; expr: BabelTypes.Expression; item?: boolean }
   | { kind: 'runtime-attr'; name: string; expr: BabelTypes.Expression }
+  /** Only on elements with a spread: an attribute in `bakedAttrs`, or a `false` one, at its place in the source. */
+  | { kind: 'fixed-attr'; name: string; expr: BabelTypes.Expression }
   | { kind: 'ref'; expr: BabelTypes.Expression }
   | { kind: 'spread'; expr: BabelTypes.Expression };

@@ -305,6 +305,23 @@ renderEffect(() => _el.textContent = count());
 - SVG attributes work under their own names and in camel case: `stroke-width` or `strokeWidth`.
 - Spread props are supported and stay reactive through getters.
 
+### Attributes
+
+When an element gets the same attribute more than once, the last one in the source wins, as it does for the props of a component. This also holds when a spread changes later.
+
+```tsx
+// `class` is always "field". `rest` can replace the placeholder.
+<input placeholder="Search" {...rest} class="field" />
+```
+
+`class` and `style` are replaced as a whole, not merged. Event handlers and refs do not replace each other: all of them run.
+
+A boolean value depends on the attribute:
+
+- `aria-*` attributes get the text `"true"` or `"false"`, as ARIA requires. Select them with `[aria-pressed="true"]`, and pass `undefined` to leave one out.
+- `data-*` attributes are present for `true` and absent for `false`. Select them with `[data-active]`.
+- HTML attributes such as `disabled` and `hidden` are also present or absent.
+
 ### Limitations
 
 - Namespaced JSX names are not supported.

@@ -18,6 +18,12 @@ renderEffect(() => _el.textContent = count());`,
   'tsx',
 );
 
+const attributeOrder = await highlight(
+  `// \`class\` is always "field". \`rest\` can replace the placeholder.
+<input placeholder="Search" {...rest} class="field" />`,
+  'tsx',
+);
+
 export default function Compiler() {
   useMeta({
     title: 'JSX & compiler - Mikata',
@@ -64,6 +70,37 @@ export default function Compiler() {
           <code>stroke-width</code> or <code>strokeWidth</code>.
         </li>
         <li>Spread props are supported and stay reactive through getters.</li>
+      </ul>
+
+      <h2>Attributes</h2>
+      <p>
+        When an element gets the same attribute more than once, the last one in
+        the source wins, as it does for the props of a component. This also
+        holds when a spread changes later.
+      </p>
+      <CodeBlock html={attributeOrder} />
+      <p>
+        <code>class</code> and <code>style</code> are replaced as a whole, not
+        merged. Event handlers and refs do not replace each other: all of them
+        run.
+      </p>
+      <p>A boolean value depends on the attribute:</p>
+      <ul>
+        <li>
+          <code>aria-*</code> attributes get the text <code>"true"</code> or{' '}
+          <code>"false"</code>, as ARIA requires. Select them with{' '}
+          <code>[aria-pressed="true"]</code>, and pass <code>undefined</code> to
+          leave one out.
+        </li>
+        <li>
+          <code>data-*</code> attributes are present for <code>true</code> and
+          absent for <code>false</code>. Select them with{' '}
+          <code>[data-active]</code>.
+        </li>
+        <li>
+          HTML attributes such as <code>disabled</code> and <code>hidden</code>{' '}
+          are also present or absent.
+        </li>
       </ul>
 
       <h2>Limitations</h2>

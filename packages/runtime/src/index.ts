@@ -11,6 +11,7 @@ export {
   _createFragment,
   _fragmentRoot,
   _spread,
+  _spreads,
   _detached,
   _placed,
   _child,

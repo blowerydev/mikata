@@ -34,7 +34,7 @@ const CLIENT_ATTRIBUTES: [selector: string, attributes: string[]][] = [
 /** The gallery before these only has pictures of components in links. */
 const COMPONENT_PAGE = /^\/ui\/components\/./;
 const ENABLED = ':not(:disabled, [aria-disabled="true"])';
-const PLAYGROUND_CONTROL = '.playground-controls :is(select, .mkt-checkbox__label, .playground-swatch:not([aria-pressed]), input[type="text"])';
+const PLAYGROUND_CONTROL = '.playground-controls :is(select, .mkt-checkbox__label, .playground-swatch[aria-pressed="false"], input[type="text"])';
 /**
  * What to click in a component, to fill in, or to pick from in a `<select>`, one after the
  * other, and a selector for what that changes: other elements match it, or they

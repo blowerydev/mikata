@@ -609,16 +609,48 @@ describe('SVG attributes with a JSX name', () => {
       `const el = <svg strokeWidth="2" viewBox="0 0 1 1"><path fillRule={rule()} {...rest} /></svg>;`,
     );
     expect(output).toContain('<svg stroke-width=\\"2\\" viewBox=\\"0 0 1 1\\">');
-    expect(output).toMatch(/_setProp\([\w$]+, "fill-rule", rule\(\)\)/);
-    expect(output).toMatch(/_spread\([\w$]+, \(\) => rest, true\)/);
+    expect(output).toMatch(/_spreads\([\w$]+, \(\) => \[\{\s*"fill-rule": rule\(\)\s*\}, rest\], true\)/);
   });
 
   it('are left alone on HTML and custom elements', () => {
     const output = transform(`const el = <my-icon strokeWidth="2" clipPath={path()} {...rest} />;`);
     expect(output).toContain('<my-icon strokeWidth=\\"2\\">');
-    expect(output).toMatch(/_setProp\([\w$]+, "clipPath", path\(\)\)/);
-    expect(output).toMatch(/_spread\([\w$]+, \(\) => rest\)/);
+    expect(output).toMatch(/_spreads\([\w$]+, \(\) => \[\{\s*"clipPath": path\(\)\s*\}, rest\]\)/);
   });
+});
+
+describe('element spread ordering', () => {
+  const compact = (jsx: string) => transform(`const el = ${jsx};`).replace(/\s+/g, ' ');
+
+  it('only sets attributes before a spread again if they may change', () => {
+    const output = compact('<p class="a" {...rest} />');
+    expect(output).toContain('_template("<p class=\\"a\\"></p>"');
+    expect(output).toContain('_spread(_el, () => rest);');
+  });
+
+  it('bakes attributes after a spread, and has the spread leave them out', () => {
+    const output = compact('<input {...rest} className="a" tabIndex={1} value="b" hidden={false} />');
+    expect(output).toContain('<input class=\\"a\\" tabIndex=\\"1\\" value=\\"b\\">');
+    expect(output).toContain('_spread(_el, () => rest, false, "class tabindex value defaultvalue hidden");');
+  });
+
+  it('keeps dynamic attributes after a spread in their own effects', () => {
+    const output = compact('<p {...rest} title={t()} id={id} onClick={f} />');
+    expect(output).toContain('_spread(_el, () => rest, false, "title id");');
+    expect(output).toContain('_setProp(_el, "title", t());');
+    expect(output).toContain('_setProp(_el, "id", id);');
+  });
+
+  it('sets what is between two spreads together with them', () => {
+    const output = compact('<p {...a} title="t" id={id()} ref={r} {...b} class="c" />');
+    expect(output).toContain('_spreads(_el, () => [a, { "title": "t", "id": id() }, b], false, "class");');
+    expect(output).toContain('_ref(_el, r);');
+  });
+});
+
+it('bakes booleans of ARIA attributes as words', () => {
+  const output = transform('const el = <p aria-busy aria-live={false} aria-level={2} data-a data-b={false} hidden />;');
+  expect(output).toContain('<p aria-busy=\\"true\\" aria-live=\\"false\\" aria-level=\\"2\\" data-a hidden>');
 });
 
 describe('imports', () => {
@@ -653,6 +685,11 @@ describe('SSR string-emitter target (generate: "ssr")', () => {
     });
     return result?.code ?? '';
   }
+
+  it('keeps the order of the source for the attributes of an element with a spread', () => {
+    const output = transformSSR('const el = <p class="a" {...a} id={id()} {...b} hidden={false} />;').replace(/\s+/g, ' ');
+    expect(output).toContain('_ssrAttrs(false, { "class": "a" }, a, { "id": id() }, b, { "hidden": false })');
+  });
 
   it('bakes static nested trees into a single _ssr string without _template or runtime imports', () => {
     const output = transformSSR(

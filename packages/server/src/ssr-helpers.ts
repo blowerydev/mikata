@@ -171,10 +171,11 @@ export function _ssrAttr(name: string, value: unknown): string {
   }
   if (name === 'class' || name === 'className') return _ssrClass(value);
   if (name === 'style') return _ssrStyle(value);
-  if (value == null || value === false) return '';
+  const isAria = name.startsWith('aria-');
+  if (value == null || (value === false && !isAria)) return '';
   const attrName = Object.hasOwn(SSR_ATTR_NAMES, name) ? SSR_ATTR_NAMES[name]! : name;
   if (!isValidAttributeName(attrName)) return '';
-  if (value === true) return ` ${attrName}`;
+  if (value === true && !isAria) return ` ${attrName}`;
   return ` ${attrName}="${escapeAttr(String(value))}"`;
 }
 
@@ -193,27 +194,26 @@ export function _ssrSpread(props: Record<string, unknown> | null | undefined, sv
 
 /**
  * All attributes of an element with a spread, from objects of them in the order
- * that the DOM build sets them. The last one of a name counts, as the HTML
- * parser would take the first. Only the declarations of a style add up.
+ * of the source. The last one of a name counts, where the HTML parser would take
+ * the first. But a default does not replace a value.
  */
 export function _ssrAttrs(svg: boolean, ...sources: (Record<string, unknown> | null | undefined)[]): string {
   const attributes = new Map<string, string>();
-  let style = '';
+  const values = new Set<string>();
   for (const source of sources) {
     for (const key in source) {
-      const value = source[key];
       const name = svg ? _svgAttributeName(key) : key;
-      if (name === 'style') {
-        const css = styleText(value);
-        style = typeof value === 'object' && value && style && css ? `${style.replace(/;?\s*$/, ';')} ${css}` : css;
-      } else {
-        attributes.set(Object.hasOwn(SSR_ATTR_NAMES, name) ? SSR_ATTR_NAMES[name]! : name, _ssrAttr(name, value));
-      }
+      let attribute = Object.hasOwn(SSR_ATTR_NAMES, name) ? SSR_ATTR_NAMES[name]! : name;
+      // HTML takes `tabIndex` and `tabindex` for the same.
+      if (!svg) attribute = attribute.toLowerCase();
+      if (name !== 'defaultValue' && name !== 'defaultChecked') values.add(attribute);
+      else if (values.has(attribute)) continue;
+      attributes.set(attribute, _ssrAttr(name, source[key]));
     }
   }
   let out = '';
   for (const attribute of attributes.values()) out += attribute;
-  return out + (style && ` style="${escapeAttr(style)}"`);
+  return out;
 }
 
 /** Invoke a component function directly in SSR string-emitter mode. */

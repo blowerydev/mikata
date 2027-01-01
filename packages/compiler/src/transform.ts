@@ -54,6 +54,20 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     acceptCharset: 'accept-charset',
     httpEquiv: 'http-equiv',
   };
+
+  /**
+   * The names that an attribute after a spread takes from it. `_spread` compares
+   * them, so they are spelled like its `attributeName` does. What is baked for
+   * `value` is only the default, which the spread must not set either.
+   */
+  function namesTakenBy(name: string, svg: boolean): string[] {
+    if (name === 'defaultValue' || name === 'defaultChecked') return [name.toLowerCase()];
+    const htmlName = Object.hasOwn(HTML_NAMES, name) ? HTML_NAMES[name]! : name;
+    if (svg) return [htmlName];
+    const lower = htmlName.toLowerCase();
+    return lower === 'value' || lower === 'checked' ? [lower, `default${lower}`] : [lower];
+  }
+
   /** Props with no attribute equivalent, so they can't go in the template. */
   const PROPERTY_ONLY = new Set(['innerHTML', 'textContent', 'innerText', 'indeterminate']);
 
@@ -123,6 +137,13 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       deferredOps: [],
       children: [],
     };
+    const hasSpread = node.openingElement.attributes.some((attr) => t.isJSXSpreadAttribute(attr));
+    /** With null, the element does not have the attribute. The last one of a name counts. */
+    const bake = (name: string, value: string | null): void => {
+      const isOther = ([baked]: [string, string]) => baked.toLowerCase() !== name.toLowerCase();
+      plan.bakedAttrs = plan.bakedAttrs.filter(isOther);
+      if (value !== null) plan.bakedAttrs.push([name, value]);
+    };
 
     for (const attr of node.openingElement.attributes) {
       if (t.isJSXSpreadAttribute(attr)) {
@@ -157,18 +178,18 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       // Non-reactive — try to bake into template HTML.
       const htmlName = Object.hasOwn(HTML_NAMES, propName) ? HTML_NAMES[propName]! : propName;
       if (t.isBooleanLiteral(value)) {
-        if (value.value) plan.bakedAttrs.push([htmlName, '']);
+        // The same as `_setAttr` in the runtime: ARIA has no attributes that are just there.
+        if (htmlName.startsWith('aria-')) bake(htmlName, String(value.value));
+        else bake(htmlName, value.value ? '' : null);
+      } else if (t.isStringLiteral(value) || t.isNumericLiteral(value)) {
+        bake(htmlName, String(value.value));
+      } else {
+        plan.deferredOps.push({ kind: 'runtime-attr', name: propName, expr: value });
         continue;
       }
-      if (t.isStringLiteral(value)) {
-        plan.bakedAttrs.push([htmlName, value.value]);
-        continue;
-      }
-      if (t.isNumericLiteral(value)) {
-        plan.bakedAttrs.push([htmlName, String(value.value)]);
-        continue;
-      }
-      plan.deferredOps.push({ kind: 'runtime-attr', name: propName, expr: value });
+      // Baked after a spread too: an input needs its `type` and `max` before the
+      // spread sets its value. The spread leaves it alone (see `emitSpreads`).
+      if (hasSpread) plan.deferredOps.push({ kind: 'fixed-attr', name: propName, expr: value });
     }
 
     // The HTML parser merges adjacent literals into one Text node and drops
@@ -501,7 +522,6 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
   function emitOp(
     op: DeferredOp,
     targetId: BabelTypes.Identifier,
-    svg: boolean,
     state: PluginState,
     stmts: BabelTypes.Statement[]
   ): void {
@@ -530,16 +550,56 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     } else if (op.kind === 'ref') {
       addRuntimeImport(state, '_ref');
       stmts.push(t.expressionStatement(t.callExpression(t.identifier('_ref'), [targetId, op.expr])));
-    } else if (op.kind === 'spread') {
-      addRuntimeImport(state, '_spread');
-      stmts.push(t.expressionStatement(
-        t.callExpression(t.identifier('_spread'), [
-          targetId,
-          t.arrowFunctionExpression([], op.expr),
-          ...(svg ? [t.booleanLiteral(true)] : []),
-        ])
-      ));
     }
+  }
+
+  /**
+   * Emit the operations of an element with a spread, so that the last attribute
+   * of a name wins, whichever of them changes. Those after the last spread stay
+   * on their own, and the spread gets their names to leave out. What comes before
+   * and may change, or is between two spreads, is set together with them.
+   */
+  function emitSpreads(
+    { deferredOps: ops, svg }: ElementPlan,
+    targetId: BabelTypes.Identifier,
+    state: PluginState,
+    stmts: BabelTypes.Statement[],
+  ): void {
+    const first = ops.findIndex((op) => op.kind === 'spread');
+    const last = ops.map((op) => op.kind).lastIndexOf('spread');
+    const start = ops.findIndex((op) => op.kind === 'spread' || op.kind === 'reactive-attr');
+    const sources: BabelTypes.Expression[] = [];
+    const later: string[] = [];
+    let attributes: BabelTypes.ObjectExpression | null = null;
+    const isMerged = (op: DeferredOp, i: number): boolean =>
+      i >= start && i <= last && op.kind !== 'event' && op.kind !== 'ref' && !(op.kind === 'fixed-attr' && i < first);
+
+    ops.forEach((op, i) => {
+      if (op.kind === 'event' || op.kind === 'ref') return;
+      if (op.kind === 'spread') {
+        sources.push(op.expr);
+        attributes = null;
+      } else if (i > last) {
+        later.push(...namesTakenBy(op.name, svg));
+      } else if (isMerged(op, i)) {
+        if (!attributes) sources.push(attributes = t.objectExpression([]));
+        attributes.properties.push(t.objectProperty(t.stringLiteral(op.name), op.expr));
+      }
+    });
+
+    const helper = sources.length > 1 ? '_spreads' : '_spread';
+    addRuntimeImport(state, helper);
+    const args: BabelTypes.Expression[] = [
+      targetId,
+      t.arrowFunctionExpression([], sources.length > 1 ? t.arrayExpression(sources) : sources[0]!),
+    ];
+    if (svg || later.length) args.push(t.booleanLiteral(svg));
+    if (later.length) args.push(t.stringLiteral([...new Set(later)].join(' ')));
+
+    ops.forEach((op, i) => {
+      if (i === start) stmts.push(t.expressionStatement(t.callExpression(t.identifier(helper), args)));
+      if (!isMerged(op, i)) emitOp(op, targetId, state, stmts);
+    });
   }
 
   /** The value of an expression that reads a list item, or a getter for it if that is reactive. */
@@ -590,8 +650,10 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     stmts: BabelTypes.Statement[],
     mkUid: () => BabelTypes.Identifier
   ): void {
-    for (const op of plan.deferredOps) {
-      emitOp(op, elementId, plan.svg, state, stmts);
+    if (plan.deferredOps.some((op) => op.kind === 'spread')) {
+      emitSpreads(plan, elementId, state, stmts);
+    } else {
+      for (const op of plan.deferredOps) emitOp(op, elementId, state, stmts);
     }
 
     // Text-bake fast path: element with exactly one dynamic child whose
@@ -824,9 +886,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       sources.push(t.objectExpression([t.objectProperty(t.stringLiteral(name), value)]));
     };
     let open = `<${tag}`;
-    for (const [name, value] of plan.bakedAttrs) {
-      if (hasSpread) addSource(name, t.stringLiteral(value));
-      else open += value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`;
+    // With a spread they are in `deferredOps` as well, in the order of the source.
+    for (const [name, value] of hasSpread ? [] : plan.bakedAttrs) {
+      open += value === '' ? ` ${name}` : ` ${name}="${escapeAttr(value)}"`;
     }
     pushSSRStatic(parts, open);
 
@@ -844,7 +906,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
         } else if (name === 'textContent' || name === 'innerText') {
           textContentExpr = op.expr;
         } else if (hasSpread) {
-          addSource(Object.hasOwn(HTML_NAMES, name) ? HTML_NAMES[name]! : name, op.expr);
+          addSource(name, op.expr);
         } else if (name === 'class' || name === 'className') {
           addServerImport(state, '_ssrClass');
           parts.push(t.callExpression(t.identifier('_ssrClass'), [op.expr]));

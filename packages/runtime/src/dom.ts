@@ -134,12 +134,17 @@ export function _setStyle(el: HTMLElement, value: unknown): void {
   }
 }
 
-/** Specialized compiler helper for plain HTML attributes (`data-*`, `aria-*`). */
+/**
+ * Specialized compiler helper for plain HTML attributes (`data-*`, `aria-*`).
+ * A boolean adds or removes the attribute, as in `[data-active]`. But ARIA needs
+ * "true" or "false": without `aria-pressed`, a button is not a toggle button.
+ */
 export function _setAttr(el: HTMLElement, key: string, value: unknown): void {
-  if (value == null || value === false) {
+  const isAria = key.startsWith('aria-');
+  if (value == null || (value === false && !isAria)) {
     el.removeAttribute(key);
   } else {
-    el.setAttribute(key, value === true ? '' : String(value));
+    el.setAttribute(key, value === true && !isAria ? '' : String(value));
   }
 }
 
@@ -388,19 +393,11 @@ export function _setProp(
       // The setter rejected the value.
     }
     if (!written) _setAttr(el, key, value === true ? 'true' : value);
-  } else if (typeof value === 'boolean') {
-    if (value) {
-      el.setAttribute(key, '');
-    } else {
-      el.removeAttribute(key);
-    }
-  } else if (value == null) {
-    el.removeAttribute(key);
-  } else if (key === 'xlink:href') {
+  } else if (key === 'xlink:href' && value != null && typeof value !== 'boolean') {
     // Browsers ignore it without its namespace.
     el.setAttributeNS('http://www.w3.org/1999/xlink', key, String(value));
   } else {
-    el.setAttribute(key, String(value));
+    _setAttr(el, key, value);
   }
 }
 
@@ -825,62 +822,119 @@ function isEventPropKey(key: string): boolean {
   return c >= 65 && c <= 90;
 }
 
+const ATTRIBUTE_NAMES: Record<string, string> = {
+  className: 'class',
+  htmlFor: 'for',
+  acceptCharset: 'accept-charset',
+  httpEquiv: 'http-equiv',
+};
+
+/** The name to compare attributes by. The compiler spells them in the same way in `namesTakenBy`. */
+function attributeName(key: string, svg: boolean): string {
+  const name = Object.hasOwn(ATTRIBUTE_NAMES, key) ? ATTRIBUTE_NAMES[key]! : key;
+  return svg ? _svgAttributeName(name) : name.toLowerCase();
+}
+
+type SpreadProps = Readonly<Record<string, unknown>> | null | undefined;
+
 /**
  * Spread an object of props onto an element, with reactive support.
  *
  * Event handlers (onClick, onInput, ...) are swapped via remove/addEventListener
  * each time props change, so repeated spread updates don't accumulate listeners.
  * Non-handler props fall through to `_setProp`. The compiler passes `svg` for
- * SVG elements, whose attributes can have another name in JSX.
+ * SVG elements, whose attributes can have another name in JSX, and in `later` the
+ * names of the attributes that come after the spread, which it must not set.
  */
-export function _spread(
+export function _spread(el: HTMLElement, accessor: () => SpreadProps, svg = false, later = ''): void {
+  _spreads(el, () => [accessor()], svg, later);
+}
+
+/**
+ * Like `_spread`, for several objects. The last one that has an attribute sets
+ * it, also when they change. The handlers and refs of all are used.
+ */
+export function _spreads(
   el: HTMLElement,
-  accessor: () => Readonly<Record<string, unknown>>,
+  accessor: () => readonly SpreadProps[],
   svg = false,
+  later = '',
 ): void {
   // Track the last handler attached per event name and last value applied per
   // non-event prop so unchanged props skip DOM writes and dropped handlers are
   // removed cleanly.
-  const attached = new Map<string, EventListener>();
+  const attached: Map<string, EventListener>[] = [];
+  const refs: unknown[] = [];
   const prevProps = new Map<string, unknown>();
+  const laterNames = later ? later.split(' ') : [];
   let leftovers = hydration?.takeLeftovers(el);
 
   const apply = (): void => {
-    const props = accessor();
-    if (leftovers) {
-      hydration!.applyLeftovers(el, leftovers, props, svg);
-      leftovers = undefined;
-    }
-    const seenEvents = attached.size > 0 ? new Set<string>() : null;
-
-    for (const key in props) {
-      if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
-      const value = props[key];
-      if (isEventPropKey(key)) {
-        const eventName = key.slice(2).toLowerCase();
-        seenEvents?.add(eventName);
-        const prev = attached.get(eventName);
-        if (prev === value) continue;
-        if (prev) el.removeEventListener(eventName, prev);
-        if (typeof value === 'function') {
-          el.addEventListener(eventName, value as EventListener);
-          attached.set(eventName, value as EventListener);
-        } else {
-          attached.delete(eventName);
+    const sources = accessor();
+    let owners: Map<string, number> | undefined;
+    if (leftovers || sources.length > 1) {
+      owners = new Map();
+      for (let i = 0; i < sources.length; i++) {
+        for (const key in sources[i]) {
+          if (!Object.prototype.hasOwnProperty.call(sources[i], key)) continue;
+          const name = attributeName(key, svg);
+          if (!laterNames.includes(name)) owners.set(name, i);
         }
-      } else {
-        if (prevProps.has(key) && Object.is(prevProps.get(key), value)) continue;
-        prevProps.set(key, value);
-        _setProp(el, svg ? _svgAttributeName(key) : key, value);
       }
     }
+    if (leftovers) {
+      hydration!.applyLeftovers(el, leftovers, owners!.keys());
+      leftovers = undefined;
+    }
 
-    // Any handler registered last run but omitted this run must be removed.
-    if (seenEvents) {
-      for (const [eventName, handler] of attached) {
-        if (!seenEvents.has(eventName)) {
-          el.removeEventListener(eventName, handler);
-          attached.delete(eventName);
+    for (let i = 0; i < sources.length; i++) {
+      const props = sources[i];
+      const handlers = attached[i] ??= new Map<string, EventListener>();
+      const seenEvents = handlers.size > 0 ? new Set<string>() : null;
+
+      for (const key in props) {
+        if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
+        if (isEventPropKey(key)) {
+          const value = props[key];
+          const eventName = key.slice(2).toLowerCase();
+          seenEvents?.add(eventName);
+          const prev = handlers.get(eventName);
+          if (prev === value) continue;
+          if (prev) el.removeEventListener(eventName, prev);
+          if (typeof value === 'function') {
+            el.addEventListener(eventName, value as EventListener);
+            handlers.set(eventName, value as EventListener);
+          } else {
+            handlers.delete(eventName);
+          }
+        } else if (key === 'ref') {
+          const value = props[key];
+          if (Object.is(refs[i], value)) continue;
+          refs[i] = value;
+          _setProp(el, key, value);
+        } else {
+          const name = attributeName(key, svg);
+          if (laterNames.includes(name) || (owners && owners.get(name) !== i)) continue;
+          const value = props[key];
+          const prev = prevProps.get(name);
+          if (Object.is(prev, value) && prevProps.has(name)) continue;
+          prevProps.set(name, value);
+          // An object only sets its own declarations, and would keep those of
+          // the style that it replaces.
+          if (name === 'style' && value && typeof value === 'object' && (!prev || typeof prev !== 'object')) {
+            _setStyle(el, null);
+          }
+          _setProp(el, svg ? _svgAttributeName(key) : key, value);
+        }
+      }
+
+      // Any handler registered last run but omitted this run must be removed.
+      if (seenEvents) {
+        for (const [eventName, handler] of handlers) {
+          if (!seenEvents.has(eventName)) {
+            el.removeEventListener(eventName, handler);
+            handlers.delete(eventName);
+          }
         }
       }
     }
