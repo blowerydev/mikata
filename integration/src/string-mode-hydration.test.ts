@@ -16,7 +16,9 @@ const helpers = `
   const Wrap = (props) => <div>{props.children}<hr /></div>;
   const Row = (props) => <tr><td>{props.x}</td></tr>;
 `;
-const scope = { ...runtime, n: () => 1 };
+// Its branch has several roots, and all of them are empty.
+const EMPTY_BRANCH = "{[show(() => true, () => <>{none()}{none()}</>), '']}";
+const scope = { ...runtime, n: () => 1, none: () => '' };
 const visible = (element: Element) => element.innerHTML.replace(/<!--.*?-->|<\/?mkt-slot[^>]*>/g, '');
 
 const groups: [open: string, close: string, parts: string[], last: string[]][] = [
@@ -30,13 +32,13 @@ const groups: [open: string, close: string, parts: string[], last: string[]][] =
   ['<table><tbody>', '</tbody></table>', [
     '<Row x="1" />', '<tr><td>{n()}a</td></tr>', '{[1, 2].map((x) => <tr><td>{x}</td></tr>)}',
     '{show(() => true, () => <><tr><td>s</td></tr><tr><td>t</td></tr></>)}',
-    '{each(() => [1, 2], (x) => <><tr><td>{x}</td></tr><tr><td>y</td></tr></>)}',
+    '{each(() => [1, 2], (x) => <><tr><td>{x}</td></tr><tr><td>y</td></tr></>)}', EMPTY_BRANCH,
   ], ['', '<Row x="2" />']],
   ['<select>', '</select>', [
-    '<option>{n()}!</option>', '{[1, 2].map((x) => <option>{x}!</option>)}', '{each(() => [1, 2], (x) => <option>{x}</option>)}',
+    '<option>{n()}!</option>', '{[1, 2].map((x) => <option>{x}!</option>)}', '{each(() => [1, 2], (x) => <option>{x}</option>)}', EMPTY_BRANCH,
   ], ['', '<option>z</option>']],
   ['<svg>', '</svg>', [
-    '{show(() => true, () => <><circle r="1" /><circle r="2" /></>)}', '<text>{n()}!</text>', '{[1, 2].map((x) => <path d="M0" />)}',
+    '{show(() => true, () => <><circle r="1" /><circle r="2" /></>)}', '<text>{n()}!</text>', '{[1, 2].map((x) => <path d="M0" />)}', EMPTY_BRANCH,
   ], ['', '<path />']],
 ];
 

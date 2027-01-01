@@ -61,6 +61,8 @@ export function moveNode(parent: Node, node: Node, before: Node | null): void {
   else target.insertBefore(node, before);
 }
 
+const SLOT_START = /^mkt-slot(?= |$)/;
+
 const isSlotEnd = (node: Node | null): boolean =>
   node?.nodeType === 8 && (node as Comment).data === '/mkt-slot';
 
@@ -73,7 +75,11 @@ function restoreSlots(parent: Element): void {
   for (let node = parent.firstChild; node; ) {
     const next: ChildNode | null = node.nextSibling;
     const tag = node.nodeType === 8 ? (node as Comment).data : '';
-    if (tag === 'mkt-slot' && target === parent && next && isSlotEnd(next.nextSibling)) {
+    if (
+      tag === 'mkt-slot' && target === parent && next && isSlotEnd(next.nextSibling) &&
+      // The end is that of an empty slot in this one.
+      !(next.nodeType === 8 && SLOT_START.test((next as Comment).data))
+    ) {
       // Most often text. It is one node already, now that it is parsed apart from other text.
       const end = next.nextSibling!;
       const after = end.nextSibling;
@@ -82,7 +88,7 @@ function restoreSlots(parent: Element): void {
       node = after;
       continue;
     }
-    if (/^mkt-slot(?= |$)/.test(tag)) {
+    if (SLOT_START.test(tag)) {
       // `mkt-slot div` stands for a `<div>` that the runtime made, not for a slot.
       const isDiv = /^mkt-slot div(?= |$)/.test(tag);
       const slot = document.createElement(isDiv ? 'div' : 'mkt-slot');
@@ -107,11 +113,6 @@ function restoreSlots(parent: Element): void {
   }
 }
 
-/**
- * Begin a hydration pass with `root` (the container the user handed to
- * `hydrate`) as the top-level parent. All `adoptNext` calls until
- * `endHydration()` pop from this parent's children first.
- */
 /** In development: whether the server's HTML was not what the client renders. */
 let repaired = false;
 
@@ -124,6 +125,11 @@ export function isRepaired(): boolean {
   return repaired;
 }
 
+/**
+ * Begin a hydration pass with `root` (the container the user handed to
+ * `hydrate`) as the top-level parent. All `adoptNext` calls until
+ * `endHydration()` pop from this parent's children first.
+ */
 export function beginHydration(root: Node): void {
   if (__DEV__) repaired = false;
   for (const parent of (root as Element).querySelectorAll(`[${SLOTS_ATTRIBUTE}]`)) restoreSlots(parent);
