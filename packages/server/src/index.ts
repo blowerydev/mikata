@@ -663,6 +663,7 @@ export {
   _ssrAttr,
   _ssrSpread,
   _ssrAttrs,
+  _ssrTextarea,
   _ssrComponent,
   _ssrMergeProps,
   _isSSRHtml,

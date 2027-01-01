@@ -185,7 +185,8 @@ function unsetProp(el: HTMLElement, key: string, value: null | undefined): void 
   const before = props[key];
   const names = Object.hasOwn(DEFAULT_NAMES, key) ? DEFAULT_NAMES : ATTRIBUTE_NAMES;
   const attribute = Object.hasOwn(names, key) ? names[key]! : key;
-  const hadAttribute = el.hasAttribute(attribute);
+  // The HTML of the server has the value of a textarea as its text.
+  const hadValue = tag === 'textarea' ? !!el.textContent : el.hasAttribute(attribute);
   const assign = (next: unknown): void => {
     try {
       Reflect.set(el, key, next);
@@ -209,7 +210,7 @@ function unsetProp(el: HTMLElement, key: string, value: null | undefined): void 
   }
   const isTyped = key === 'value' && (tag === 'input' || tag === 'textarea' || tag === 'select');
   // The user may have typed before hydration, in an input that the server gave no value.
-  if (isTyped && tag !== 'select' && isHydrating() && !hadAttribute) return;
+  if (isTyped && tag !== 'select' && isHydrating() && !hadValue) return;
   if ((isTyped || key === 'innerText' || (key === 'defaultValue' && tag === 'textarea')) && props[key] !== '') {
     assign('');
     remove();

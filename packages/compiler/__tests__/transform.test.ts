@@ -694,6 +694,13 @@ describe('SSR string-emitter target (generate: "ssr")', () => {
     expect(output).toContain('_ssrAttrs(false, { "class": "a" }, a, { "id": id() }, b, { "hidden": false })');
   });
 
+  it('writes the value of a textarea as its text', () => {
+    const code = (jsx: string) => transformSSR(`const el = ${jsx};`).replace(/\s+/g, ' ');
+    expect(code('<textarea rows={2} value={v()} />')).toContain('<textarea rows="2"${_ssrTextarea("", { "value": v() })}</textarea>');
+    expect(code('<textarea {...rest}>{v()}</textarea>')).toMatch(/_ssrTextarea\(`\$\{_ssr\w+\(v\(\)\)\}`, rest\)/);
+    expect(code('<textarea rows={2}>fixed</textarea>')).toContain('<textarea rows=\\"2\\">fixed</textarea>');
+  });
+
   it('bakes static nested trees into a single _ssr string without _template or runtime imports', () => {
     const output = transformSSR(
       `const el = <article class="card"><h1>Hello</h1><p>Static body</p></article>;`,

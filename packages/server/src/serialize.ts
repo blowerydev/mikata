@@ -151,6 +151,7 @@ function serializeElement(el: SElement): string {
       if (isEventAttrName(k)) continue;
       // Names are written unescaped; never emit one that could break out.
       if (!isValidAttributeName(k)) continue;
+      if (k === 'value' && tag === 'textarea') continue;
       out += v === '' ? ` ${k}` : ` ${k}="${escapeAttr(String(v))}"`;
     }
   }
@@ -170,6 +171,10 @@ function serializeElement(el: SElement): string {
     return `${out}>${escapeRawText(tag, el.textContent)}</${tag}>`;
   }
 
+  if (tag === 'textarea') {
+    const value = el.getAttribute('value');
+    return `${out}>${textareaText(value === null ? serializeTextOnly(el) : escapeText(value))}</textarea>`;
+  }
   if (TEXT_ONLY_ELEMENTS.has(tag)) return `${out}>${serializeTextOnly(el)}</${tag}>`;
 
   let content = '';
@@ -193,6 +198,14 @@ function serializeElement(el: SElement): string {
   // Lets hydration find the comments without a search through the page.
   if (hasComments) out += ' data-mkt-slots';
   return `${out}>${content}</${tag}>`;
+}
+
+/**
+ * `text` as the content of a `<textarea>`, which is where HTML has its value: it
+ * has no `value` attribute. The HTML parser drops a line break at the start.
+ */
+export function textareaText(text: string): string {
+  return /^[\r\n]/.test(text) ? `\n${text}` : text;
 }
 
 /** The content of a `<title>` or `<textarea>`, without the slots and comments that would show as text. */

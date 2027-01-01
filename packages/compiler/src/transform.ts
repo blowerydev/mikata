@@ -913,7 +913,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           rawInnerHtmlExpr = op.expr;
         } else if (name === 'textContent' || name === 'innerText') {
           textContentExpr = op.expr;
-        } else if (hasSpread) {
+        } else if (hasSpread || (tag === 'textarea' && (name === 'value' || name === 'defaultValue'))) {
           addSource(name, op.expr);
         } else if (name === 'class' || name === 'className') {
           addServerImport(state, '_ssrClass');
@@ -931,21 +931,31 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
       }
     }
 
-    if (hasSpread) {
-      addServerImport(state, '_ssrAttrs');
-      parts.push(t.callExpression(t.identifier('_ssrAttrs'), [t.booleanLiteral(plan.svg), ...sources]));
-    }
-    pushSSRStatic(parts, '>');
-    if (VOID_ELEMENTS.has(tag)) return;
-
+    const content: SSRPart[] = [];
     if (rawInnerHtmlExpr) {
-      parts.push(t.logicalExpression('??', rawInnerHtmlExpr, t.stringLiteral('')));
+      content.push(t.logicalExpression('??', rawInnerHtmlExpr, t.stringLiteral('')));
     } else if (textContentExpr) {
       addServerImport(state, '_ssrEscape');
-      parts.push(t.callExpression(t.identifier('_ssrEscape'), [textContentExpr]));
+      content.push(t.callExpression(t.identifier('_ssrEscape'), [textContentExpr]));
     } else {
       for (let i = 0; i < plan.children.length; i++) {
-        emitPlanSSR(plan.children[i]!, parts, state, scope, tag);
+        emitPlanSSR(plan.children[i]!, content, state, scope, tag);
+      }
+    }
+
+    if (tag === 'textarea' && (sources.length || content.some((part) => typeof part !== 'string'))) {
+      addServerImport(state, '_ssrTextarea');
+      parts.push(t.callExpression(t.identifier('_ssrTextarea'), [buildSSRExpr(content), ...sources]));
+    } else {
+      if (hasSpread) {
+        addServerImport(state, '_ssrAttrs');
+        parts.push(t.callExpression(t.identifier('_ssrAttrs'), [t.booleanLiteral(plan.svg), ...sources]));
+      }
+      pushSSRStatic(parts, '>');
+      if (VOID_ELEMENTS.has(tag)) return;
+      for (const part of content) {
+        if (typeof part === 'string') pushSSRStatic(parts, part);
+        else parts.push(part);
       }
     }
     pushSSRStatic(parts, `</${tag}>`);

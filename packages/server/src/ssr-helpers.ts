@@ -8,7 +8,7 @@
 
 import { _attributeValue, _svgAttributeName } from '@mikata/runtime';
 import { isSafeStyleValue, isValidAttributeName, SHtml, type SNode } from './dom-shim';
-import { escapeAttr, escapeText, serializeNode } from './serialize';
+import { escapeAttr, escapeText, serializeNode, textareaText } from './serialize';
 
 const SSR_HTML_BRAND = Symbol.for('mikata:ssr-html');
 
@@ -192,13 +192,14 @@ export function _ssrSpread(props: Record<string, unknown> | null | undefined, sv
   return out;
 }
 
+type Attributes = Record<string, unknown> | null | undefined;
+
 /**
- * All attributes of an element with a spread, from objects of them in the order
- * of the source. The last one of a name counts, where the HTML parser would take
- * the first. But a default does not replace a value.
+ * The last attribute of each name, where the HTML parser would take the first. But
+ * a default does not replace a value.
  */
-export function _ssrAttrs(svg: boolean, ...sources: (Record<string, unknown> | null | undefined)[]): string {
-  const attributes = new Map<string, string>();
+function mergeAttributes(svg: boolean, sources: Attributes[]): Map<string, [name: string, value: unknown]> {
+  const attributes = new Map<string, [name: string, value: unknown]>();
   const values = new Set<string>();
   for (const source of sources) {
     for (const key in source) {
@@ -208,12 +209,32 @@ export function _ssrAttrs(svg: boolean, ...sources: (Record<string, unknown> | n
       if (!svg) attribute = attribute.toLowerCase();
       if (name !== 'defaultValue' && name !== 'defaultChecked') values.add(attribute);
       else if (values.has(attribute)) continue;
-      attributes.set(attribute, _ssrAttr(name, source[key]));
+      attributes.set(attribute, [name, source[key]]);
     }
   }
+  return attributes;
+}
+
+function writeAttributes(attributes: Map<string, [name: string, value: unknown]>): string {
   let out = '';
-  for (const attribute of attributes.values()) out += attribute;
+  for (const [name, value] of attributes.values()) out += _ssrAttr(name, value);
   return out;
+}
+
+/** All attributes of an element with a spread, from objects of them in the order of the source. */
+export function _ssrAttrs(svg: boolean, ...sources: Attributes[]): string {
+  return writeAttributes(mergeAttributes(svg, sources));
+}
+
+/**
+ * The rest of a `<textarea>` after its fixed attributes, up to its end tag. Its
+ * value is its text. `content` is the HTML of its children, for when it has none.
+ */
+export function _ssrTextarea(content: string, ...sources: Attributes[]): string {
+  const attributes = mergeAttributes(false, sources);
+  const value = attributes.get('value')?.[1];
+  attributes.delete('value');
+  return `${writeAttributes(attributes)}>${textareaText(value == null ? content : escapeText(value))}`;
 }
 
 /** Invoke a component function directly in SSR string-emitter mode. */

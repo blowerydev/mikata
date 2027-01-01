@@ -1030,6 +1030,8 @@ function parseHTMLInto(html: string, parent: SNode): void {
         continue;
       }
       stack.push(el);
+      // A line break right after these is not part of the text.
+      if (html[i] === '\n' && /^(?:textarea|pre)$/i.test(tag)) i++;
       continue;
     }
 
