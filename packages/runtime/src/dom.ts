@@ -424,6 +424,23 @@ export function _ref<T extends Element>(el: T, ref: (el: T) => void): void {
 }
 
 /**
+ * Select the options of a `<select>` whose value is in `value`, all of them if it is
+ * an array. As the default, they get the `selected` attribute, like in the
+ * server's HTML. It is left alone where it is right: what the user chose stays.
+ */
+function selectOptions(el: HTMLSelectElement, value: unknown, isDefault: boolean): void {
+  const property = isDefault ? 'defaultSelected' : 'selected';
+  const isMany = Array.isArray(value);
+  const values: string[] = value == null ? [] : isMany ? value.map(String) : [String(value)];
+  let isFound = false;
+  for (const option of el.options) {
+    const isSelected: boolean = (isMany || !isFound) && values.includes(option.value);
+    isFound ||= isSelected;
+    if (option[property] !== isSelected) option[property] = isSelected;
+  }
+}
+
+/**
  * Set a property/attribute on an element.
  * Handles the common cases: className, style, boolean attrs, etc.
  */
@@ -452,6 +469,12 @@ export function _setProp(
       );
     }
     (el as any)[key] = value ?? '';
+  } else if (
+    (key === 'defaultValue' || (key === 'value' && Array.isArray(value))) &&
+    el.localName === 'select' && 'options' in el
+  ) {
+    // The DOM has neither for a `<select>`. The server's elements have no `options`, and take both.
+    selectOptions(el as HTMLSelectElement, value, key === 'defaultValue');
   } else if (value == null && key in el) {
     unsetProp(el, key, value);
   } else if (key in el) {

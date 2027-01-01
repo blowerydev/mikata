@@ -447,6 +447,8 @@ export class SElement extends SNode {
   private _style: SStyle | null = null;
   // Kept apart from `_attrs`; the serializer emits it as `class`.
   private _className: string | null = null;
+  /** The value of a `<select>`. HTML has it on the options. Only there if it was set. */
+  declare _selected?: unknown;
 
   constructor(tag: string, lowerTag?: string) {
     super();
@@ -630,6 +632,7 @@ export class SElement extends SNode {
       clone._attrs = new Map(this._attrs);
     }
     clone._className = this._className;
+    if (this._selected !== undefined) clone._selected = this._selected;
     if (this._style) {
       clone._style = this._style._clone();
     }
@@ -746,6 +749,18 @@ const DEFAULTS: Record<string, Record<string, string | number>> = {
 const defaultOf = (el: SElement, name: string): string | number | undefined =>
   DEFAULTS[name]?.[el._lowerTag] ?? DEFAULTS[name]?.['*'];
 reflect(REFLECTED_STRINGS, (el, name) => el.getAttribute(name) ?? defaultOf(el, name) ?? '', setString);
+/** `value` and `defaultValue`, which are not an attribute of a `<select>`. */
+for (const property of ['value', 'defaultValue']) {
+  const { get, set } = Object.getOwnPropertyDescriptor(SElement.prototype, property)!;
+  Object.defineProperty(SElement.prototype, property, {
+    configurable: true,
+    get(this: SElement) { return this._lowerTag === 'select' ? String(this._selected ?? '') : get!.call(this); },
+    set(this: SElement, value: unknown) {
+      if (this._lowerTag === 'select') this._selected = value;
+      else set!.call(this, value);
+    },
+  });
+}
 reflect(REFLECTED_FLAGS, (el, name) => el.getAttribute(name) === 'true', setString);
 reflect(
   REFLECTED_NUMBERS,
@@ -1103,7 +1118,7 @@ function parseOpenTag(raw: string): { tag: string; attrs: Array<[string, string]
   return { tag, attrs, selfClosing };
 }
 
-function unescapeEntities(s: string): string {
+export function unescapeEntities(s: string): string {
   if (s.indexOf('&') < 0) return s;
   // Numeric character references first (decimal and hex) so text copied
   // from syntax-highlighted output (Shiki emits `&#x3C;` for `<`)

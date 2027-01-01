@@ -658,12 +658,27 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     stmts: BabelTypes.Statement[],
     mkUid: () => BabelTypes.Identifier
   ): void {
-    if (plan.deferredOps.some((op) => op.kind === 'spread')) {
-      emitSpreads(plan, elementId, state, stmts);
-    } else {
-      for (const op of plan.deferredOps) emitOp(op, elementId, state, stmts);
-    }
+    const emitAttributes = (): void => {
+      if (plan.deferredOps.some((op) => op.kind === 'spread')) {
+        emitSpreads(plan, elementId, state, stmts);
+      } else {
+        for (const op of plan.deferredOps) emitOp(op, elementId, state, stmts);
+      }
+    };
+    // The value of a `<select>` is one of its options, so they have to be there.
+    const isSelect = plan.tag === 'select';
+    if (!isSelect) emitAttributes();
+    emitChildren(plan, elementId, state, stmts, mkUid);
+    if (isSelect) emitAttributes();
+  }
 
+  function emitChildren(
+    plan: ElementPlan,
+    elementId: BabelTypes.Identifier,
+    state: PluginState,
+    stmts: BabelTypes.Statement[],
+    mkUid: () => BabelTypes.Identifier
+  ): void {
     // Text-bake fast path: element with exactly one dynamic child whose
     // template node is the baked whitespace Text. Walk to firstChild and
     // assign `.data` directly — one DOM op, no allocations. For reactive
@@ -913,7 +928,7 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
           rawInnerHtmlExpr = op.expr;
         } else if (name === 'textContent' || name === 'innerText') {
           textContentExpr = op.expr;
-        } else if (hasSpread || (tag === 'textarea' && (name === 'value' || name === 'defaultValue'))) {
+        } else if (hasSpread || ((tag === 'textarea' || tag === 'select') && (name === 'value' || name === 'defaultValue'))) {
           addSource(name, op.expr);
         } else if (name === 'class' || name === 'className') {
           addServerImport(state, '_ssrClass');
@@ -946,6 +961,9 @@ export function mikataJSXPlugin({ types: t }: { types: typeof BabelTypes }): Plu
     if (tag === 'textarea' && (sources.length || content.some((part) => typeof part !== 'string'))) {
       addServerImport(state, '_ssrTextarea');
       parts.push(t.callExpression(t.identifier('_ssrTextarea'), [buildSSRExpr(content), ...sources]));
+    } else if (tag === 'select' && sources.length) {
+      addServerImport(state, '_ssrSelect');
+      parts.push(t.callExpression(t.identifier('_ssrSelect'), [buildSSRExpr(content), ...sources]));
     } else {
       if (hasSpread) {
         addServerImport(state, '_ssrAttrs');

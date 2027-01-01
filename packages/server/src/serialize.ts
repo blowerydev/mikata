@@ -12,6 +12,7 @@ import {
   isRawTextElement,
   isValidAttributeName,
   VOID_ELEMENTS,
+  unescapeEntities,
   type SNode,
   type SElement,
   type SText,
@@ -195,10 +196,38 @@ function serializeElement(el: SElement): string {
     const id = escapeAttr(el.getAttribute('id')!);
     return `<template id="${id}"></template>${content}<template id="${id}_end"></template>`;
   }
+  if (tag === 'select' && el._selected != null) content = markSelected(content, el._selected);
   // Lets hydration find the comments without a search through the page.
   if (hasComments) out += ' data-mkt-slots';
   return `${out}>${content}</${tag}>`;
 }
+
+/**
+ * Mark the options with `value` in the HTML of a `<select>`, which has no `value`
+ * attribute: the first one, or for an array all of them. Without such an option,
+ * nothing changes.
+ */
+export function markSelected(html: string, value: unknown): string {
+  const isMany = Array.isArray(value);
+  const values: string[] = isMany ? value.map(String) : [String(value)];
+  let isFound = false;
+  const marked = html.replace(OPTION, (match, attributes: string | undefined, content: string) => {
+    if (attributes === undefined) return match;
+    const all = [...attributes.matchAll(ATTRIBUTE)];
+    const own = all.find(([, name]) => name === 'value');
+    const optionValue = unescapeEntities(own ? own[2] ?? '' : content.replace(MARKUP, ''));
+    const isSelected = (isMany || !isFound) && values.includes(own ? optionValue : collapseSpaces(optionValue));
+    isFound ||= isSelected;
+    const others = all.filter(([, name]) => name !== 'selected').map(([text]) => text).join('');
+    return `<option${others}${isSelected ? ' selected' : ''}>${content}</option>`;
+  });
+  return isFound ? marked : html;
+}
+
+const OPTION = /<!--[^]*?-->|<option(?=[\s>])((?:"[^"]*"|[^">])*)>([^]*?)<\/option>/g;
+const ATTRIBUTE = /\s([^\s"=]+)(?:="([^"]*)")?/g;
+const MARKUP = /<!--[^]*?-->|<[^>]*>/g;
+const collapseSpaces = (text: string): string => text.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
 
 /**
  * `text` as the content of a `<textarea>`, which is where HTML has its value: it

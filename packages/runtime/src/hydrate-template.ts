@@ -64,6 +64,8 @@ function toSkeleton(root: Node, dynamic: Record<number, string>): Skeleton {
     // The DOM of the server has no `attributes`.
     const fixed = [...(element.attributes ?? [])].filter(({ name }) => !names.has(name.toLowerCase()));
     for (const { name } of fixed) names.add(name.toLowerCase());
+    // The server writes the value of a `<select>` on its options.
+    if (element.localName === 'option') names.add('selected');
     const children: Skeleton['children'] = [];
     for (let child = element.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === 1) children.push(visit(child as Element));

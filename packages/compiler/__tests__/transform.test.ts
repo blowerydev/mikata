@@ -598,6 +598,12 @@ describe('literal attributes with a DOM name', () => {
     expect(output).toContain(`${args})`);
   });
 
+  it('sets the value of a select when its options are there', () => {
+    const output = transform('const el = <select value={v()}>{list().map((x) => <option>{x}</option>)}</select>;');
+    expect(output.indexOf('_insert(')).toBeGreaterThan(0);
+    expect(output.indexOf('"value", v()')).toBeGreaterThan(output.indexOf('_insert('));
+  });
+
   it('keeps CSS in a <style> element unescaped', () => {
     expect(transform(`const el = <style>{"a > b {}"}</style>;`)).toContain('<style>a > b {}</style>');
   });
@@ -692,6 +698,11 @@ describe('SSR string-emitter target (generate: "ssr")', () => {
   it('keeps the order of the source for the attributes of an element with a spread', () => {
     const output = transformSSR('const el = <p class="a" {...a} id={id()} {...b} hidden={false} />;').replace(/\s+/g, ' ');
     expect(output).toContain('_ssrAttrs(false, { "class": "a" }, a, { "id": id() }, b, { "hidden": false })');
+  });
+
+  it('marks the options that a select has as its value', () => {
+    expect(transformSSR('const el = <select id="s" value={v()}><option>a</option></select>;').replace(/\s+/g, ' '))
+      .toContain('<select id="s"${_ssrSelect("<option>a</option>", { "value": v() })}</select>');
   });
 
   it('writes the value of a textarea as its text', () => {

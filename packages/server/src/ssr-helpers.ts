@@ -8,7 +8,7 @@
 
 import { _attributeValue, _svgAttributeName } from '@mikata/runtime';
 import { isSafeStyleValue, isValidAttributeName, SHtml, type SNode } from './dom-shim';
-import { escapeAttr, escapeText, serializeNode, textareaText } from './serialize';
+import { escapeAttr, escapeText, markSelected, serializeNode, textareaText } from './serialize';
 
 const SSR_HTML_BRAND = Symbol.for('mikata:ssr-html');
 
@@ -235,6 +235,14 @@ export function _ssrTextarea(content: string, ...sources: Attributes[]): string 
   const value = attributes.get('value')?.[1];
   attributes.delete('value');
   return `${writeAttributes(attributes)}>${textareaText(value == null ? content : escapeText(value))}`;
+}
+
+/** Like `_ssrTextarea`, for a `<select>`, whose value is on its options. */
+export function _ssrSelect(content: string, ...sources: Attributes[]): string {
+  const attributes = mergeAttributes(false, sources);
+  const value = attributes.get('value')?.[1];
+  attributes.delete('value');
+  return `${writeAttributes(attributes)}>${value == null ? content : markSelected(content, value)}`;
 }
 
 /** Invoke a component function directly in SSR string-emitter mode. */
