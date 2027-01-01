@@ -14,6 +14,7 @@
     "bench:compiler": "vitest bench --run --config bench/vitest.config.ts bench/compiler.bench.ts",
     "bench:compare": "vitest bench --run --config bench/vitest.config.ts --compare bench-baseline.json",
     "bench:form": "vitest bench --run --config bench/vitest.config.ts bench/form.bench.ts",
+    "bench:hydration": "vitest bench --run --config bench/vitest.config.ts bench/hydration.bench.ts",
     "bench:i18n": "vitest bench --run --config bench/vitest.config.ts bench/i18n.bench.ts",
     "bench:icons": "vitest bench --run --config bench/vitest.config.ts bench/icons.bench.ts",
     "bench:frameworks": "tsx --conditions=production bench/frameworks/run.ts",
