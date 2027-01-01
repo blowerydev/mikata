@@ -7,6 +7,7 @@
  * else reaches it through `hydration`, which is set whenever `isHydrating()`.
  */
 
+import { _noteHydrating } from '@mikata/reactivity';
 import type { hydrationCode } from './hydration-code';
 
 export type Hydration = ReturnType<typeof hydrationCode>;
@@ -37,6 +38,7 @@ export function isHydrating(): boolean {
 
 export function setHydrating(value: boolean): void {
   hydrating = value;
+  if (__DEV__) _noteHydrating(value);
 }
 
 /**

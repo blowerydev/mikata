@@ -16,7 +16,7 @@ export {
 } from './scope';
 export { createSelector } from './selector';
 export { flushSync } from './scheduler';
-export { suppressLeakTracking } from './leak-detector';
+export { suppressLeakTracking, _noteHydrating } from './leak-detector';
 export type { Signal, ReadSignal, WriteSignal, SignalOptions } from './signal';
 export type { ComputedOptions } from './computed';
 export type { Scope } from './scope';

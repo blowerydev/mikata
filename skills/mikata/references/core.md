@@ -607,6 +607,8 @@ function ProfileForm() {
 
 Text and textarea bindings write on `input`. Checkboxes, radios, and selects write on `change`. Number inputs read `valueAsNumber` and coerce `NaN` to `0`.
 
+A select keeps its value when its options load or change later, unless the user chose another one. With `multiple`, its `value` and `defaultValue` take an array.
+
 ### Manual control is always available
 
 `model()` is only a convenience. Use explicit attributes and handlers when you need custom parsing, validation timing, or browser behavior.

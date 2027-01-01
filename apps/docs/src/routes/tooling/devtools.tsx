@@ -208,7 +208,8 @@ export default function DevTools() {
         console reports a possible subscription leak. Return a cleanup function,
         call <code>onCleanup()</code>, or use{' '}
         <Link to="/core/props-lifecycle">useEventListener, useInterval or
-        useTimeout</Link>, which clean up for you.
+        useTimeout</Link>, which clean up for you. Listeners on elements that
+        the effect creates do not count, as they go away together.
       </p>
 
       <h2>For integrations</h2>

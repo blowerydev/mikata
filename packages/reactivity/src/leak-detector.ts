@@ -41,6 +41,25 @@ export function resetLeakReports(): void {
   reported = new WeakSet();
 }
 
+let isHydrating = false;
+
+/** For the runtime: whether the elements in the page are being taken over by the components that made them. */
+export function _noteHydrating(value: boolean): void {
+  isHydrating = value;
+}
+
+/**
+ * Whether `target` goes away with what the effect renders, and its listeners with
+ * it: an element that is not in the page yet. When the effect runs again for the
+ * same one, it is in the page.
+ */
+function isNewElement(target: EventTarget | undefined): boolean {
+  const element = target as Element | undefined;
+  if (element?.nodeType !== 1) return false;
+  const page = element.ownerDocument;
+  return !element.isConnected || (isHydrating && element !== page.body && element !== page.documentElement);
+}
+
 function installPatches(): void {
   if (patched) return;
   patched = true;
@@ -49,7 +68,7 @@ function installPatches(): void {
     const origAdd = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (this: EventTarget, ...args: Parameters<EventTarget['addEventListener']>): void {
       const top = frameStack[frameStack.length - 1];
-      if (top && suppressionDepth === 0) top.addListenerCount++;
+      if (top && suppressionDepth === 0 && !isNewElement(this)) top.addListenerCount++;
       return origAdd.apply(this, args);
     } as EventTarget['addEventListener'];
   }

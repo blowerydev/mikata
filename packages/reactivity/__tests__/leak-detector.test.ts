@@ -8,6 +8,9 @@ import { resetLeakReports, suppressLeakTracking } from '../src/leak-detector';
 // @ts-expect-error - define __DEV__ for tests
 globalThis.__DEV__ = true;
 
+/** An element that stays when the effect ends. */
+const inPage = () => document.body.appendChild(document.createElement('div'));
+
 describe('leak-detector', () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
 
@@ -18,6 +21,7 @@ describe('leak-detector', () => {
 
   afterEach(() => {
     warnSpy.mockRestore();
+    document.body.textContent = '';
   });
 
   it('warns when an effect calls setTimeout without cleanup', () => {
@@ -63,7 +67,7 @@ describe('leak-detector', () => {
   });
 
   it('warns when addEventListener is called without cleanup', () => {
-    const el = document.createElement('div');
+    const el = inPage();
     createScope(() => {
       effect(() => {
         el.addEventListener('click', () => {});
@@ -76,6 +80,43 @@ describe('leak-detector', () => {
     expect(warnings.length).toBe(1);
     expect(String(warnings[0][0])).toContain('addEventListener');
   });
+
+  it('does not warn for a listener on an element that the effect made', () => {
+    createScope(() => {
+      effect(() => {
+        const el = document.createElement('button');
+        el.addEventListener('click', () => {});
+        document.body.appendChild(el);
+      });
+    });
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('warns once an effect adds another listener to an element in the page', () => {
+    const [count, setCount] = signal(0);
+    const el = document.createElement('div');
+    createScope(() => {
+      effect(() => {
+        count();
+        el.addEventListener('click', () => {});
+      });
+    });
+    expect(warnSpy).not.toHaveBeenCalled();
+    document.body.appendChild(el);
+    setCount(1);
+    flushSync();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // Not `window`: in Vitest it has a method of its own, which the detector does not see.
+  it.each([['document', () => document], ['html element', () => document.documentElement], ['body', () => document.body]])(
+    'warns for a listener on the %s', (_name, target) => {
+      createScope(() => {
+        effect(() => { target().addEventListener('resize', () => {}); });
+      });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('deduplicates repeated warnings from the same effect', () => {
     const [count, setCount] = signal(0);
@@ -128,7 +169,7 @@ describe('leak-detector', () => {
   });
 
   it('does not warn for subscriptions made inside suppressLeakTracking', () => {
-    const el = document.createElement('div');
+    const el = inPage();
     createScope(() => {
       effect(() => {
         suppressLeakTracking(() => {
@@ -146,7 +187,7 @@ describe('leak-detector', () => {
   });
 
   it('still warns for unsuppressed subscriptions when others are suppressed', () => {
-    const el = document.createElement('div');
+    const el = inPage();
     createScope(() => {
       effect(() => {
         suppressLeakTracking(() => {
