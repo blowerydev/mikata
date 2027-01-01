@@ -131,6 +131,14 @@ export function endHydration(): void {
 }
 
 /**
+ * Whether `node` may have been built by hand, like `createIcon()` does. Such an
+ * element can be made before its parent is, so it can't claim the server's copy.
+ */
+function isIcon(node: Node): boolean {
+  return (node as Element).localName === 'svg';
+}
+
+/**
  * Pop the next child at the current cursor level. Returns `null` if the
  * cursor has run past the end of the current parent's children — callers
  * fall back to creating a fresh node, which happens whenever the client
@@ -160,7 +168,7 @@ export function adoptNext(tag?: string, accepts?: (node: Node) => boolean): Node
         ? t === 1 || t === 3 || t === 8
         : t === 1 && (accepts
           ? accepts(node)
-          : tag === 'svg' || (node as Element).localName !== 'svg');
+          : tag === 'svg' || !isIcon(node));
     if (claimable) {
       frame.next = node.nextSibling;
       return node;
@@ -305,7 +313,7 @@ export function atEmptyBranch(): boolean {
 
 /** Whether `node` can be passed over in search of the element of a branch or component. */
 function isPassedOver(node: Node): boolean {
-  return node.nodeType !== 1 || (node as Element).localName === 'svg';
+  return node.nodeType !== 1 || isIcon(node);
 }
 
 function isListEnd(frame: Frame, node: Node): boolean {
@@ -537,7 +545,7 @@ function nextBoundaryNode(): Node | null {
     if (hasBoundaryMark(node)) return node;
     if (node.nodeType !== 1) continue;
     if ((node as Element).hasAttribute(FALLBACK_ATTRIBUTE)) return node;
-    if ((node as Element).localName !== 'svg') return node;
+    if (!isIcon(node)) return node;
   }
   return null;
 }
@@ -717,7 +725,7 @@ export function placeUnclaimed(node: Node): void {
   let copy: Node | null = null;
   if (node.nodeType === 3) {
     copy = claimText((node as Text).data);
-  } else if (node.nodeType === 8 || (node as Element).localName === 'svg') {
+  } else if (node.nodeType === 8 || isIcon(node)) {
     const next = peekNext();
     if (next && isCopyOf(next, node)) copy = adoptNext();
   }

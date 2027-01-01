@@ -5,6 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderToString } from '@mikata/server';
 import { flushSync, signal } from '@mikata/reactivity';
+import { SVG_NAMES as COMPILER_NAMES } from '../../packages/compiler/src/svg';
+import { SVG_NAMES as RUNTIME_NAMES } from '../../packages/runtime/src/svg-names';
 import { compileApp, mountClient, mountHydrated, type Mounted } from './compile-app';
 
 const XLINK = 'http://www.w3.org/1999/xlink';
@@ -162,4 +164,8 @@ describe('are left alone on', () => {
     expect(seen.length).toBeGreaterThan(2);
     for (const keys of seen) expect(keys).toEqual(['strokeWidth', 'clipPath', 'fillRule']);
   });
+});
+
+it('uses the same names in the compiler and the runtime', () => {
+  expect(RUNTIME_NAMES).toEqual(COMPILER_NAMES);
 });

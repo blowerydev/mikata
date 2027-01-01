@@ -3,7 +3,7 @@
  * them at run time: the compiler has the same ones in its `svg.ts`, and writes
  * other attributes under their real names.
  */
-const SVG_NAMES: Record<string, string> = {
+export const SVG_NAMES: Record<string, string> = {
   strokeWidth: 'stroke-width',
   strokeLinecap: 'stroke-linecap',
   strokeLinejoin: 'stroke-linejoin',

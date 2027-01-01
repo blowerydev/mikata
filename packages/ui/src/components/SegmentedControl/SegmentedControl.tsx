@@ -1,5 +1,6 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { uniqueId } from '../../utils/unique-id';
 import { assignRef } from '../../utils/merge-refs';
@@ -88,74 +89,41 @@ export function SegmentedControl(userProps: SegmentedControlProps): HTMLElement 
       syncActive();
     });
 
-    // Hydration path: pair the SSR'd radios and labels by position, not
-    // id. The server's `uniqueId` counter persists across requests while
-    // the client's starts at zero, so the ids don't match.
-    const existing = root.querySelectorAll<HTMLLabelElement>('.mkt-segmented-control__label');
-    if (existing.length === items.length) {
-      const existingInputs = root.querySelectorAll<HTMLInputElement>('.mkt-segmented-control__input');
-      existing.forEach((label, i) => {
-        labels.push(label);
-        const content = (props.data[i] as SegmentedControlItem).label;
-        if (content instanceof Node) label.replaceChildren(content);
-        const input = existingInputs[i];
-        if (!input) return;
-        inputs.push(input);
-        // Sync SSR `checked` and label `data-active` to client
-        // activeValue. The server can't see localStorage / browser-only
-        // sources, so SSR may have flagged the wrong option; without
-        // this sync the user can never select that option as their
-        // first action because the browser only fires `change` on
-        // transitions.
-        if (items[i].ariaLabel) input.setAttribute('aria-label', items[i].ariaLabel);
-        else input.removeAttribute('aria-label');
-        input.checked = items[i].value === activeValue;
-        if (items[i].value === activeValue) label.dataset.active = '';
-        else delete label.dataset.active;
-        if (items[i].title) label.title = items[i].title;
-        else label.removeAttribute('title');
-        input.addEventListener('change', () => {
-          if (items[i].disabled) return;
-          commitActive(items[i].value);
-        });
-      });
-    } else {
-      items.forEach((item, index) => {
-        const inputId = `${id}-${index}`;
+    items.forEach((item, index) => {
+      const inputId = `${id}-${index}`;
 
-        const input = document.createElement('input');
+      adoptElement<HTMLInputElement>('input', (input) => {
         input.setAttribute('type', 'radio');
         input.setAttribute('name', id);
         input.id = inputId;
         input.setAttribute('value', item.value);
         if (item.ariaLabel) input.setAttribute('aria-label', item.ariaLabel);
         input.className = mergeClasses('mkt-segmented-control__input', props.classNames?.input);
+        // The server can't see browser-only sources such as localStorage, and a
+        // radio that is checked already does not fire `change`.
         input.checked = item.value === activeValue;
         if (item.disabled) input.disabled = true;
         input.addEventListener('change', () => {
           if (item.disabled) return;
           commitActive(item.value);
         });
-        root.appendChild(input);
+        inputs.push(input);
+      });
 
-        const label = document.createElement('label');
+      adoptElement<HTMLLabelElement>('label', (label) => {
         label.className = mergeClasses('mkt-segmented-control__label', props.classNames?.label);
         label.htmlFor = inputId;
         if (item.title) label.title = item.title;
-        const norm = typeof props.data[index] === 'string'
-          ? (props.data[index] as string)
-          : (props.data[index] as SegmentedControlItem)?.label;
-        if (norm == null) label.replaceChildren();
-        else if (norm instanceof Node) label.replaceChildren(norm);
-        else label.textContent = String(norm);
         if (item.value === activeValue) label.dataset.active = '';
+        else delete label.dataset.active;
         if (item.disabled) label.dataset.disabled = '';
-
-        inputs.push(input);
+        appendChildren(label, () => {
+          const source = props.data[index];
+          return typeof source === 'string' ? source : source?.label;
+        });
         labels.push(label);
-        root.appendChild(label);
       });
-    }
+    });
 
     assignRef(props.ref, root);
   });

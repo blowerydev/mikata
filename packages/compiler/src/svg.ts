@@ -23,9 +23,9 @@ const SHARED_TAGS = new Set(['a', 'script', 'style', 'title']);
 
 /**
  * JSX names of SVG attributes that are spelled differently. The runtime has the
- * same ones in `svg-names.ts`, for spreads.
+ * same ones in `svg-names.ts`, for spreads. A test keeps the two the same.
  */
-const SVG_NAMES: Record<string, string> = {
+export const SVG_NAMES: Record<string, string> = {
   strokeWidth: 'stroke-width',
   strokeLinecap: 'stroke-linecap',
   strokeLinejoin: 'stroke-linejoin',

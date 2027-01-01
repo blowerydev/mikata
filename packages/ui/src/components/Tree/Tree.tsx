@@ -1,6 +1,7 @@
 import { createIcon, ChevronRight } from '../../internal/icons';
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
 import { mergeClasses } from '../../utils/class-merge';
 import { useDirection } from '../../theme';
 import { assignRef } from '../../utils/merge-refs';
@@ -21,64 +22,51 @@ export function Tree(userProps: TreeProps): HTMLElement {
     });
     root.setAttribute('role', 'tree');
 
-    // Build the tree only when the root is empty; on hydration, attach
-    // handlers to the server-rendered nodes instead.
-    if (!root.firstChild) {
-      data.forEach((n) => root.appendChild(renderNode(n, 0)));
-    } else {
-      rewire(root);
-    }
+    function renderNode(node: TreeNode, level: number): void {
+      adoptElement<HTMLLIElement>('li', (li) => {
+        const hasChildren = !!(node.children && node.children.length);
+        const open = expanded.has(node.value);
+        li.className = mergeClasses('mkt-tree__node', props.classNames?.node);
+        li.setAttribute('role', 'treeitem');
+        li.tabIndex = -1;
+        if (hasChildren) li.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (props.selected === node.value) li.dataset.selected = '';
+        li.style.setProperty('--_tree-level', String(level));
 
-    function renderNode(node: TreeNode, level: number): HTMLElement {
-      const li = document.createElement('li');
-      li.className = mergeClasses('mkt-tree__node', props.classNames?.node);
-      li.setAttribute('role', 'treeitem');
-      li.tabIndex = -1;
-      const hasChildren = !!(node.children && node.children.length);
-      if (hasChildren) li.setAttribute('aria-expanded', expanded.has(node.value) ? 'true' : 'false');
-      if (props.selected === node.value) li.dataset.selected = '';
-      li.style.setProperty('--_tree-level', String(level));
+        let expander!: HTMLSpanElement;
+        const label = adoptElement<HTMLDivElement>('div', (label) => {
+          label.className = mergeClasses('mkt-tree__node-label', props.classNames?.nodeLabel);
+          expander = adoptElement<HTMLSpanElement>('span', (expander) => {
+            expander.className = mergeClasses('mkt-tree__expander', props.classNames?.expander);
+            if (!hasChildren) return;
+            if (!expander.firstChild) expander.appendChild(createIcon(ChevronRight, { size: 12 }));
+            if (open) expander.dataset.open = '';
+          });
+          adoptElement<HTMLSpanElement>('span', (text) => {
+            text.className = 'mkt-tree__node-text';
+            appendChildren(text, () => node.label);
+          });
+        });
 
-      const label = document.createElement('div');
-      label.className = mergeClasses('mkt-tree__node-label', props.classNames?.nodeLabel);
+        const childrenEl = adoptElement<HTMLUListElement>('ul', (childrenEl) => {
+          childrenEl.className = mergeClasses('mkt-tree__node-children', props.classNames?.nodeChildren);
+          childrenEl.setAttribute('role', 'group');
+          childrenEl.style.display = open ? '' : 'none';
+          node.children?.forEach((child) => renderNode(child, level + 1));
+        });
 
-      const expander = document.createElement('span');
-      expander.className = mergeClasses('mkt-tree__expander', props.classNames?.expander);
-      if (hasChildren) {
-        expander.appendChild(createIcon(ChevronRight, { size: 12 }));
-        if (expanded.has(node.value)) expander.dataset.open = '';
-      }
-      label.appendChild(expander);
-
-      const text = document.createElement('span');
-      text.className = 'mkt-tree__node-text';
-      if (node.label instanceof Node) text.appendChild(node.label);
-      else text.textContent = node.label;
-      label.appendChild(text);
-
-      const childrenEl = document.createElement('ul');
-      childrenEl.className = mergeClasses('mkt-tree__node-children', props.classNames?.nodeChildren);
-      childrenEl.setAttribute('role', 'group');
-      if (!expanded.has(node.value)) childrenEl.style.display = 'none';
-
-      const toggle = () => {
-        if (!hasChildren) return;
-        if (expanded.has(node.value)) expanded.delete(node.value);
-        else expanded.add(node.value);
-        li.setAttribute('aria-expanded', expanded.has(node.value) ? 'true' : 'false');
-        if (expanded.has(node.value)) expander.dataset.open = '';
-        else delete expander.dataset.open;
-        childrenEl.style.display = expanded.has(node.value) ? '' : 'none';
-      };
-
-      attachHandlers(li, label, node, hasChildren, toggle);
-
-      li.appendChild(label);
-      if (hasChildren) {
-        node.children!.forEach((child) => childrenEl.appendChild(renderNode(child, level + 1)));
-      }
-      li.appendChild(childrenEl);
-      return li;
+        const toggle = () => {
+          if (!hasChildren) return;
+          const opens = !expanded.has(node.value);
+          if (opens) expanded.add(node.value);
+          else expanded.delete(node.value);
+          li.setAttribute('aria-expanded', opens ? 'true' : 'false');
+          if (opens) expander.dataset.open = '';
+          else delete expander.dataset.open;
+          childrenEl.style.display = opens ? '' : 'none';
+        };
+        attachHandlers(li, label, node, hasChildren, toggle);
+      });
     }
 
     function attachHandlers(
@@ -135,43 +123,6 @@ export function Tree(userProps: TreeProps): HTMLElement {
       });
     }
 
-    function rewire(container: HTMLElement) {
-      // Walk the adopted tree and match each node-label to its data
-      // node via pre-order traversal. Assumes SSR and client agree on
-      // data shape (same assumption as the items list in the other
-      // composite components).
-      const iter = (function* walk(list: TreeNode[]): Generator<TreeNode> {
-        for (const n of list) {
-          yield n;
-          if (n.children) yield* walk(n.children);
-        }
-      })(data);
-      container.querySelectorAll<HTMLLIElement>('li.mkt-tree__node').forEach((li) => {
-        const node = iter.next().value as TreeNode | undefined;
-        if (!node) return;
-        const label = li.querySelector<HTMLDivElement>('.mkt-tree__node-label');
-        const expander = li.querySelector<HTMLSpanElement>('.mkt-tree__expander');
-        const childrenEl = li.querySelector<HTMLUListElement>(':scope > .mkt-tree__node-children');
-        if (!label) return;
-        const hasChildren = !!(node.children && node.children.length);
-        const toggle = () => {
-          if (!hasChildren) return;
-          if (expanded.has(node.value)) expanded.delete(node.value);
-          else expanded.add(node.value);
-          li.setAttribute('aria-expanded', expanded.has(node.value) ? 'true' : 'false');
-          if (expander) {
-            if (expanded.has(node.value)) expander.dataset.open = '';
-            else delete expander.dataset.open;
-          }
-          if (childrenEl) childrenEl.style.display = expanded.has(node.value) ? '' : 'none';
-        };
-        const text = label.querySelector('.mkt-tree__node-text');
-        if (node.label instanceof Node) text?.replaceChildren(node.label);
-        li.tabIndex = -1;
-        attachHandlers(li, label, node, hasChildren, toggle);
-      });
-    }
-
     function visibleItems(): HTMLElement[] {
       return Array.from(root.querySelectorAll<HTMLElement>('li.mkt-tree__node')).filter((item) => {
         let cur: HTMLElement | null = item;
@@ -205,6 +156,7 @@ export function Tree(userProps: TreeProps): HTMLElement {
       focusItem(items[(index + delta + items.length) % items.length]);
     }
 
+    data.forEach((node) => renderNode(node, 0));
     syncTabStop();
 
     assignRef(props.ref, root);

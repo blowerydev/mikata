@@ -124,29 +124,13 @@ export function Pagination(userProps: PaginationProps): HTMLElement {
         if (!btn || btn.disabled || !list.contains(btn)) return;
         if (btn.dataset.action === 'prev') setPage(currentPage - 1);
         else if (btn.dataset.action === 'next') setPage(currentPage + 1);
-        else {
-          const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('.mkt-pagination__item'));
-          const index = buttons.indexOf(btn);
-          if (index === 0) {
-            setPage(currentPage - 1);
-            return;
-          }
-          if (index === buttons.length - 1) {
-            setPage(currentPage + 1);
-            return;
-          }
-          const raw = btn.dataset.page ?? btn.getAttribute('aria-label')?.replace(/^Page\s+/, '');
-          const page = raw == null ? NaN : parseInt(raw, 10);
-          if (!Number.isNaN(page)) setPage(page);
-        }
+        else setPage(Number(btn.dataset.page));
       };
       list.addEventListener('click', handleClick);
       if (getCurrentScope()) onCleanup(() => list.removeEventListener('click', handleClick));
 
-      // On fresh render we build the item list once. On hydration the
-      // SSR already populated the list, and the delegated click handler
-      // above can drive it without per-button listeners.
-      if (!list.firstChild) renderItems();
+      // Also while hydrating: the server may have rendered another page.
+      renderItems();
 
       renderEffect(() => {
         const controlled = props.value;

@@ -47,10 +47,7 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
     });
     root.setAttribute('role', readOnly ? 'img' : 'radiogroup');
 
-    // The star/input tree is a pure function of `count` and `fractions`
-    // which are fixed at setup. Only build it on fresh renders - on
-    // hydration the SSR already has it. We still need references to
-    // the fill spans so post-hydrate interaction can update them.
+    // `count` and `fractions` are read once. Hovering and choosing paint these.
     const fillSpans: HTMLElement[] = [];
     const inputs: HTMLInputElement[] = [];
 
@@ -81,72 +78,55 @@ export function Rating(userProps: RatingProps = {}): HTMLElement {
       });
     };
 
-    if (root.firstChild) {
-      // Hydrate path: grab references to the SSR fill spans in order.
-      const groups = root.querySelectorAll('.mkt-rating__symbol-group');
-      groups.forEach((g) => {
-        const fill = g.querySelector('.mkt-rating__symbol-body--fill');
-        if (fill) fillSpans.push(fill as HTMLElement);
-      });
-      // Re-wire events by position: the server's ids come from its own
-      // counter and don't match `name` here.
-      const labels = root.querySelectorAll('label');
-      root.querySelectorAll('input').forEach((input, index) => {
-        inputs.push(input);
-        wire(input, labels[index]!, Number(input.value));
-      });
-    } else {
-      for (let i = 0; i < count; i++) {
-        const symbolGroup = document.createElement('span');
+    for (let i = 0; i < count; i++) {
+      adoptElement<HTMLSpanElement>('span', (symbolGroup) => {
         renderEffect(() => {
           symbolGroup.className = mergeClasses('mkt-rating__symbol-group', props.classNames?.symbolGroup);
         });
 
-        const bg = document.createElement('span');
-        bg.className = 'mkt-rating__symbol-body mkt-rating__symbol-body--bg';
-        bg.appendChild(createStar());
-        symbolGroup.appendChild(bg);
-
-        const fillWrap = document.createElement('span');
-        renderEffect(() => {
-          fillWrap.className = mergeClasses('mkt-rating__symbol-body', 'mkt-rating__symbol-body--fill', props.classNames?.symbolBody);
+        adoptElement<HTMLSpanElement>('span', (bg) => {
+          bg.className = 'mkt-rating__symbol-body mkt-rating__symbol-body--bg';
+          if (!bg.firstChild) bg.appendChild(createStar());
         });
-        fillWrap.appendChild(createStar());
-        symbolGroup.appendChild(fillWrap);
-        fillSpans.push(fillWrap);
+
+        adoptElement<HTMLSpanElement>('span', (fillWrap) => {
+          renderEffect(() => {
+            fillWrap.className = mergeClasses('mkt-rating__symbol-body', 'mkt-rating__symbol-body--fill', props.classNames?.symbolBody);
+          });
+          if (!fillWrap.firstChild) fillWrap.appendChild(createStar());
+          fillSpans.push(fillWrap);
+        });
 
         for (let f = 1; f <= fractions; f++) {
           const fracVal = i + f * step;
           const inputId = `${name}-${i}-${f}`;
 
-          const input = document.createElement('input');
-          input.setAttribute('type', 'radio');
-          renderEffect(() => {
-            input.className = mergeClasses('mkt-rating__input', props.classNames?.input);
+          const input = adoptElement<HTMLInputElement>('input', (input) => {
+            input.setAttribute('type', 'radio');
+            renderEffect(() => {
+              input.className = mergeClasses('mkt-rating__input', props.classNames?.input);
+            });
+            input.setAttribute('name', name);
+            input.id = inputId;
+            input.setAttribute('value', String(fracVal));
+            if (readOnly) input.disabled = true;
+            input.checked = Math.abs(current - fracVal) < 1e-6;
+            inputs.push(input);
           });
-          input.setAttribute('name', name);
-          input.id = inputId;
-          input.setAttribute('value', String(fracVal));
-          if (readOnly) input.disabled = true;
-          if (Math.abs(current - fracVal) < 1e-6) input.checked = true;
-          inputs.push(input);
 
-          const label = document.createElement('label');
-          renderEffect(() => {
-            label.className = mergeClasses('mkt-rating__label', props.classNames?.label);
+          const label = adoptElement<HTMLLabelElement>('label', (label) => {
+            renderEffect(() => {
+              label.className = mergeClasses('mkt-rating__label', props.classNames?.label);
+            });
+            label.htmlFor = inputId;
+            label.style.width = `${(1 / fractions) * 100}%`;
+            label.style.left = `${((f - 1) / fractions) * 100}%`;
+            label.setAttribute('aria-label', `${fracVal} of ${count}`);
           });
-          label.htmlFor = inputId;
-          label.style.width = `${(1 / fractions) * 100}%`;
-          label.style.left = `${((f - 1) / fractions) * 100}%`;
-          label.setAttribute('aria-label', `${fracVal} of ${count}`);
 
           wire(input, label, fracVal);
-          symbolGroup.appendChild(input);
-          symbolGroup.appendChild(label);
         }
-
-        root.appendChild(symbolGroup);
-      }
+      });
     }
 
     root.addEventListener('mouseleave', () => {

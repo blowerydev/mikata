@@ -1,5 +1,7 @@
 import { renderEffect } from '@mikata/reactivity';
 import { adoptElement } from '@mikata/runtime';
+import { appendChildren } from '../../utils/append-children';
+import type { MikataContent } from '../../types';
 import { mergeClasses } from '../../utils/class-merge';
 import { assignRef } from '../../utils/merge-refs';
 import type { HighlightProps } from './Highlight.types';
@@ -12,42 +14,26 @@ function escapeRegExp(s: string): string {
 export function Highlight(userProps: HighlightProps): HTMLSpanElement {
   const props = useProps<HighlightProps>('Highlight', userProps);
 
-  // `children`, `highlight`, `color` are structural - the split/mark
-  // tree is built once at setup. On hydration the adopted span already
-  // has the same tree from SSR, so skip rebuilding and avoid blowing
-  // away the adopted children.
-  const children = props.children;
-  const highlight = props.highlight;
-  const color = props.color ?? 'yellow';
+  const render = (): MikataContent => {
+    const terms = [props.highlight].flat().filter((term) => term && term.length > 0);
+    if (terms.length === 0) return props.children;
+    const marked = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
+    // Splitting by a group puts what matched at the odd positions.
+    return props.children.split(marked).map((part, i) => {
+      if (i % 2 === 0) return part;
+      return adoptElement<HTMLElement>('mark', (mark) => {
+        mark.className = 'mkt-mark';
+        mark.dataset.color = props.color ?? 'yellow';
+        mark.textContent = part;
+      });
+    });
+  };
 
   return adoptElement<HTMLSpanElement>('span', (el) => {
     renderEffect(() => {
       el.className = mergeClasses('mkt-highlight', props.class);
     });
-
-    if (!el.firstChild) {
-      const terms = Array.isArray(highlight) ? highlight : [highlight];
-      const filtered = terms.filter((t) => t && t.length > 0);
-
-      if (filtered.length === 0) {
-        el.textContent = children;
-      } else {
-        const re = new RegExp(`(${filtered.map(escapeRegExp).join('|')})`, 'gi');
-        const parts = children.split(re);
-        for (const part of parts) {
-          if (filtered.some((t) => part.toLowerCase() === t.toLowerCase())) {
-            const mark = document.createElement('mark');
-            mark.className = 'mkt-mark';
-            mark.dataset.color = color;
-            mark.textContent = part;
-            el.appendChild(mark);
-          } else {
-            el.appendChild(document.createTextNode(part));
-          }
-        }
-      }
-    }
-
+    appendChildren(el, render);
     assignRef(props.ref, el);
   });
 }
